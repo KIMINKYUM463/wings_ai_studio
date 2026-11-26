@@ -1471,8 +1471,8 @@ ${apiKeys.gemini || "(미입력)"}
               <p className="text-xs text-zinc-500">AI 쇼핑 숏폼 · Pixabay 무료 이미지/동영상 검색에 사용됩니다</p>
             </div>
 
-            {/* SerpAPI Key */}
-            <div className="space-y-2">
+            {/* SerpAPI Key — 예전 썰쇼핑(v1) 전용이라 숨김 (v1 을 다시 열면 hidden 만 지우면 됨) */}
+            <div className="hidden space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="serpapi-key" className="text-sm font-medium text-zinc-200">
                   SerpAPI Key
@@ -1526,8 +1526,8 @@ ${apiKeys.gemini || "(미입력)"}
               </p>
             </div>
 
-            {/* Klipy API Key */}
-            <div className="space-y-2">
+            {/* Klipy API Key — 예전 썰쇼핑(v1) 편집기 GIF 검색 전용이라 숨김 */}
+            <div className="hidden space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="klipy-key" className="text-sm font-medium text-zinc-200">
                   Klipy API Key
@@ -1665,8 +1665,8 @@ ${apiKeys.gemini || "(미입력)"}
               </p>
             </div>
 
-            {/* Apify API — 리믹스·제품 검색 수집 */}
-            <div className="space-y-2">
+            {/* Apify API — 예전 리믹스(v1)·제품 검색 전용이라 숨김 */}
+            <div className="hidden space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="apify-token" className="text-sm font-medium text-zinc-200">
                   Apify API
