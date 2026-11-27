@@ -172,10 +172,15 @@ export async function GET(request: NextRequest) {
         let dbUser = null
         let dbError = null
 
-        const autoApprove = shouldAutoApproveSignup({
-          email: profileFields.email,
-          phone: profileFields.phone_number,
-        })
+        // 지금은 카카오로 로그인한 모든 사람을 자동 승인한다 (원장님 요청).
+        // 다시 명단 회원만 승인하려면 SIGNUP_APPROVE_ALL 을 false 로 바꾸면 된다.
+        const SIGNUP_APPROVE_ALL = true
+        const autoApprove =
+          SIGNUP_APPROVE_ALL ||
+          shouldAutoApproveSignup({
+            email: profileFields.email,
+            phone: profileFields.phone_number,
+          })
 
         if (existingUser?.id) {
           // 기존 회원: instructor는 유지. 명단에 있으면 미승인 → 승인만 올림(이미 승인은 유지)
