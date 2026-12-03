@@ -82,6 +82,19 @@
           "value": "attachment; filename=\"wings-longform-install.bat\""
         }
       ]
+    },
+    {
+      "source": "/longform-plugin/(.*)\\.sh",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/plain; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
     }
   ]
 }

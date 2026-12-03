@@ -37,7 +37,7 @@
       '<div class="acts"><button type="button" class="b p" data-a="save">저장</button><button type="button" class="b" data-a="file">키 파일 내려받기</button>' +
       '<button type="button" class="b" data-a="close">닫기</button><button type="button" class="b r" data-a="clear">모두 지우기</button></div>' +
       '<p class="msg" aria-live="polite"></p>' +
-      '<div class="how"><b>영상 키트에 넣는 법</b><br>① [키 파일 내려받기] → <b>API키_윙스.txt</b> 를 <b>스타일롱폼 폴더</b>로 옮겨요.<br>② Claude 에게 <b>"API키_윙스.txt 로 API 키 등록해줘"</b> 라고 말해요.<br>③ 등록이 끝나면 그 txt 파일은 지워 주세요.</div>' +
+      '<div class="how"><b>영상 키트에 넣는 법</b> — 여기 저장만으로는 키트가 키를 못 읽어서, 파일로 한 번 넘겨줘야 해요.<br>① [키 파일 내려받기] → <b>API키_윙스.txt</b> 가 <b>다운로드 폴더</b>에 받아져요(옮기지 않아도 돼요).<br>② Claude 에게 <b>"다운로드 폴더의 API키_윙스.txt 로 API 키 등록해줘"</b> 라고 말해요.<br>③ 등록이 끝나면 그 txt 파일은 지워 주세요.</div>' +
       '<p class="safe">🔒 키는 이 컴퓨터의 이 브라우저에만 저장돼요. 윙스 서버나 다른 곳으로 보내지 않아요. 공용 컴퓨터에서는 다 쓴 뒤 [모두 지우기]를 눌러 주세요. 키를 채팅창에 붙여 넣지 마세요.</p></div>';
     document.body.appendChild(back);
     var box = back.firstChild, msg = box.querySelector('.msg');
@@ -64,7 +64,7 @@
         var url = URL.createObjectURL(new Blob(['﻿' + txt], { type: 'text/plain;charset=utf-8' }));
         var dl = document.createElement('a'); dl.href = url; dl.download = 'API키_윙스.txt'; document.body.appendChild(dl); dl.click(); dl.remove();
         setTimeout(function () { URL.revokeObjectURL(url) }, 1000);
-        msg.textContent = 'API키_윙스.txt 를 받았어요. 스타일롱폼 폴더로 옮겨 주세요.';
+        msg.textContent = 'API키_윙스.txt 를 받았어요. Claude 에게 "다운로드 폴더의 API키_윙스.txt 로 API 키 등록해줘" 라고 말하세요.';
       }
     });
     var first = box.querySelector('input'); if (first) first.focus();
