@@ -3,7 +3,7 @@
    설치 파일(.bat)은 끝나면 스스로 지워져 키가 디스크에 남지 않는다. */
 (function () {
   var STORE = 'wings-longform-keys', K = 'GEMINI_API_KEY';
-  var BASE = 'https://wingsaistudio.com/longform-plugin/';
+  var BASE = 'https://storage.googleapis.com/video-renderer-storage/longform-plugin/';
   var css = '.kx-back{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}' +
     '.kx{width:min(560px,100%);max-height:92vh;overflow:auto;background:#161B22;color:#F2F3F5;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;font:15px/1.55 "Pretendard Variable",Pretendard,system-ui,sans-serif;box-shadow:0 30px 90px rgba(0,0,0,.6)}' +
     '.kx h3{margin:0 0 4px;font-size:21px;letter-spacing:-.03em}.kx .sub{margin:0 0 16px;color:#9BA3AE;font-size:14px}' +

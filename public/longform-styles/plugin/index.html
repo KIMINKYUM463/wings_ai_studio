@@ -101,20 +101,20 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
         </ul></li>
     </ol>
     <p class="os">파일을 받기 어렵다면 — PowerShell 을 열고 이 한 줄을 붙여 넣어도 똑같이 설치돼요.</p>
-    <div class="row"><pre><code id="one">irm https://wingsaistudio.com/longform-plugin/install.ps1 | iex</code></pre><button class="copy" data-for="one">복사</button></div>
+    <div class="row"><pre><code id="one">irm https://storage.googleapis.com/video-renderer-storage/longform-plugin/install.ps1 | iex</code></pre><button class="copy" data-for="one">복사</button></div>
 
     <h3 class="mac-h">맥이라면</h3>
     <ol class="steps">
       <li><b>터미널</b> 을 열어요 — ⌘ + Space 로 Spotlight 를 열고 "터미널" 검색.</li>
       <li>위쪽 <b>[API 키 설정] → 맥 [설치 명령 복사]</b> 를 누르면 키가 들어간 명령이 복사돼요. 터미널에 붙여 넣고 Enter. (키 없이 아래 명령을 쓰면 설치 중에 키를 물어봐요.)
-        <div class="row"><pre><code id="macone">curl -fsSL https://wingsaistudio.com/longform-plugin/install.sh | bash</code></pre><button class="copy" data-for="macone">복사</button></div></li>
+        <div class="row"><pre><code id="macone">curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/install.sh | bash</code></pre><button class="copy" data-for="macone">복사</button></div></li>
       <li>끝나면 새 터미널 창에 Claude 가 열려요. 처음 한 번만 위 윈도우 3번과 똑같이(Enter → 1번 → 브라우저 로그인 → "스타일 롱폼 시작") 하면 돼요.</li>
       <li>다음부터는 터미널에서 <code>cd ~/스타일롱폼 &amp;&amp; claude</code></li>
     </ol>
   </section>
 
   <p class="or">이미 터미널용 Claude Code 를 쓰고 있다면 ↓</p>
-  <a class="btn big" id="inst" href="claude-cli://open?q=%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%84%20%EC%84%A4%EC%B9%98%ED%95%98%EA%B3%A0%20%EC%A4%80%EB%B9%84%EA%B9%8C%EC%A7%80%20%ED%95%B4%20%EC%A4%98.%0A1%29%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20marketplace%20add%20https%3A%2F%2Fwingsaistudio.com%2Flongform-plugin%2Fmarketplace.json%0A2%29%20%EC%9D%B4%EC%96%B4%EC%84%9C%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20install%20style-longform%40wingslab%0A3%29%20claude%20plugin%20list%20--json%20%EC%9C%BC%EB%A1%9C%20%EA%B7%B8%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%B4%20%EA%B9%94%EB%A6%B0%20%ED%8F%B4%EB%8D%94%EB%A5%BC%20%EC%B0%BE%EC%95%84%EC%84%9C%2C%20%EA%B7%B8%20%EC%95%88%EC%9D%98%20skills%2Fstyle-longform%2Fbootstrap.py%20%EB%A5%BC%20install%20%EC%9D%B8%EC%9E%90%EC%99%80%20%ED%95%A8%EA%BB%98%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9C%BC%EB%A1%9C%20%EC%8B%A4%ED%96%89%ED%95%B4%20%EC%A4%98%28%EB%A7%A5%20python3%2C%20%EC%9C%88%EB%8F%84%EC%9A%B0%20py%20-3%20%EB%98%90%EB%8A%94%20python.%20%EC%B2%98%EC%9D%8C%20%ED%95%9C%20%EB%B2%88%20%ED%82%A4%ED%8A%B8%20%EC%95%BD%20300MB%EB%A5%BC%20%EB%B0%9B%EC%95%84%EC%84%9C%2010~20%EB%B6%84%20%EA%B1%B8%EB%A6%AC%EB%8B%88%20%EB%B0%B1%EA%B7%B8%EB%9D%BC%EC%9A%B4%EB%93%9C%EB%A1%9C%20%EB%8F%8C%EB%A6%AC%EA%B3%A0%20%EB%81%9D%EB%82%A0%20%EB%95%8C%EA%B9%8C%EC%A7%80%20%EA%B8%B0%EB%8B%A4%EB%A0%A4%20%EC%A4%98%29.%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%95%84%EC%98%88%20%EC%97%86%EC%9C%BC%EB%A9%B4%20%EA%B0%99%EC%9D%80%20%ED%8F%B4%EB%8D%94%EC%9D%98%20SKILL.md%20%EC%9D%98%20%22%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%97%86%EC%9D%84%20%EB%95%8C%22%EB%A5%BC%20%EB%94%B0%EB%9D%BC%20%EC%A4%98.%0A4%29%20%EB%8B%A4%20%EB%81%9D%EB%82%98%EB%A9%B4%20Claude%20Code%20%EB%A5%BC%20%EA%BB%90%EB%8B%A4%20%EC%BC%9C%EA%B3%A0%2C%20%ED%99%88%20%ED%8F%B4%EB%8D%94%EC%9D%98%20%EC%8A%A4%ED%83%80%EC%9D%BC%EB%A1%B1%ED%8F%BC%20%ED%8F%B4%EB%8D%94%EC%97%90%EC%84%9C%20%EC%97%B4%EC%96%B4%20%22%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%EC%8B%9C%EC%9E%91%22%EC%9D%B4%EB%9D%BC%EA%B3%A0%20%EB%A7%90%ED%95%98%EB%9D%BC%EA%B3%A0%20%EC%95%8C%EB%A0%A4%20%EC%A4%98."><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>Claude Code 에 설치하기</a>
+  <a class="btn big" id="inst" href="claude-cli://open?q=%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%84%20%EC%84%A4%EC%B9%98%ED%95%98%EA%B3%A0%20%EC%A4%80%EB%B9%84%EA%B9%8C%EC%A7%80%20%ED%95%B4%20%EC%A4%98.%0A1%29%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20marketplace%20add%20https%3A%2F%2Fstorage.googleapis.com%2Fvideo-renderer-storage%2Flongform-plugin%2Fmarketplace.json%0A2%29%20%EC%9D%B4%EC%96%B4%EC%84%9C%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20install%20style-longform%40wingslab%0A3%29%20claude%20plugin%20list%20--json%20%EC%9C%BC%EB%A1%9C%20%EA%B7%B8%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%B4%20%EA%B9%94%EB%A6%B0%20%ED%8F%B4%EB%8D%94%EB%A5%BC%20%EC%B0%BE%EC%95%84%EC%84%9C%2C%20%EA%B7%B8%20%EC%95%88%EC%9D%98%20skills%2Fstyle-longform%2Fbootstrap.py%20%EB%A5%BC%20install%20%EC%9D%B8%EC%9E%90%EC%99%80%20%ED%95%A8%EA%BB%98%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9C%BC%EB%A1%9C%20%EC%8B%A4%ED%96%89%ED%95%B4%20%EC%A4%98%28%EB%A7%A5%20python3%2C%20%EC%9C%88%EB%8F%84%EC%9A%B0%20py%20-3%20%EB%98%90%EB%8A%94%20python.%20%EC%B2%98%EC%9D%8C%20%ED%95%9C%20%EB%B2%88%20%ED%82%A4%ED%8A%B8%20%EC%95%BD%20300MB%EB%A5%BC%20%EB%B0%9B%EC%95%84%EC%84%9C%2010~20%EB%B6%84%20%EA%B1%B8%EB%A6%AC%EB%8B%88%20%EB%B0%B1%EA%B7%B8%EB%9D%BC%EC%9A%B4%EB%93%9C%EB%A1%9C%20%EB%8F%8C%EB%A6%AC%EA%B3%A0%20%EB%81%9D%EB%82%A0%20%EB%95%8C%EA%B9%8C%EC%A7%80%20%EA%B8%B0%EB%8B%A4%EB%A0%A4%20%EC%A4%98%29.%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%95%84%EC%98%88%20%EC%97%86%EC%9C%BC%EB%A9%B4%20%EA%B0%99%EC%9D%80%20%ED%8F%B4%EB%8D%94%EC%9D%98%20SKILL.md%20%EC%9D%98%20%22%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%97%86%EC%9D%84%20%EB%95%8C%22%EB%A5%BC%20%EB%94%B0%EB%9D%BC%20%EC%A4%98.%0A4%29%20%EB%8B%A4%20%EB%81%9D%EB%82%98%EB%A9%B4%20Claude%20Code%20%EB%A5%BC%20%EA%BB%90%EB%8B%A4%20%EC%BC%9C%EA%B3%A0%2C%20%ED%99%88%20%ED%8F%B4%EB%8D%94%EC%9D%98%20%EC%8A%A4%ED%83%80%EC%9D%BC%EB%A1%B1%ED%8F%BC%20%ED%8F%B4%EB%8D%94%EC%97%90%EC%84%9C%20%EC%97%B4%EC%96%B4%20%22%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%EC%8B%9C%EC%9E%91%22%EC%9D%B4%EB%9D%BC%EA%B3%A0%20%EB%A7%90%ED%95%98%EB%9D%BC%EA%B3%A0%20%EC%95%8C%EB%A0%A4%20%EC%A4%98."><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>Claude Code 에 설치하기</a>
   <div class="fb" id="fb">아무 창도 안 떴나요? 이 컴퓨터에 <b>터미널용 Claude Code</b>가 아직 없어서 그래요. <a href="#need">아래 0번 "처음 설치하는 컴퓨터라면"</a> 순서대로 해 주세요.</div>
   <div class="enter"><b>창이 뜬 것만으로는 설치되지 않아요.</b><span>새로 뜬 검은 창(터미널)에서 <kbd>Enter</kbd>를 눌러야 설치가 시작돼요.</span>
     <span class="sub">검은 창이 뜨는 게 정상이에요. 설치할 때만 쓰고, 끝나면 닫아도 돼요. 그다음부터는 평소 쓰던 Claude 앱에서 쓰면 됩니다.</span></div>
@@ -135,7 +135,7 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
       <li><b>로그인</b> — 브라우저가 열리면 Claude 계정으로 로그인해요. 끝나면 <code>/exit</code> 를 입력해 나와요.
         <div class="row"><pre><code id="w3">claude</code></pre><button class="copy" data-for="w3">복사</button></div></li>
       <li><b>플러그인 설치</b> — 두 줄을 차례로 실행해요. 각각 "Successfully" 가 나오면 성공이에요.
-        <div class="row"><pre><code id="w4">claude plugin marketplace add https://wingsaistudio.com/longform-plugin/marketplace.json</code></pre><button class="copy" data-for="w4">복사</button></div>
+        <div class="row"><pre><code id="w4">claude plugin marketplace add https://storage.googleapis.com/video-renderer-storage/longform-plugin/marketplace.json</code></pre><button class="copy" data-for="w4">복사</button></div>
         <div class="row"><pre><code id="w5">claude plugin install style-longform@wingslab</code></pre><button class="copy" data-for="w5">복사</button></div></li>
       <li><b>키트 받기</b> — <code>claude</code> 를 다시 켜고 <b>"스타일 롱폼 준비해 줘"</b> 라고 말해요. 키트(약 300MB)를 받아 10~20분 동안 설치해요. 실행해도 되는지 물으면 허락해 주세요.</li>
       <li><b>끝</b> — Claude 가 "껐다 켜 주세요" 라고 하면 완료예요. 이제 위 버튼도 열려요. 아래 3번(API 키 등록)으로 넘어가세요.</li>
@@ -149,7 +149,7 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
       <li><b>로그인</b> — 브라우저에서 로그인한 뒤 <code>/exit</code> 로 나와요.
         <div class="row"><pre><code id="m3">claude</code></pre><button class="copy" data-for="m3">복사</button></div></li>
       <li><b>플러그인 설치</b>
-        <div class="row"><pre><code id="m4">claude plugin marketplace add https://wingsaistudio.com/longform-plugin/marketplace.json</code></pre><button class="copy" data-for="m4">복사</button></div>
+        <div class="row"><pre><code id="m4">claude plugin marketplace add https://storage.googleapis.com/video-renderer-storage/longform-plugin/marketplace.json</code></pre><button class="copy" data-for="m4">복사</button></div>
         <div class="row"><pre><code id="m5">claude plugin install style-longform@wingslab</code></pre><button class="copy" data-for="m5">복사</button></div></li>
       <li><b>키트 받기</b> — <code>claude</code> 를 다시 켜고 <b>"스타일 롱폼 준비해 줘"</b> 라고 말해요(10~20분).</li>
     </ol>
@@ -170,12 +170,12 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
     <h2><b>?</b>버튼을 눌러도 아무 일이 없나요?</h2>
     <p>버튼은 터미널에서 Claude Code 를 한 번이라도 써 본 컴퓨터에서 열려요. 안 열리면 Claude Code 대화창에 아래 문장을 그대로 붙여 넣고 Enter 를 누르세요.</p>
     <div class="row"><pre><code id="ask">스타일 롱폼 플러그인을 설치하고 준비까지 해 줘.
-1) 실행: claude plugin marketplace add https://wingsaistudio.com/longform-plugin/marketplace.json
+1) 실행: claude plugin marketplace add https://storage.googleapis.com/video-renderer-storage/longform-plugin/marketplace.json
 2) 이어서 실행: claude plugin install style-longform@wingslab
 3) claude plugin list --json 으로 그 플러그인이 깔린 폴더를 찾아서, 그 안의 skills/style-longform/bootstrap.py 를 install 인자와 함께 파이썬으로 실행해 줘(맥 python3, 윈도우 py -3 또는 python. 처음 한 번 키트 약 300MB를 받아서 10~20분 걸리니 백그라운드로 돌리고 끝날 때까지 기다려 줘). 파이썬이 아예 없으면 같은 폴더의 SKILL.md 의 &quot;파이썬이 없을 때&quot;를 따라 줘.
 4) 다 끝나면 Claude Code 를 껐다 켜고, 홈 폴더의 스타일롱폼 폴더에서 열어 &quot;스타일 롱폼 시작&quot;이라고 말하라고 알려 줘.</code></pre><button class="copy" data-for="ask">복사</button></div>
     <p class="note">터미널에서 직접 하려면 두 줄을 차례로 실행한 뒤, Claude Code 에서 "스타일 롱폼 준비해 줘"라고 말하세요.</p>
-    <div class="row"><pre><code id="cmd">claude plugin marketplace add https://wingsaistudio.com/longform-plugin/marketplace.json
+    <div class="row"><pre><code id="cmd">claude plugin marketplace add https://storage.googleapis.com/video-renderer-storage/longform-plugin/marketplace.json
 claude plugin install style-longform@wingslab</code></pre><button class="copy" data-for="cmd">복사</button></div>
   </section>
 
@@ -208,6 +208,6 @@ document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click'
 });});
 if(/Mac/i.test(navigator.platform))document.querySelector('.tab[data-os="m"]').click();
 </script>
-<script src="/longform-styles/keys.js?v=5"></script>
+<script src="/longform-styles/keys.js?v=6"></script>
 </body>
 </html>

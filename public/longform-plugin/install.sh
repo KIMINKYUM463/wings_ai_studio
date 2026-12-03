@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 윙스 롱폼 템플릿 — 맥 한 번에 설치
-# 실행: curl -fsSL https://wingsaistudio.com/longform-plugin/install.sh | bash
+# 실행: curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/install.sh | bash
 # 하는 일: Claude Code 설치 → PATH 등록 → 윙스랩 플러그인 설치 → 키트(약 300MB) 받기·설치 → 작업 폴더에서 Claude 열기
 set -u
-MARKET='https://wingsaistudio.com/longform-plugin/marketplace.json'
+MARKET='https://storage.googleapis.com/video-renderer-storage/longform-plugin/marketplace.json'
 PLUGIN='style-longform@wingslab'
 BIN="$HOME/.local/bin"
 Y=$'\033[33m'; G=$'\033[32m'; R=$'\033[31m'; C=$'\033[36m'; N=$'\033[0m'
@@ -64,7 +64,7 @@ fi
 printf '
 %s[키] Gemini API 키 등록%s
 ' "$Y" "$N"
-curl -fsSL https://wingsaistudio.com/longform-plugin/key.sh | bash || echo '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정]에서 하면 돼요.'
+curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.sh | bash || echo '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정]에서 하면 돼요.'
 unset WINGS_GEMINI_KEY
 
 # 5. 작업 폴더에서 Claude 열기

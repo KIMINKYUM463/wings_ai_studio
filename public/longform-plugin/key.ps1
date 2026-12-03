@@ -1,5 +1,5 @@
 # 윙스 롱폼 템플릿 — Gemini API 키 등록 (윈도우)
-# 실행: irm https://wingsaistudio.com/longform-plugin/key.ps1 | iex
+# 실행: irm https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.ps1 | iex
 # 키는 화면에 보이지 않게 받아 이 컴퓨터의 키트(mg-pipeline/.env)에만 저장한다. 어디로도 보내지 않는다.
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
