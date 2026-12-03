@@ -4,10 +4,8 @@
 (function () {
   var STORE = 'wings-longform-keys';
   var FIELDS = [
-    { k: 'GEMINI_API_KEY', n: 'Gemini (구글)', need: '목소리·대본 — 이것 또는 일레븐랩스 중 하나는 필수', url: 'https://aistudio.google.com/apikey', ph: 'AIza로 시작' },
-    { k: 'FAL_KEY', n: 'fal.ai', need: '그림 만들기 — 필수', url: 'https://fal.ai/dashboard/keys', ph: '긴 영문·숫자:영문·숫자' },
-    { k: 'ELEVENLABS_API_KEY', n: '일레븐랩스', need: '목소리(선택) · 배경음·효과음 만들기', url: 'https://elevenlabs.io/app/settings/api-keys', ph: 'sk_로 시작' },
-    { k: 'OPENAI_API_KEY', n: 'OpenAI', need: '대본 새로 쓰기(선택)', url: 'https://platform.openai.com/api-keys', ph: 'sk-로 시작' }
+    // 구글 키 하나로 목소리·대본·받아쓰기·그림까지 쓰게 한다 (다른 회사 키 칸은 일부러 두지 않음)
+    { k: 'GEMINI_API_KEY', n: 'Gemini (구글) API 키', need: '목소리·대본·자막·그림에 모두 쓰여요. 이 키 하나만 넣으면 돼요.', url: 'https://aistudio.google.com/apikey', ph: 'AIza로 시작' }
   ];
   var css = '.kx-back{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}' +
     '.kx{width:min(560px,100%);max-height:92vh;overflow:auto;background:#161B22;color:#F2F3F5;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;font:15px/1.55 "Pretendard Variable",Pretendard,system-ui,sans-serif;box-shadow:0 30px 90px rgba(0,0,0,.6)}' +
@@ -30,7 +28,7 @@
     var v = load(), back = document.createElement('div');
     back.className = 'kx-back';
     back.innerHTML = '<div class="kx" role="dialog" aria-modal="true" aria-labelledby="kx-t">' +
-      '<h3 id="kx-t">API 키 설정</h3><p class="sub">영상을 만들 때 쓰는 내 키를 넣어 두세요. 요금은 각자 계정에서 나가요.</p>' +
+      '<h3 id="kx-t">API 키 설정</h3><p class="sub">구글 AI Studio 에서 받은 키 하나만 넣으면 돼요. 요금은 각자 구글 계정에서 나가요.<br>위키미디어 공개 사진은 키 없이 자동으로 받아요.</p>' +
       FIELDS.map(function (f) {
         return '<label><span class="top"><b>' + f.n + '</b><a href="' + f.url + '" target="_blank" rel="noopener">키 받는 곳 ↗</a></span>' +
           '<span class="need">' + f.need + '</span><span class="in"><input type="password" autocomplete="off" spellcheck="false" data-k="' + f.k + '" placeholder="' + f.ph + '" value="' + esc(v[f.k] || '') + '">' +
