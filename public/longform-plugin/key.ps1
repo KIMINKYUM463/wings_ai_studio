@@ -21,7 +21,7 @@ if (-not $key) {
 }
 $key = ("$key").Trim().Trim('"').Trim("'")
 if (-not $key) { Write-Host '  건너뛰었어요. 나중에 이 명령을 다시 실행하면 돼요.' -ForegroundColor Gray; return }
-if (-not $key.StartsWith('AIza')) { Write-Host '  ⚠ 보통 Gemini 키는 AIza 로 시작해요. 그래도 등록할게요.' -ForegroundColor Yellow }
+if (-not ($key.StartsWith('AIza') -or $key.StartsWith('AQ.'))) { Write-Host '  ⚠ 보통 Gemini 키는 AIza 또는 AQ. 로 시작해요. 그래도 등록할게요.' -ForegroundColor Yellow }
 
 $tmp = Join-Path $env:TEMP ("wk_" + [guid]::NewGuid().ToString('N') + '.txt')
 try {

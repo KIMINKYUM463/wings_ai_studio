@@ -16,7 +16,7 @@ if [ -z "$KEY" ]; then
 fi
 KEY="$(printf '%s' "$KEY" | tr -d '[:space:]"'"'"'')"
 [ -n "$KEY" ] || { echo '  건너뛰었어요. 나중에 이 명령을 다시 실행하면 돼요.'; exit 0; }
-case "$KEY" in AIza*) ;; *) echo '  ⚠ 보통 Gemini 키는 AIza 로 시작해요. 그래도 등록할게요.';; esac
+case "$KEY" in AIza*|AQ.*) ;; *) echo '  ⚠ 보통 Gemini 키는 AIza 또는 AQ. 로 시작해요. 그래도 등록할게요.';; esac
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 printf 'GEMINI_API_KEY=%s\n' "$KEY" > "$TMP"; KEY=''
 if "$VPY" -X utf8 "$KIT/mg-pipeline/mgp.py" keys --from "$TMP"; then echo '  ✅ Gemini 키를 등록했어요.'

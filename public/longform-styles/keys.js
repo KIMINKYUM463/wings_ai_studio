@@ -18,7 +18,7 @@
 
   function load() { try { return JSON.parse(localStorage.getItem(STORE) || '{}')[K] || '' } catch (e) { return '' } }
   function save(v) { localStorage.setItem(STORE, JSON.stringify(v ? { GEMINI_API_KEY: v } : {})) }
-  function okKey(v) { return /^[A-Za-z0-9_\-]{20,200}$/.test(v) }   // 배치 파일에 넣어도 안전한 글자만
+  function okKey(v) { return /^[A-Za-z0-9_.\-]{20,300}$/.test(v) }   // 배치 파일에 넣어도 안전한 글자만 (새 구글 키는 AQ. 처럼 점이 들어감)
   function dl(name, text) {
     var url = URL.createObjectURL(new Blob([text.replace(/\n/g, '\r\n')], { type: 'application/octet-stream' }));
     var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
@@ -39,7 +39,7 @@
     back.innerHTML = '<div class="kx" role="dialog" aria-modal="true" aria-labelledby="kx-t">' +
       '<h3 id="kx-t">API 키 설정</h3><p class="sub">' + (note || '구글 AI Studio 에서 받은 Gemini 키 하나만 넣으면 돼요. 설치할 때 이 키가 자동으로 등록돼요.') + '</p>' +
       '<div class="top"><b>Gemini API 키</b><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">키 받는 곳 ↗</a></div>' +
-      '<div class="in"><input type="password" autocomplete="off" spellcheck="false" placeholder="AIza로 시작" aria-label="Gemini API 키"><button type="button" class="eye">보기</button></div>' +
+      '<div class="in"><input type="password" autocomplete="off" spellcheck="false" placeholder="AIza… 또는 AQ.… 로 시작" aria-label="Gemini API 키"><button type="button" class="eye">보기</button></div>' +
       '<div class="row"><button type="button" class="b p" data-a="save">저장</button><button type="button" class="b" data-a="close">닫기</button><button type="button" class="b r" data-a="clear">지우기</button></div>' +
       '<p class="msg" aria-live="polite"></p>' +
       '<div class="sec"><h4>윈도우</h4><p>설치 파일에 이 키가 들어가요. 더블클릭하면 설치와 키 등록이 한 번에 끝나고, 파일은 스스로 지워져요.</p>' +
