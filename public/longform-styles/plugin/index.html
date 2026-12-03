@@ -82,7 +82,7 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
     <p>Claude Code 설치, 경로 등록, 플러그인, 키트(약 300MB)까지 알아서 해요. 10~20분 걸려요.</p>
     <h3 class="mac-h">윈도우</h3>
     <a class="btn big" href="/longform-plugin/wings-longform-install.bat" data-install>설치 파일 받기</a>
-    <p class="dim">위쪽 <b>[API 키 설정]</b>에 넣어 둔 Gemini 키가 설치 파일에 들어가 자동으로 등록돼요. 아직 안 넣었다면 버튼을 누를 때 넣는 칸이 떠요.</p>
+    <p class="dim">위쪽 <b>[API 키 설정]</b>에 넣어 둔 Gemini 키와 fal 키가 설치 파일에 들어가 자동으로 등록돼요. 아직 안 넣었다면 버튼을 누를 때 넣는 칸이 떠요.</p>
     <ol class="steps">
       <li>받은 <b>wings-longform-install.bat</b> 을 더블클릭해요.<br><span class="dim">"Windows의 PC 보호" 파란 창이 뜨면 <b>추가 정보 → 실행</b> 을 눌러요.</span></li>
       <li>검은 창에서 설치가 끝날 때까지 기다려요. 창을 닫지 마세요.</li>
@@ -181,7 +181,7 @@ claude plugin install style-longform@wingslab</code></pre><button class="copy" d
 
   <section class="card">
     <h2><b>3</b>API 키 등록</h2>
-    <p>위쪽 <b>[API 키 설정]</b>에 Gemini 키를 넣고 설치 파일을 받으면 설치할 때 자동으로 등록돼요. <b>따로 할 일이 없어요.</b></p>
+    <p>위쪽 <b>[API 키 설정]</b>에 <b>Gemini 키</b>(대본·목소리)와 <b>fal 키</b>(그림)를 넣고 설치 파일을 받으면 설치할 때 자동으로 등록돼요. <b>따로 할 일이 없어요.</b></p>
     <p>이미 설치를 마친 컴퓨터라면 <b>[API 키 설정] → [이미 설치했다면: 키만 등록]</b> 파일을 받아 더블클릭하세요(맥은 [키만 등록 명령 복사]). 키를 채팅창에 붙여 넣지 마세요.</p>
     <button class="btn ghost" type="button" data-keys>API 키 설정 열기</button>
   </section>
@@ -229,6 +229,6 @@ document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click'
 });});
 if(/Mac/i.test(navigator.platform))document.querySelector('.tab[data-os="m"]').click();
 </script>
-<script src="/longform-styles/keys.js?v=6"></script>
+<script src="/longform-styles/keys.js?v=7"></script>
 </body>
 </html>

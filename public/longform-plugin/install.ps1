@@ -82,7 +82,7 @@ if ($LASTEXITCODE -ne 0) { Fail "키트 설치가 끝나지 않았어요 (코드
 Write-Host ''; Write-Host '[키] Gemini API 키 등록' -ForegroundColor Yellow
 try { Invoke-Expression ((Invoke-RestMethod https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.ps1) | Out-String) }
 catch { Say '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정] → [이 컴퓨터에 키 등록]으로 하면 돼요.' Gray }
-$env:WINGS_GEMINI_KEY = $null
+$env:WINGS_GEMINI_KEY = $null; $env:WINGS_FAL_KEY = $null
 
 # 5. 작업 폴더에서 Claude 열기
 Step 5 '준비 끝 — Claude 열기'

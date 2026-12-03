@@ -65,7 +65,7 @@ printf '
 %s[키] Gemini API 키 등록%s
 ' "$Y" "$N"
 curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.sh | bash || echo '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정]에서 하면 돼요.'
-unset WINGS_GEMINI_KEY
+unset WINGS_GEMINI_KEY WINGS_FAL_KEY
 
 # 5. 작업 폴더에서 Claude 열기
 step 5 '준비 끝 — Claude 열기'
