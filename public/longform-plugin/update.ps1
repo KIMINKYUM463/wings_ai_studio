@@ -26,5 +26,10 @@ $BOOT = Join-Path $mine.installPath 'skills\style-longform\bootstrap.py'
 $KIT = if ($env:STYLE_LONGFORM_HOME) { $env:STYLE_LONGFORM_HOME } else { Join-Path $env:USERPROFILE '스타일롱폼' }
 $VPY = Join-Path $KIT 'mg-pipeline\.venv\Scripts\python.exe'
 if (Test-Path $VPY) { & $VPY -X utf8 $BOOT update } else { & py -3 -X utf8 $BOOT update }
-if ($LASTEXITCODE -eq 0) { Write-Host ''; Write-Host '✅ 업데이트 끝! Claude 를 껐다 다시 켜 주세요 (스타일롱폼 폴더에서).' -ForegroundColor Green }
-else { Write-Host '[문제] 키트 업데이트가 끝나지 않았어요. 같은 명령을 다시 실행하면 이어서 해요.' -ForegroundColor Red }
+if ($LASTEXITCODE -ne 0) { Write-Host '[문제] 키트 업데이트가 끝나지 않았어요. 같은 명령을 다시 실행하면 이어서 해요.' -ForegroundColor Red; return }
+
+Write-Host ''; Write-Host '[목소리] 무료 목소리(Supertonic 3) 설치·확인' -ForegroundColor Yellow
+$global:WingsVoiceOk = $false
+try { Invoke-Expression ((Invoke-RestMethod https://storage.googleapis.com/video-renderer-storage/longform-plugin/voice.ps1) | Out-String) } catch {}
+if (-not $global:WingsVoiceOk) { Write-Host '  무료 목소리는 이번에 설치하지 못했어요 — 나중에 갤러리 [무료 목소리 받기]로 다시 하면 돼요.' -ForegroundColor Gray }
+Write-Host ''; Write-Host '✅ 업데이트 끝! Claude 를 껐다 다시 켜 주세요 (스타일롱폼 폴더에서).' -ForegroundColor Green

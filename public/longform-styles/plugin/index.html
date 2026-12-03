@@ -69,7 +69,7 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
 </style>
 </head>
 <body>
-<header class="nav"><a class="logo" href="/longform-styles/"><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="37" fill="#0D1117" stroke="#3A3F46" stroke-width="6"/><path d="M45 65h10v20h15V65h15v20h15V65h10v20h15V65h10v50h-10V95h-15v20h-10V95H85v20H70V95H55v20H45z" fill="#E0E0E0"/></svg><span>윙스 롱폼 템플릿</span></a><div class="grow"></div><button class="gal kbtn" type="button" data-keys>API 키 설정</button><a class="gal" href="/longform-styles/">← 갤러리로</a></header>
+<header class="nav"><a class="logo" href="/longform-styles/"><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="37" fill="#0D1117" stroke="#3A3F46" stroke-width="6"/><path d="M45 65h10v20h15V65h15v20h15V65h10v20h15V65h10v50h-10V95h-15v20h-10V95H85v20H70V95H55v20H45z" fill="#E0E0E0"/></svg><span>윙스 롱폼 템플릿</span></a><div class="grow"></div><button class="gal kbtn" type="button" data-voice>무료 목소리</button><button class="gal kbtn" type="button" data-keys>API 키 설정</button><a class="gal" href="/longform-styles/">← 갤러리로</a></header>
 <main>
   <div class="hero">
   <div class="kick">윙스랩 · Claude Code 플러그인</div>
@@ -184,6 +184,8 @@ claude plugin install style-longform@wingslab</code></pre><button class="copy" d
     <p>위쪽 <b>[API 키 설정]</b>에 <b>Gemini 키</b>(대본·목소리)와 <b>fal 키</b>(그림)를 넣고 설치 파일을 받으면 설치할 때 자동으로 등록돼요. <b>따로 할 일이 없어요.</b></p>
     <p>이미 설치를 마친 컴퓨터라면 <b>[API 키 설정] → [이미 설치했다면: 키만 등록]</b> 파일을 받아 더블클릭하세요(맥은 [키만 등록 명령 복사]). 키를 채팅창에 붙여 넣지 마세요.</p>
     <button class="btn ghost" type="button" data-keys>API 키 설정 열기</button>
+    <p>목소리는 <b>무료 목소리</b>(퀄좋은 목소리 1~4)를 쓰면 비용 0원이에요. 새로 설치하면 자동으로 들어가고, 예전에 설치했다면 위쪽 <b>[무료 목소리]</b> 버튼으로 받으세요.</p>
+    <button class="btn ghost" type="button" data-voice>무료 목소리 받기</button>
   </section>
 
   <section class="card" id="use">
@@ -229,6 +231,6 @@ document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click'
 });});
 if(/Mac/i.test(navigator.platform))document.querySelector('.tab[data-os="m"]').click();
 </script>
-<script src="/longform-styles/keys.js?v=7"></script>
+<script src="/longform-styles/keys.js?v=8"></script>
 </body>
 </html>

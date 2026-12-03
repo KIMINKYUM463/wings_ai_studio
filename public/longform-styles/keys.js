@@ -92,8 +92,32 @@
     });
     ins[0].focus();
   }
-  window.wingsKeys = { open: open };
+
+  // 무료 목소리(Supertonic) 받기 창
+  function openVoice() {
+    if (!document.getElementById('kx-css')) { var st = document.createElement('style'); st.id = 'kx-css'; st.textContent = css; document.head.appendChild(st) }
+    var mac = 'curl -fsSL ' + BASE + 'voice.sh | bash';
+    var back = document.createElement('div'); back.className = 'kx-back';
+    back.innerHTML = '<div class="kx" role="dialog" aria-modal="true" aria-labelledby="kv-t">' +
+      '<h3 id="kv-t">무료 목소리 받기</h3><p class="sub">고퀄리티 목소리 4개(퀄좋은 목소리 1~4)와 무료 음성 엔진을 설치해요. 키트가 설치된 컴퓨터에서 한 번만 하면 돼요. 2~3분, 약 500MB. 목소리 비용 0원.</p>' +
+      '<div class="sec"><h4>윈도우</h4><p>받은 파일을 더블클릭하세요. "PC 보호" 창이 뜨면 추가 정보 → 실행.</p><div class="row"><a class="b p" style="display:inline-flex;align-items:center;text-decoration:none" href="/longform-plugin/wings-free-voice.bat" download>설치 파일 받기</a></div></div>' +
+      '<div class="sec"><h4>맥</h4><p>터미널에 붙여 넣고 Enter.</p><div class="row"><button type="button" class="b" data-a="mac">명령 복사</button></div></div>' +
+      '<p class="msg" aria-live="polite"></p>' +
+      '<p class="safe">설치 뒤 Claude 에게 "무료 목소리로 해줘" 라고 하면 돼요. AI 음성이라 유튜브에 올릴 때 설명란에 "AI 음성" 을 적고 합성 콘텐츠 표시를 해 주세요.</p>' +
+      '<div class="row"><button type="button" class="b" data-a="close">닫기</button></div></div>';
+    document.body.appendChild(back);
+    var box = back.firstChild, msg = box.querySelector('.msg');
+    function close() { back.remove() }
+    back.addEventListener('click', function (e) { if (e.target === back) close() });
+    box.addEventListener('click', function (e) {
+      var a = e.target.dataset.a;
+      if (a === 'close') return close();
+      if (a === 'mac') (navigator.clipboard ? navigator.clipboard.writeText(mac) : Promise.reject()).then(function () { msg.textContent = '복사했어요. 터미널에 붙여 넣고 Enter.' }, function () { prompt('아래 명령을 복사하세요', mac) });
+    });
+  }
+  window.wingsKeys = { open: open, voice: openVoice };
   document.addEventListener('click', function (e) {
+    var vb = e.target.closest('[data-voice]'); if (vb) { e.preventDefault(); return openVoice() }
     var b = e.target.closest('[data-keys],[data-install]'); if (!b) return;
     e.preventDefault();
     if (b.hasAttribute('data-keys')) return open();

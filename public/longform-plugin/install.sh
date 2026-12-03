@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 윙스 롱폼 템플릿 — 맥 한 번에 설치
 # 실행: curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/install.sh | bash
-# 하는 일: Claude Code 설치 → PATH 등록 → 윙스랩 플러그인 설치 → 키트(약 300MB) 받기·설치 → 작업 폴더에서 Claude 열기
+# 하는 일: Claude Code 설치 → PATH 등록 → 윙스랩 플러그인 설치 → 키트(약 300MB) 받기·설치 → 무료 목소리(Supertonic) → 작업 폴더에서 Claude 열기
 set -u
 MARKET='https://storage.googleapis.com/video-renderer-storage/longform-plugin/marketplace.json'
 PLUGIN='style-longform@wingslab'
@@ -66,6 +66,13 @@ printf '
 ' "$Y" "$N"
 curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.sh | bash || echo '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정]에서 하면 돼요.'
 unset WINGS_GEMINI_KEY WINGS_FAL_KEY
+
+# 4-3. 무료 목소리(Supertonic 3) — 실패해도 설치는 끝난 것 (Gemini 목소리로 만들 수 있다)
+printf '
+%s[목소리] 무료 목소리 설치 (키·요금 없이 내 컴퓨터에서 목소리, 약 600MB)%s
+' "$Y" "$N"
+curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/voice.sh | bash || printf '[90m  무료 목소리는 이번에 설치하지 못했어요 — 영상은 Gemini 목소리로 만들 수 있어요. 나중에 갤러리 [무료 목소리 받기]로 다시 하면 돼요.[0m
+'
 
 # 5. 작업 폴더에서 Claude 열기
 step 5 '준비 끝 — Claude 열기'

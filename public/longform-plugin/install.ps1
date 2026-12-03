@@ -1,6 +1,6 @@
 # 윙스 롱폼 템플릿 — 윈도우 한 번에 설치
 # 실행: irm https://storage.googleapis.com/video-renderer-storage/longform-plugin/install.ps1 | iex
-# 하는 일: Claude Code 설치 → PATH 등록 → 윙스랩 플러그인 설치 → 키트(약 300MB) 받기·설치 → 작업 폴더에서 Claude 열기
+# 하는 일: Claude Code 설치 → PATH 등록 → 윙스랩 플러그인 설치 → 키트(약 300MB) 받기·설치 → 무료 목소리(Supertonic) → 작업 폴더에서 Claude 열기
 # 사람이 할 일은 마지막 로그인 한 번뿐.
 $ErrorActionPreference = 'Continue'   # 5.1 에서 Stop 이면 프로그램의 경고 출력도 오류로 멈춘다
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -83,6 +83,12 @@ Write-Host ''; Write-Host '[키] Gemini API 키 등록' -ForegroundColor Yellow
 try { Invoke-Expression ((Invoke-RestMethod https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.ps1) | Out-String) }
 catch { Say '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정] → [이 컴퓨터에 키 등록]으로 하면 돼요.' Gray }
 $env:WINGS_GEMINI_KEY = $null; $env:WINGS_FAL_KEY = $null
+
+# 4-3. 무료 목소리(Supertonic 3) — 실패해도 설치는 끝난 것 (Gemini 목소리로 만들 수 있다)
+Write-Host ''; Write-Host '[목소리] 무료 목소리 설치 (키·요금 없이 내 컴퓨터에서 목소리, 약 600MB)' -ForegroundColor Yellow
+$global:WingsVoiceOk = $false
+try { Invoke-Expression ((Invoke-RestMethod https://storage.googleapis.com/video-renderer-storage/longform-plugin/voice.ps1) | Out-String) } catch {}
+if (-not $global:WingsVoiceOk) { Say '  무료 목소리는 이번에 설치하지 못했어요 — 영상은 Gemini 목소리로 만들 수 있어요. 나중에 갤러리 [무료 목소리 받기]로 다시 하면 돼요.' Gray }
 
 # 5. 작업 폴더에서 Claude 열기
 Step 5 '준비 끝 — Claude 열기'
