@@ -37,6 +37,9 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .tools input{width:170px}
 .inst{display:inline-flex;align-items:center;height:34px;padding:0 16px;border-radius:999px;background:var(--gold);color:#0D1117;font-size:14px;font-weight:700;text-decoration:none;white-space:nowrap}
 .inst:hover{opacity:.85}
+.kset{height:34px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.45);color:#F2F3F5;font:600 14px var(--f);white-space:nowrap}
+.kset:hover{border-color:#fff}
+@media (max-width:560px){.kset{padding:0 10px}}
 .card .num{max-height:none;opacity:1;margin:0;position:absolute;top:8px;left:8px;z-index:3;padding:2px 7px;border-radius:5px;background:rgba(13,17,23,.72);color:#fff;font-size:12px;font-weight:700;letter-spacing:0}
 .d-act{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:0 36px 30px}
 .d-act .hint{color:var(--ink2);font-size:14px}
@@ -143,6 +146,7 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
   <div class="tools">
     <select id="look" aria-label="화면 종류로 거르기"></select>
     <input id="q" type="search" placeholder="번호·이름 찾기" aria-label="번호나 이름, 주제로 찾기">
+    <button class="kset" type="button" data-keys>API 키 설정</button>
     <a class="inst" href="/longform-styles/plugin/">설치하기</a>
   </div>
 </header>
@@ -287,5 +291,6 @@ $("bPlay").addEventListener("click",()=>openStyle(picks[cur].id));
 $("bMore").addEventListener("click",()=>openStyle(picks[cur].id));
 show(0);
 </script>
+<script src="/longform-styles/keys.js?v=1"></script>
 </body>
 </html>

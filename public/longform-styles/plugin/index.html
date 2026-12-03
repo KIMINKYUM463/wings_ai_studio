@@ -19,6 +19,8 @@ main{max-width:760px;margin:0 auto;padding:40px 20px 80px}
 .nav .grow{flex:1}
 .nav .gal{color:#C9CED6;font-size:14px;text-decoration:none}
 .nav .gal:hover{color:#fff}
+.kbtn{margin-right:14px;background:none;border:1px solid rgba(255,255,255,.25);border-radius:999px;height:32px;padding:0 14px;cursor:pointer;font:600 13px var(--f)}
+.btn.ghost{background:var(--bg-3);color:var(--ink);border:1px solid var(--line-2)}
 .hero{position:relative;padding:40px 0 8px}
 .hero::before{content:"";position:absolute;inset:-40px -20px auto;height:260px;z-index:-1;background:radial-gradient(60% 80% at 20% 0,rgba(31,109,112,.35),transparent 70%),radial-gradient(50% 70% at 90% 10%,rgba(196,175,28,.12),transparent 70%)}
 .kick{font-size:14px;color:var(--acc);font-weight:600}
@@ -55,13 +57,18 @@ ol b,ul b{color:var(--ink)}
 .steps li{margin:0 0 14px;padding-left:4px}
 .steps li b{color:var(--ink)}
 .steps .row{margin-top:8px}
+.card.one{border-color:rgba(196,175,28,.55);background:linear-gradient(180deg,rgba(196,175,28,.08),var(--bg-2) 40%)}
+.card.one .btn.big{margin:6px 0 10px}
+.dim{color:var(--ink-2);font-size:13.5px}
+.steps ul{margin:6px 0 0;padding-left:18px}
+.or{margin:26px 0 12px;color:var(--ink-2);font-size:14px}
 .os{font-size:13px;color:var(--ink-2);margin:12px 0 6px}
 .enter .sub{margin-top:8px;color:var(--ink-3,#8b8f98);font-size:14px}
 kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(--acc-ink);background:var(--acc);border-radius:6px;padding:1px 8px;margin:0 2px}
 </style>
 </head>
 <body>
-<header class="nav"><a class="logo" href="/longform-styles/"><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="37" fill="#0D1117" stroke="#3A3F46" stroke-width="6"/><path d="M45 65h10v20h15V65h15v20h15V65h10v20h15V65h10v50h-10V95h-15v20h-10V95H85v20H70V95H55v20H45z" fill="#E0E0E0"/></svg><span>윙스 롱폼 템플릿</span></a><div class="grow"></div><a class="gal" href="/longform-styles/">← 갤러리로</a></header>
+<header class="nav"><a class="logo" href="/longform-styles/"><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="37" fill="#0D1117" stroke="#3A3F46" stroke-width="6"/><path d="M45 65h10v20h15V65h15v20h15V65h10v20h15V65h10v50h-10V95h-15v20h-10V95H85v20H70V95H55v20H45z" fill="#E0E0E0"/></svg><span>윙스 롱폼 템플릿</span></a><div class="grow"></div><button class="gal kbtn" type="button" data-keys>API 키 설정</button><a class="gal" href="/longform-styles/">← 갤러리로</a></header>
 <main>
   <div class="hero">
   <div class="kick">윙스랩 · Claude Code 플러그인</div>
@@ -69,6 +76,32 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
   <p class="lead">Claude Code 에 플러그인으로 설치하면, 갤러리의 스타일로 대본 하나를 10분 이상 롱폼 영상으로 만들 수 있어요. 윈도우·맥 모두 됩니다.</p>
   </div>
 
+  <section class="card one" id="oneclick">
+    <h2><b>★</b>윈도우 — 파일 하나로 한 번에 설치 (추천)</h2>
+    <p>Claude Code 설치, 경로 등록, 플러그인, 키트(약 300MB)까지 알아서 해요. 10~20분 걸려요.</p>
+    <a class="btn big" href="/longform-plugin/wings-longform-install.bat" download>설치 파일 받기</a>
+    <ol class="steps">
+      <li>받은 <b>wings-longform-install.bat</b> 을 더블클릭해요.<br><span class="dim">"Windows의 PC 보호" 파란 창이 뜨면 <b>추가 정보 → 실행</b> 을 눌러요.</span></li>
+      <li>검은 창에서 설치가 끝날 때까지 기다려요. 창을 닫지 마세요.</li>
+      <li>끝나면 Claude 가 새 창에 열려요. <b>처음 한 번만</b>:
+        <ul>
+          <li>글자 모양 고르기 화면 → 그냥 <kbd>Enter</kbd></li>
+          <li>로그인 방법 → <b>1번</b>(Claude account with subscription) <kbd>Enter</kbd></li>
+          <li>브라우저가 열리면 Claude 계정으로 로그인 → 다시 검은 창으로</li>
+          <li><b>"스타일 롱폼 시작"</b> 이라고 입력</li>
+        </ul></li>
+      <li><b>다음부터는</b> Claude 를 <b>스타일롱폼 폴더에서</b> 열면 바로 써요.
+        <ul>
+          <li>터미널: PowerShell 에서 <code>cd ~\스타일롱폼; claude</code></li>
+          <li>Claude 앱 Code 탭: 새 세션 폴더를 <code>C:\Users\(이름)\스타일롱폼</code> 으로 선택</li>
+          <li>일반 채팅(Chat)에서는 작동하지 않아요</li>
+        </ul></li>
+    </ol>
+    <p class="os">파일을 받기 어렵다면 — PowerShell 을 열고 이 한 줄을 붙여 넣어도 똑같이 설치돼요.</p>
+    <div class="row"><pre><code id="one">irm https://wingsaistudio.com/longform-plugin/install.ps1 | iex</code></pre><button class="copy" data-for="one">복사</button></div>
+  </section>
+
+  <p class="or">맥이거나, 이미 터미널용 Claude Code 를 쓰고 있다면 ↓</p>
   <a class="btn big" id="inst" href="claude-cli://open?q=%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%84%20%EC%84%A4%EC%B9%98%ED%95%98%EA%B3%A0%20%EC%A4%80%EB%B9%84%EA%B9%8C%EC%A7%80%20%ED%95%B4%20%EC%A4%98.%0A1%29%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20marketplace%20add%20https%3A%2F%2Fwingsaistudio.com%2Flongform-plugin%2Fmarketplace.json%0A2%29%20%EC%9D%B4%EC%96%B4%EC%84%9C%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20install%20style-longform%40wingslab%0A3%29%20claude%20plugin%20list%20--json%20%EC%9C%BC%EB%A1%9C%20%EA%B7%B8%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%B4%20%EA%B9%94%EB%A6%B0%20%ED%8F%B4%EB%8D%94%EB%A5%BC%20%EC%B0%BE%EC%95%84%EC%84%9C%2C%20%EA%B7%B8%20%EC%95%88%EC%9D%98%20skills%2Fstyle-longform%2Fbootstrap.py%20%EB%A5%BC%20install%20%EC%9D%B8%EC%9E%90%EC%99%80%20%ED%95%A8%EA%BB%98%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9C%BC%EB%A1%9C%20%EC%8B%A4%ED%96%89%ED%95%B4%20%EC%A4%98%28%EB%A7%A5%20python3%2C%20%EC%9C%88%EB%8F%84%EC%9A%B0%20py%20-3%20%EB%98%90%EB%8A%94%20python.%20%EC%B2%98%EC%9D%8C%20%ED%95%9C%20%EB%B2%88%20%ED%82%A4%ED%8A%B8%20%EC%95%BD%20300MB%EB%A5%BC%20%EB%B0%9B%EC%95%84%EC%84%9C%2010~20%EB%B6%84%20%EA%B1%B8%EB%A6%AC%EB%8B%88%20%EB%B0%B1%EA%B7%B8%EB%9D%BC%EC%9A%B4%EB%93%9C%EB%A1%9C%20%EB%8F%8C%EB%A6%AC%EA%B3%A0%20%EB%81%9D%EB%82%A0%20%EB%95%8C%EA%B9%8C%EC%A7%80%20%EA%B8%B0%EB%8B%A4%EB%A0%A4%20%EC%A4%98%29.%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%95%84%EC%98%88%20%EC%97%86%EC%9C%BC%EB%A9%B4%20%EA%B0%99%EC%9D%80%20%ED%8F%B4%EB%8D%94%EC%9D%98%20SKILL.md%20%EC%9D%98%20%22%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%97%86%EC%9D%84%20%EB%95%8C%22%EB%A5%BC%20%EB%94%B0%EB%9D%BC%20%EC%A4%98.%0A4%29%20%EB%8B%A4%20%EB%81%9D%EB%82%98%EB%A9%B4%20Claude%20Code%20%EB%A5%BC%20%EA%BB%90%EB%8B%A4%20%EC%BC%9C%EA%B3%A0%2C%20%ED%99%88%20%ED%8F%B4%EB%8D%94%EC%9D%98%20%EC%8A%A4%ED%83%80%EC%9D%BC%EB%A1%B1%ED%8F%BC%20%ED%8F%B4%EB%8D%94%EC%97%90%EC%84%9C%20%EC%97%B4%EC%96%B4%20%22%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%EC%8B%9C%EC%9E%91%22%EC%9D%B4%EB%9D%BC%EA%B3%A0%20%EB%A7%90%ED%95%98%EB%9D%BC%EA%B3%A0%20%EC%95%8C%EB%A0%A4%20%EC%A4%98."><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>Claude Code 에 설치하기</a>
   <div class="fb" id="fb">아무 창도 안 떴나요? 이 컴퓨터에 <b>터미널용 Claude Code</b>가 아직 없어서 그래요. <a href="#need">아래 0번 "처음 설치하는 컴퓨터라면"</a> 순서대로 해 주세요.</div>
   <div class="enter"><b>창이 뜬 것만으로는 설치되지 않아요.</b><span>새로 뜬 검은 창(터미널)에서 <kbd>Enter</kbd>를 눌러야 설치가 시작돼요.</span>
@@ -136,7 +169,8 @@ claude plugin install style-longform@wingslab</code></pre><button class="copy" d
 
   <section class="card">
     <h2><b>3</b>API 키 등록</h2>
-    <p>작업 폴더의 <code>API키_양식.txt</code> 에 키를 적어 저장한 뒤 Claude 에게 "이 파일로 API 키 등록해줘" 라고 하세요. 키를 대화창에 직접 붙여 넣지 마세요.</p>
+    <p>위쪽 <b>[API 키 설정]</b> 을 눌러 키를 넣고 <b>[키 파일 내려받기]</b> → 받은 <code>API키_윙스.txt</code> 를 <code>스타일롱폼</code> 폴더로 옮긴 뒤, Claude 에게 <b>"API키_윙스.txt 로 API 키 등록해줘"</b> 라고 하세요. 키를 대화창에 직접 붙여 넣지 마세요.</p>
+    <button class="btn ghost" type="button" data-keys>API 키 설정 열기</button>
   </section>
 
   <section class="card">
@@ -161,5 +195,6 @@ document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click'
 });});
 if(/Mac/i.test(navigator.platform))document.querySelector('.tab[data-os="m"]').click();
 </script>
+<script src="/longform-styles/keys.js?v=1"></script>
 </body>
 </html>
