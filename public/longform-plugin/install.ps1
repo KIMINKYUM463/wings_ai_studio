@@ -78,6 +78,12 @@ if ($py) {
 }
 if ($LASTEXITCODE -ne 0) { Fail "키트 설치가 끝나지 않았어요 (코드 $LASTEXITCODE). 같은 명령을 다시 실행하면 받은 부분부터 이어서 해요." }
 
+# 4-2. Gemini 키 등록 — 갤러리 [API 키 설정]에서 받은 설치 파일이면 키가 이미 들어 있다(WINGS_GEMINI_KEY)
+Write-Host ''; Write-Host '[키] Gemini API 키 등록' -ForegroundColor Yellow
+try { Invoke-Expression ((Invoke-RestMethod https://wingsaistudio.com/longform-plugin/key.ps1) | Out-String) }
+catch { Say '  키 등록을 건너뛰었어요. 나중에 갤러리 [API 키 설정] → [이 컴퓨터에 키 등록]으로 하면 돼요.' Gray }
+$env:WINGS_GEMINI_KEY = $null
+
 # 5. 작업 폴더에서 Claude 열기
 Step 5 '준비 끝 — Claude 열기'
 $KIT = if ($env:STYLE_LONGFORM_HOME) { $env:STYLE_LONGFORM_HOME } else { Join-Path $env:USERPROFILE '스타일롱폼' }

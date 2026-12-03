@@ -1,73 +1,88 @@
-/* API 키 설정 창 — data-keys 가 붙은 버튼을 누르면 열린다.
-   키는 이 브라우저(localStorage)에만 저장하고 어디로도 보내지 않는다.
-   [키 파일 내려받기] → API키_윙스.txt (키트의 mgp.py keys --from 이 읽는 "이름=값" 줄 형식) */
+/* API 키 설정 창 — data-keys 버튼으로 열고, data-install 버튼은 키가 들어간 설치 파일을 받는다.
+   키는 이 브라우저(localStorage)에만 두고 어디로도 보내지 않는다. 설치 파일은 브라우저 안에서 만들어 바로 내려받는다.
+   설치 파일(.bat)은 끝나면 스스로 지워져 키가 디스크에 남지 않는다. */
 (function () {
-  var STORE = 'wings-longform-keys';
-  var FIELDS = [
-    // 구글 키 하나로 목소리·대본·받아쓰기·그림까지 쓰게 한다 (다른 회사 키 칸은 일부러 두지 않음)
-    { k: 'GEMINI_API_KEY', n: 'Gemini (구글) API 키', need: '목소리·대본·자막·그림에 모두 쓰여요. 이 키 하나만 넣으면 돼요.', url: 'https://aistudio.google.com/apikey', ph: 'AIza로 시작' }
-  ];
+  var STORE = 'wings-longform-keys', K = 'GEMINI_API_KEY';
+  var BASE = 'https://wingsaistudio.com/longform-plugin/';
   var css = '.kx-back{position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}' +
     '.kx{width:min(560px,100%);max-height:92vh;overflow:auto;background:#161B22;color:#F2F3F5;border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:24px;font:15px/1.55 "Pretendard Variable",Pretendard,system-ui,sans-serif;box-shadow:0 30px 90px rgba(0,0,0,.6)}' +
-    '.kx h3{margin:0 0 4px;font-size:21px;letter-spacing:-.03em}.kx .sub{margin:0 0 18px;color:#9BA3AE;font-size:14px}' +
-    '.kx label{display:block;margin:0 0 14px}.kx .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}' +
-    '.kx .top b{font-size:15px}.kx .top a{color:#C4AF1C;font-size:13px;white-space:nowrap}.kx .need{display:block;color:#9BA3AE;font-size:12.5px;margin:1px 0 6px}' +
-    '.kx .in{display:flex;gap:6px}.kx input{flex:1;min-width:0;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#0D1117;color:#fff;padding:0 12px;font:14px ui-monospace,Consolas,monospace}' +
-    '.kx input:focus{outline:none;border-color:#C4AF1C}.kx .eye{flex:none;width:52px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#1C222B;color:#C9CED6;font:13px inherit;cursor:pointer}' +
-    '.kx .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.kx .b{height:42px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:#1C222B;color:#F2F3F5;font:600 14px inherit;cursor:pointer}' +
-    '.kx .b.p{background:#C4AF1C;border-color:#C4AF1C;color:#0D1117}.kx .b.r{margin-left:auto;color:#F28B82}' +
-    '.kx .msg{min-height:20px;margin:10px 0 0;color:#46D369;font-size:13.5px}' +
-    '.kx .how{margin:16px 0 0;padding:12px 14px;border-radius:10px;background:rgba(31,109,112,.25);border:1px solid rgba(31,109,112,.6);font-size:13.5px;color:#C9CED6}.kx .how b{color:#fff}' +
-    '.kx .safe{margin:12px 0 0;color:#9BA3AE;font-size:12.5px}';
+    '.kx h3{margin:0 0 4px;font-size:21px;letter-spacing:-.03em}.kx .sub{margin:0 0 16px;color:#9BA3AE;font-size:14px}' +
+    '.kx .top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.kx .top b{font-size:15px}.kx .top a{color:#C4AF1C;font-size:13px;white-space:nowrap}' +
+    '.kx .in{display:flex;gap:6px;margin-top:6px}.kx input{flex:1;min-width:0;height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#0D1117;color:#fff;padding:0 12px;font:14px ui-monospace,Consolas,monospace}' +
+    '.kx input:focus{outline:none;border-color:#C4AF1C}.kx .eye{flex:none;width:56px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#1C222B;color:#C9CED6;font:13px inherit;cursor:pointer}' +
+    '.kx .b{height:42px;padding:0 18px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:#1C222B;color:#F2F3F5;font:600 14px inherit;cursor:pointer}' +
+    '.kx .b.p{background:#C4AF1C;border-color:#C4AF1C;color:#0D1117}.kx .b.r{color:#F28B82}' +
+    '.kx .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.kx .msg{min-height:20px;margin:10px 0 0;color:#46D369;font-size:13.5px}' +
+    '.kx .sec{margin:18px 0 0;padding:14px;border-radius:12px;background:#0D1117;border:1px solid rgba(255,255,255,.08)}.kx .sec h4{margin:0 0 4px;font-size:14.5px}.kx .sec p{margin:0;color:#9BA3AE;font-size:13px}' +
+    '.kx .safe{margin:14px 0 0;color:#9BA3AE;font-size:12.5px}';
 
-  function load() { try { return JSON.parse(localStorage.getItem(STORE) || '{}') } catch (e) { return {} } }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c] }) }
+  function load() { try { return JSON.parse(localStorage.getItem(STORE) || '{}')[K] || '' } catch (e) { return '' } }
+  function save(v) { localStorage.setItem(STORE, JSON.stringify(v ? { GEMINI_API_KEY: v } : {})) }
+  function okKey(v) { return /^[A-Za-z0-9_\-]{20,200}$/.test(v) }   // 배치 파일에 넣어도 안전한 글자만
+  function dl(name, text) {
+    var url = URL.createObjectURL(new Blob([text.replace(/\n/g, '\r\n')], { type: 'application/octet-stream' }));
+    var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url) }, 1500);
+  }
+  function bat(script, key) {
+    return '@echo off\nchcp 65001 >nul\necho Wings Longform Templates\necho.\n' +
+      (key ? 'set "WINGS_GEMINI_KEY=' + key + '"\n' : '') +
+      'powershell -NoProfile -ExecutionPolicy Bypass -Command "irm ' + BASE + script + ' | iex"\n' +
+      'set "WINGS_GEMINI_KEY="\necho.\npause\n' +
+      (key ? '(goto) 2>nul & del "%~f0"\n' : '');   // 키가 든 파일은 끝나면 스스로 지운다
+  }
+  function macCmd(script, key) { return 'curl -fsSL ' + BASE + script + ' | ' + (key ? "WINGS_GEMINI_KEY='" + key + "' " : '') + 'bash' }
 
-  function open() {
+  function open(note, after) {
     if (!document.getElementById('kx-css')) { var st = document.createElement('style'); st.id = 'kx-css'; st.textContent = css; document.head.appendChild(st) }
-    var v = load(), back = document.createElement('div');
-    back.className = 'kx-back';
+    var back = document.createElement('div'); back.className = 'kx-back';
     back.innerHTML = '<div class="kx" role="dialog" aria-modal="true" aria-labelledby="kx-t">' +
-      '<h3 id="kx-t">API 키 설정</h3><p class="sub">구글 AI Studio 에서 받은 키 하나만 넣으면 돼요. 요금은 각자 구글 계정에서 나가요.<br>위키미디어 공개 사진은 키 없이 자동으로 받아요.</p>' +
-      FIELDS.map(function (f) {
-        return '<label><span class="top"><b>' + f.n + '</b><a href="' + f.url + '" target="_blank" rel="noopener">키 받는 곳 ↗</a></span>' +
-          '<span class="need">' + f.need + '</span><span class="in"><input type="password" autocomplete="off" spellcheck="false" data-k="' + f.k + '" placeholder="' + f.ph + '" value="' + esc(v[f.k] || '') + '">' +
-          '<button type="button" class="eye" aria-label="' + f.n + ' 키 보기">보기</button></span></label>'
-      }).join('') +
-      '<div class="acts"><button type="button" class="b p" data-a="save">저장</button><button type="button" class="b" data-a="file">키 파일 내려받기</button>' +
-      '<button type="button" class="b" data-a="close">닫기</button><button type="button" class="b r" data-a="clear">모두 지우기</button></div>' +
+      '<h3 id="kx-t">API 키 설정</h3><p class="sub">' + (note || '구글 AI Studio 에서 받은 Gemini 키 하나만 넣으면 돼요. 설치할 때 이 키가 자동으로 등록돼요.') + '</p>' +
+      '<div class="top"><b>Gemini API 키</b><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">키 받는 곳 ↗</a></div>' +
+      '<div class="in"><input type="password" autocomplete="off" spellcheck="false" placeholder="AIza로 시작" aria-label="Gemini API 키"><button type="button" class="eye">보기</button></div>' +
+      '<div class="row"><button type="button" class="b p" data-a="save">저장</button><button type="button" class="b" data-a="close">닫기</button><button type="button" class="b r" data-a="clear">지우기</button></div>' +
       '<p class="msg" aria-live="polite"></p>' +
-      '<div class="how"><b>영상 키트에 넣는 법</b> — 여기 저장만으로는 키트가 키를 못 읽어서, 파일로 한 번 넘겨줘야 해요.<br>① [키 파일 내려받기] → <b>API키_윙스.txt</b> 가 <b>다운로드 폴더</b>에 받아져요(옮기지 않아도 돼요).<br>② Claude 에게 <b>"다운로드 폴더의 API키_윙스.txt 로 API 키 등록해줘"</b> 라고 말해요.<br>③ 등록이 끝나면 그 txt 파일은 지워 주세요.</div>' +
-      '<p class="safe">🔒 키는 이 컴퓨터의 이 브라우저에만 저장돼요. 윙스 서버나 다른 곳으로 보내지 않아요. 공용 컴퓨터에서는 다 쓴 뒤 [모두 지우기]를 눌러 주세요. 키를 채팅창에 붙여 넣지 마세요.</p></div>';
+      '<div class="sec"><h4>윈도우</h4><p>설치 파일에 이 키가 들어가요. 더블클릭하면 설치와 키 등록이 한 번에 끝나고, 파일은 스스로 지워져요.</p>' +
+      '<div class="row"><button type="button" class="b p" data-a="win">설치 파일 받기</button><button type="button" class="b" data-a="winkey">이미 설치했다면: 키만 등록</button></div></div>' +
+      '<div class="sec"><h4>맥</h4><p>터미널에 붙여 넣을 명령을 복사해요(키가 들어 있어요).</p>' +
+      '<div class="row"><button type="button" class="b" data-a="mac">설치 명령 복사</button><button type="button" class="b" data-a="mackey">키만 등록 명령 복사</button></div></div>' +
+      '<p class="safe">🔒 키는 이 컴퓨터의 이 브라우저와, 설치한 키트에만 저장돼요. 윙스 서버로 보내지 않아요. 키를 채팅창에 붙여 넣지 마세요. 공용 컴퓨터에서는 다 쓴 뒤 [지우기]를 눌러 주세요.</p></div>';
     document.body.appendChild(back);
-    var box = back.firstChild, msg = box.querySelector('.msg');
-    function vals() { var o = {}; box.querySelectorAll('input').forEach(function (i) { var t = i.value.trim(); if (t) o[i.dataset.k] = t }); return o }
+    var box = back.firstChild, inp = box.querySelector('input'), msg = box.querySelector('.msg');
+    inp.value = load();
     function close() { back.remove(); document.removeEventListener('keydown', onKey) }
     function onKey(e) { if (e.key === 'Escape') close() }
+    function need() {
+      var v = inp.value.trim();
+      if (!v) { msg.style.color = '#F28B82'; msg.textContent = '먼저 Gemini 키를 넣어 주세요.'; inp.focus(); return null }
+      if (!okKey(v)) { msg.style.color = '#F28B82'; msg.textContent = '키 모양이 이상해요. 공백 없이 키만 붙여 넣어 주세요.'; return null }
+      save(v); msg.style.color = '#46D369'; return v;
+    }
     document.addEventListener('keydown', onKey);
     back.addEventListener('click', function (e) { if (e.target === back) close() });
     box.addEventListener('click', function (e) {
-      var eye = e.target.closest('.eye');
-      if (eye) { var i = eye.previousSibling; i.type = i.type === 'password' ? 'text' : 'password'; eye.textContent = i.type === 'password' ? '보기' : '숨기기'; return }
-      var a = e.target.dataset.a;
+      if (e.target.closest('.eye')) { inp.type = inp.type === 'password' ? 'text' : 'password'; e.target.textContent = inp.type === 'password' ? '보기' : '숨기기'; return }
+      var a = e.target.dataset.a, v;
       if (a === 'close') return close();
-      if (a === 'save') { localStorage.setItem(STORE, JSON.stringify(vals())); msg.textContent = '저장했어요. 이 브라우저에서 다시 열면 그대로 있어요.'; return }
-      if (a === 'clear') {
-        if (!confirm('이 브라우저에 저장한 키를 모두 지울까요?')) return;
-        localStorage.removeItem(STORE); box.querySelectorAll('input').forEach(function (i) { i.value = '' }); msg.textContent = '모두 지웠어요.'; return
-      }
-      if (a === 'file') {
-        var o = vals(), ks = Object.keys(o);
-        if (!ks.length) { msg.textContent = '먼저 키를 하나 이상 넣어 주세요.'; return }
-        var txt = '# 윙스 롱폼 템플릿 API 키 — 스타일롱폼 폴더에 두고 Claude 에게 "API키_윙스.txt 로 API 키 등록해줘"\r\n# 등록이 끝나면 이 파일은 지우세요.\r\n' +
-          ks.map(function (k) { return k + '=' + o[k] }).join('\r\n') + '\r\n';
-        var url = URL.createObjectURL(new Blob(['﻿' + txt], { type: 'text/plain;charset=utf-8' }));
-        var dl = document.createElement('a'); dl.href = url; dl.download = 'API키_윙스.txt'; document.body.appendChild(dl); dl.click(); dl.remove();
-        setTimeout(function () { URL.revokeObjectURL(url) }, 1000);
-        msg.textContent = 'API키_윙스.txt 를 받았어요. Claude 에게 "다운로드 폴더의 API키_윙스.txt 로 API 키 등록해줘" 라고 말하세요.';
+      if (a === 'clear') { if (!confirm('이 브라우저에 저장한 키를 지울까요?')) return; save(''); inp.value = ''; msg.style.color = '#46D369'; msg.textContent = '지웠어요.'; return }
+      if (!(v = need())) return;
+      if (a === 'save') { msg.textContent = '저장했어요. 이제 [설치 파일 받기]를 누르면 이 키가 들어간 파일이 받아져요.'; if (after) { close(); after(v) } return }
+      if (a === 'win') { dl('wings-longform-install.bat', bat('install.ps1', v)); msg.textContent = '받은 파일을 더블클릭하세요. "PC 보호" 창이 뜨면 추가 정보 → 실행.'; return }
+      if (a === 'winkey') { dl('wings-longform-key.bat', bat('key.ps1', v)); msg.textContent = '받은 파일을 더블클릭하면 키만 등록돼요.'; return }
+      if (a === 'mac' || a === 'mackey') {
+        var c = macCmd(a === 'mac' ? 'install.sh' : 'key.sh', v);
+        (navigator.clipboard ? navigator.clipboard.writeText(c) : Promise.reject()).then(function () { msg.textContent = '복사했어요. 터미널에 붙여 넣고 Enter.' }, function () { prompt('아래 명령을 복사하세요', c) });
       }
     });
-    var first = box.querySelector('input'); if (first) first.focus();
+    inp.focus();
   }
-  document.addEventListener('click', function (e) { var b = e.target.closest('[data-keys]'); if (b) { e.preventDefault(); open() } });
+  window.wingsKeys = { open: open };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-keys],[data-install]'); if (!b) return;
+    e.preventDefault();
+    if (b.hasAttribute('data-keys')) return open();
+    var v = load();
+    if (v && okKey(v)) return dl('wings-longform-install.bat', bat('install.ps1', v));
+    open('설치 파일에 넣을 Gemini 키를 먼저 넣고 [저장]을 눌러 주세요. 저장하면 설치 파일이 바로 받아져요.', function (k) { dl('wings-longform-install.bat', bat('install.ps1', k)) });
+  });
 })();
