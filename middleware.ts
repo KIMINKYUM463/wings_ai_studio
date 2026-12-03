@@ -15,8 +15,11 @@ p{margin:0;color:#F28B82;font-size:14px}</style></head><body>
 <input name="pw" type="password" inputmode="numeric" autocomplete="off" autofocus aria-label="비밀번호" placeholder="비밀번호">
 ${wrong ? "<p>비밀번호가 맞지 않습니다. 다시 넣어 주세요.</p>" : ""}<button>들어가기</button></form></body></html>`;
 
+// 잠시 비밀번호 끄기: true 면 누구나 들어온다. 다시 걸려면 false 로.
+const GATE_OFF = true;
+
 export async function middleware(req: NextRequest) {
-  if (req.cookies.get(COOKIE)?.value === PASSWORD) return NextResponse.next();
+  if (GATE_OFF || req.cookies.get(COOKIE)?.value === PASSWORD) return NextResponse.next();
   if (req.method === "POST") {
     const pw = String((await req.formData()).get("pw") ?? "");
     if (pw === PASSWORD) {
