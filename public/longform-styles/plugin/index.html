@@ -48,6 +48,13 @@ ol b,ul b{color:var(--ink)}
 .fb.on{display:block}
 .fb a{color:var(--acc);font-weight:700}
 .card.hl{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-dim)}
+.tabs{display:flex;gap:6px;margin:14px 0 6px}
+.tab{height:34px;padding:0 16px;border-radius:999px;border:1px solid var(--line-2);background:var(--bg-3);color:var(--ink-2);font:600 14px var(--f);cursor:pointer}
+.tab.on{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.steps{margin:10px 0 0;padding-left:22px;color:var(--ink-2);font-size:14.5px;line-height:1.75}
+.steps li{margin:0 0 14px;padding-left:4px}
+.steps li b{color:var(--ink)}
+.steps .row{margin-top:8px}
 .os{font-size:13px;color:var(--ink-2);margin:12px 0 6px}
 .enter .sub{margin-top:8px;color:var(--ink-3,#8b8f98);font-size:14px}
 kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(--acc-ink);background:var(--acc);border-radius:6px;padding:1px 8px;margin:0 2px}
@@ -63,20 +70,44 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
   </div>
 
   <a class="btn big" id="inst" href="claude-cli://open?q=%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%84%20%EC%84%A4%EC%B9%98%ED%95%98%EA%B3%A0%20%EC%A4%80%EB%B9%84%EA%B9%8C%EC%A7%80%20%ED%95%B4%20%EC%A4%98.%0A1%29%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20marketplace%20add%20https%3A%2F%2Fwingsaistudio.com%2Flongform-plugin%2Fmarketplace.json%0A2%29%20%EC%9D%B4%EC%96%B4%EC%84%9C%20%EC%8B%A4%ED%96%89%3A%20claude%20plugin%20install%20style-longform%40wingslab%0A3%29%20claude%20plugin%20list%20--json%20%EC%9C%BC%EB%A1%9C%20%EA%B7%B8%20%ED%94%8C%EB%9F%AC%EA%B7%B8%EC%9D%B8%EC%9D%B4%20%EA%B9%94%EB%A6%B0%20%ED%8F%B4%EB%8D%94%EB%A5%BC%20%EC%B0%BE%EC%95%84%EC%84%9C%2C%20%EA%B7%B8%20%EC%95%88%EC%9D%98%20skills%2Fstyle-longform%2Fbootstrap.py%20%EB%A5%BC%20install%20%EC%9D%B8%EC%9E%90%EC%99%80%20%ED%95%A8%EA%BB%98%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9C%BC%EB%A1%9C%20%EC%8B%A4%ED%96%89%ED%95%B4%20%EC%A4%98%28%EB%A7%A5%20python3%2C%20%EC%9C%88%EB%8F%84%EC%9A%B0%20py%20-3%20%EB%98%90%EB%8A%94%20python.%20%EC%B2%98%EC%9D%8C%20%ED%95%9C%20%EB%B2%88%20%ED%82%A4%ED%8A%B8%20%EC%95%BD%20300MB%EB%A5%BC%20%EB%B0%9B%EC%95%84%EC%84%9C%2010~20%EB%B6%84%20%EA%B1%B8%EB%A6%AC%EB%8B%88%20%EB%B0%B1%EA%B7%B8%EB%9D%BC%EC%9A%B4%EB%93%9C%EB%A1%9C%20%EB%8F%8C%EB%A6%AC%EA%B3%A0%20%EB%81%9D%EB%82%A0%20%EB%95%8C%EA%B9%8C%EC%A7%80%20%EA%B8%B0%EB%8B%A4%EB%A0%A4%20%EC%A4%98%29.%20%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%95%84%EC%98%88%20%EC%97%86%EC%9C%BC%EB%A9%B4%20%EA%B0%99%EC%9D%80%20%ED%8F%B4%EB%8D%94%EC%9D%98%20SKILL.md%20%EC%9D%98%20%22%ED%8C%8C%EC%9D%B4%EC%8D%AC%EC%9D%B4%20%EC%97%86%EC%9D%84%20%EB%95%8C%22%EB%A5%BC%20%EB%94%B0%EB%9D%BC%20%EC%A4%98.%0A4%29%20%EB%8B%A4%20%EB%81%9D%EB%82%98%EB%A9%B4%20Claude%20Code%20%EB%A5%BC%20%EA%BB%90%EB%8B%A4%20%EC%BC%9C%EA%B3%A0%2C%20%ED%99%88%20%ED%8F%B4%EB%8D%94%EC%9D%98%20%EC%8A%A4%ED%83%80%EC%9D%BC%EB%A1%B1%ED%8F%BC%20%ED%8F%B4%EB%8D%94%EC%97%90%EC%84%9C%20%EC%97%B4%EC%96%B4%20%22%EC%8A%A4%ED%83%80%EC%9D%BC%20%EB%A1%B1%ED%8F%BC%20%EC%8B%9C%EC%9E%91%22%EC%9D%B4%EB%9D%BC%EA%B3%A0%20%EB%A7%90%ED%95%98%EB%9D%BC%EA%B3%A0%20%EC%95%8C%EB%A0%A4%20%EC%A4%98."><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z"/></svg>Claude Code 에 설치하기</a>
-  <div class="fb" id="fb">아무 창도 안 떴나요? 이 컴퓨터에 <b>터미널용 Claude Code</b>가 아직 없어서 그래요. <a href="#need">아래 0번</a>부터 해 주세요.</div>
+  <div class="fb" id="fb">아무 창도 안 떴나요? 이 컴퓨터에 <b>터미널용 Claude Code</b>가 아직 없어서 그래요. <a href="#need">아래 0번 "처음 설치하는 컴퓨터라면"</a> 순서대로 해 주세요.</div>
   <div class="enter"><b>창이 뜬 것만으로는 설치되지 않아요.</b><span>새로 뜬 검은 창(터미널)에서 <kbd>Enter</kbd>를 눌러야 설치가 시작돼요.</span>
     <span class="sub">검은 창이 뜨는 게 정상이에요. 설치할 때만 쓰고, 끝나면 닫아도 돼요. 그다음부터는 평소 쓰던 Claude 앱에서 쓰면 됩니다.</span></div>
 
   <section class="card" id="need">
-    <h2><b>0</b>버튼이 안 열리면: 터미널용 Claude Code 먼저 설치</h2>
-    <p>Claude 앱(데스크톱)만 있으면 버튼이 열리지 않아요. 아래 한 줄을 실행해 <b>터미널용 Claude Code</b>를 설치하고, 새 창에서 <code>claude</code> 를 한 번 실행해 로그인하세요. 그다음 위 버튼을 다시 누르면 열려요.</p>
-    <p class="os">윈도우 — 시작 메뉴에서 <b>PowerShell</b> 을 열고 붙여 넣기</p>
-    <div class="row"><pre><code id="win">irm https://claude.ai/install.ps1 | iex</code></pre><button class="copy" data-for="win">복사</button></div>
-    <p class="os">설치 뒤 <b>"is not in your PATH"</b> 가 보이면 — 같은 창에 아래 한 줄을 붙여 넣고, PowerShell 을 닫았다가 새로 여세요.</p>
-    <div class="row"><pre><code id="path">[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")</code></pre><button class="copy" data-for="path">복사</button></div>
-    <p class="os">맥 — <b>터미널</b> 을 열고 붙여 넣기</p>
-    <div class="row"><pre><code id="mac">curl -fsSL https://claude.ai/install.sh | bash</code></pre><button class="copy" data-for="mac">복사</button></div>
-    <p class="note">버튼 없이 하려면: 설치·로그인 뒤 같은 창에서 아래 '?' 칸의 두 줄을 실행하고, <code>claude</code> 를 켜서 "스타일 롱폼 준비해 줘"라고 말하세요.</p>
+    <h2><b>0</b>처음 설치하는 컴퓨터라면 (버튼이 안 열릴 때)</h2>
+    <p>Claude 앱(데스크톱)만 있으면 위 버튼이 열리지 않아요. 아래 순서대로 한 번만 하면 돼요. 모든 명령은 복사 버튼으로 복사해 붙여 넣고 Enter 를 누르세요.</p>
+
+    <div class="tabs"><button class="tab on" data-os="w">윈도우</button><button class="tab" data-os="m">맥</button></div>
+
+    <ol class="steps os-w">
+      <li><b>PowerShell 열기</b> — 시작 메뉴에서 "PowerShell" 을 검색해 열어요.</li>
+      <li><b>Claude Code 설치</b> — 1~2분이면 끝나고 <b>"Installation complete!"</b> 가 나와요.
+        <div class="row"><pre><code id="w1">irm https://claude.ai/install.ps1 | iex</code></pre><button class="copy" data-for="w1">복사</button></div></li>
+      <li><b>경로 등록</b> — 설치 끝에 노란 글씨로 <b>"is not in your PATH"</b> 가 보이면 이 한 줄을 실행해요. 안 보이면 건너뛰어요.
+        <div class="row"><pre><code id="w2">[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")</code></pre><button class="copy" data-for="w2">복사</button></div></li>
+      <li><b>PowerShell 을 닫고 새로 열기</b> — 새 창에서부터 <code>claude</code> 명령이 먹혀요.</li>
+      <li><b>로그인</b> — 브라우저가 열리면 Claude 계정으로 로그인해요. 끝나면 <code>/exit</code> 를 입력해 나와요.
+        <div class="row"><pre><code id="w3">claude</code></pre><button class="copy" data-for="w3">복사</button></div></li>
+      <li><b>플러그인 설치</b> — 두 줄을 차례로 실행해요. 각각 "Successfully" 가 나오면 성공이에요.
+        <div class="row"><pre><code id="w4">claude plugin marketplace add https://wingsaistudio.com/longform-plugin/marketplace.json</code></pre><button class="copy" data-for="w4">복사</button></div>
+        <div class="row"><pre><code id="w5">claude plugin install style-longform@wingslab</code></pre><button class="copy" data-for="w5">복사</button></div></li>
+      <li><b>키트 받기</b> — <code>claude</code> 를 다시 켜고 <b>"스타일 롱폼 준비해 줘"</b> 라고 말해요. 키트(약 300MB)를 받아 10~20분 동안 설치해요. 실행해도 되는지 물으면 허락해 주세요.</li>
+      <li><b>끝</b> — Claude 가 "껐다 켜 주세요" 라고 하면 완료예요. 이제 위 버튼도 열려요. 아래 3번(API 키 등록)으로 넘어가세요.</li>
+    </ol>
+
+    <ol class="steps os-m" hidden>
+      <li><b>터미널 열기</b> — Spotlight(⌘ + Space)에서 "터미널" 을 검색해 열어요.</li>
+      <li><b>Claude Code 설치</b>
+        <div class="row"><pre><code id="m1">curl -fsSL https://claude.ai/install.sh | bash</code></pre><button class="copy" data-for="m1">복사</button></div></li>
+      <li><b>터미널을 닫고 새로 열기</b> — 설치 끝에 PATH 안내가 나오면 그 안내 줄을 먼저 실행해요.</li>
+      <li><b>로그인</b> — 브라우저에서 로그인한 뒤 <code>/exit</code> 로 나와요.
+        <div class="row"><pre><code id="m3">claude</code></pre><button class="copy" data-for="m3">복사</button></div></li>
+      <li><b>플러그인 설치</b>
+        <div class="row"><pre><code id="m4">claude plugin marketplace add https://wingsaistudio.com/longform-plugin/marketplace.json</code></pre><button class="copy" data-for="m4">복사</button></div>
+        <div class="row"><pre><code id="m5">claude plugin install style-longform@wingslab</code></pre><button class="copy" data-for="m5">복사</button></div></li>
+      <li><b>키트 받기</b> — <code>claude</code> 를 다시 켜고 <b>"스타일 롱폼 준비해 줘"</b> 라고 말해요(10~20분).</li>
+    </ol>
   </section>
 
   <section class="card">
@@ -124,6 +155,11 @@ document.getElementById('inst').addEventListener('click',function(){left=false;s
   if(left||document.hidden)return;
   document.getElementById('fb').classList.add('on');var n=document.getElementById('need');n.classList.add('hl');
 },1800)});
+document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){
+  document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('on',x===t)});
+  document.querySelector('.os-w').hidden=t.dataset.os!=='w';document.querySelector('.os-m').hidden=t.dataset.os!=='m';
+});});
+if(/Mac/i.test(navigator.platform))document.querySelector('.tab[data-os="m"]').click();
 </script>
 </body>
 </html>
