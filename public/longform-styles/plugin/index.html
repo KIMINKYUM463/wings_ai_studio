@@ -72,6 +72,8 @@ kbd{display:inline-block;font:inherit;font-weight:700;font-size:13px;color:var(-
     <p>Claude 앱(데스크톱)만 있으면 버튼이 열리지 않아요. 아래 한 줄을 실행해 <b>터미널용 Claude Code</b>를 설치하고, 새 창에서 <code>claude</code> 를 한 번 실행해 로그인하세요. 그다음 위 버튼을 다시 누르면 열려요.</p>
     <p class="os">윈도우 — 시작 메뉴에서 <b>PowerShell</b> 을 열고 붙여 넣기</p>
     <div class="row"><pre><code id="win">irm https://claude.ai/install.ps1 | iex</code></pre><button class="copy" data-for="win">복사</button></div>
+    <p class="os">설치 뒤 <b>"is not in your PATH"</b> 가 보이면 — 같은 창에 아래 한 줄을 붙여 넣고, PowerShell 을 닫았다가 새로 여세요.</p>
+    <div class="row"><pre><code id="path">[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path","User") + ";$env:USERPROFILE\.local\bin", "User")</code></pre><button class="copy" data-for="path">복사</button></div>
     <p class="os">맥 — <b>터미널</b> 을 열고 붙여 넣기</p>
     <div class="row"><pre><code id="mac">curl -fsSL https://claude.ai/install.sh | bash</code></pre><button class="copy" data-for="mac">복사</button></div>
     <p class="note">버튼 없이 하려면: 설치·로그인 뒤 같은 창에서 아래 '?' 칸의 두 줄을 실행하고, <code>claude</code> 를 켜서 "스타일 롱폼 준비해 줘"라고 말하세요.</p>
