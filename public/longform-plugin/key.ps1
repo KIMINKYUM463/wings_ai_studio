@@ -1,5 +1,5 @@
 # 윙스 롱폼 템플릿 — API 키 등록 (윈도우): Gemini(대본·목소리) + fal(그림)
-# 실행: irm https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.ps1 | iex
+# 실행: irm https://storage.googleapis.com/wingslab-longform/longform-plugin/key.ps1 | iex
 # 갤러리 [API 키 설정]에서 받은 파일이면 키가 환경 변수(WINGS_GEMINI_KEY, WINGS_FAL_KEY)로 들어온다.
 # 없으면 화면에 보이지 않게 물어본다. 키는 이 컴퓨터의 키트(mg-pipeline/.env)에만 저장하고 어디로도 보내지 않는다.
 $ErrorActionPreference = 'Continue'

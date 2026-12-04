@@ -1,5 +1,5 @@
 # 윙스 롱폼 템플릿 — 무료 목소리(Supertonic 3) 설치 (윈도우)
-# 실행: irm https://storage.googleapis.com/video-renderer-storage/longform-plugin/voice.ps1 | iex
+# 실행: irm https://storage.googleapis.com/wingslab-longform/longform-plugin/voice.ps1 | iex
 # 하는 일: 키트 전용 파이썬(.venv)에 Supertonic 설치 → 퀄좋은 목소리1~4 받기 → 음성 모델(약 380MB) 받기 → 시험 합성.
 # API 키·요금 없이 이 컴퓨터에서 목소리를 만든다. 이미 설치돼 있으면 확인만 하고 빨리 끝난다.
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
@@ -7,7 +7,7 @@ $global:WingsVoiceOk = $false
 
 function Install-WingsVoice {
   $ErrorActionPreference = 'Continue'
-  $BASE = 'https://storage.googleapis.com/video-renderer-storage/longform-plugin/voices'
+  $BASE = 'https://storage.googleapis.com/wingslab-longform/longform-plugin/voices'
   $SHA = @{
     'hq1' = 'f3db0ba652645e7279852665ad74cc2ad4f35d74e5be32b7e592791fab574834'
     'hq2' = '78f484a89e4db6cd489e298199e98520934f0ed1ff03d0e46cc91ff6b5057386'
@@ -103,7 +103,7 @@ print(f'  {sec:.1f}초 음성을 {time.time() - t0:.1f}초 만에 만들었어�
 
   if (-not (Test-Path (Join-Path $KIT 'mg-pipeline\tools\tts_supertonic.py'))) {
     Say ''; Say '※ 지금 키트는 무료 목소리를 고르는 기능이 없는 예전 버전이에요. 키트를 업데이트하면 바로 쓸 수 있어요:' Yellow
-    Say '   irm https://storage.googleapis.com/video-renderer-storage/longform-plugin/update.ps1 | iex' Yellow
+    Say '   irm https://storage.googleapis.com/wingslab-longform/longform-plugin/update.ps1 | iex' Yellow
   }
   Say ''
   Say '✅ 무료 목소리 설치 끝 — 퀄좋은 목소리1~4 (hq1~hq4). Claude 에게 "무료 목소리로 해줘" 라고 하면 돼요.' Green

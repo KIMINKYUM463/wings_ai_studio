@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 윙스 롱폼 템플릿 — API 키 등록 (맥): Gemini(대본·목소리) + fal(그림)
-# 실행: curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/key.sh | bash
+# 실행: curl -fsSL https://storage.googleapis.com/wingslab-longform/longform-plugin/key.sh | bash
 # 키는 이 컴퓨터의 키트(mg-pipeline/.env)에만 저장한다. 어디로도 보내지 않는다.
 KIT="${STYLE_LONGFORM_HOME:-$HOME/스타일롱폼}"
 VPY="$KIT/mg-pipeline/.venv/bin/python"

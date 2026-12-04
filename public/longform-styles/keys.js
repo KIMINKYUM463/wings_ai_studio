@@ -3,7 +3,7 @@
    설치 파일은 브라우저 안에서 만들어 바로 내려받고, 키가 든 .bat 은 끝나면 스스로 지워진다. */
 (function () {
   var STORE = 'wings-longform-keys';
-  var BASE = 'https://storage.googleapis.com/video-renderer-storage/longform-plugin/';
+  var BASE = 'https://storage.googleapis.com/wingslab-longform/longform-plugin/';
   var F = [
     { k: 'GEMINI_API_KEY', env: 'WINGS_GEMINI_KEY', n: 'Gemini API 키', need: '대본·목소리·자막', url: 'https://aistudio.google.com/apikey', ph: 'AIza… 또는 AQ.… 로 시작' },
     { k: 'FAL_KEY', env: 'WINGS_FAL_KEY', n: 'fal API 키', need: '그림 만들기·사진 배경 지우기', url: 'https://fal.ai/dashboard/keys', ph: '영문·숫자:영문·숫자 모양' }

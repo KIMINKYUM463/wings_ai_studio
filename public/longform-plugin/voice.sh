@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 윙스 롱폼 템플릿 — 무료 목소리(Supertonic 3) 설치 (맥)
-# 실행: curl -fsSL https://storage.googleapis.com/video-renderer-storage/longform-plugin/voice.sh | bash
+# 실행: curl -fsSL https://storage.googleapis.com/wingslab-longform/longform-plugin/voice.sh | bash
 # 하는 일: 키트 전용 파이썬(.venv)에 Supertonic 설치 → 퀄좋은 목소리1~4 받기 → 음성 모델(약 380MB) 받기 → 시험 합성.
 # API 키·요금 없이 이 컴퓨터에서 목소리를 만든다. 이미 설치돼 있으면 확인만 하고 빨리 끝난다. 실패하면 종료 코드 1.
 set -u
-BASE='https://storage.googleapis.com/video-renderer-storage/longform-plugin/voices'
+BASE='https://storage.googleapis.com/wingslab-longform/longform-plugin/voices'
 Y=$'\033[33m'; G=$'\033[32m'; R=$'\033[31m'; C=$'\033[36m'; N=$'\033[0m'
 step() { printf '\n%s[%s/4] %s%s\n' "$Y" "$1" "$2" "$N"; }
 ok() { printf '%s  %s%s\n' "$G" "$1" "$N"; }
