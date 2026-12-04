@@ -68,10 +68,38 @@ sec = w.shape[1] / t.sample_rate
 assert sec > 1.0, sec
 print(f'  {sec:.1f}초 음성을 {time.time() - t0:.1f}초 만에 만들었어요 → {out}', flush=True)
 '@
-  $pyFile = Join-Path $env:TEMP ('wingsvoice_' + [guid]::NewGuid().ToString('N') + '.py')
+  # 파이썬을 돌리고 오류 글자까지 화면에 보여 준다(전에는 오류가 안 보인 채 끝났다). 반환: 종료 코드
+  function Run-Py($file, [string[]]$pyArgs) {
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    & $VPY -I -X utf8 $file @pyArgs 2>&1 | ForEach-Object { Write-Host ([string]$_) }   # 줄마다 바로 보여 준다(모델 받는 동안 멈춘 듯 보이지 않게)
+    $code = $LASTEXITCODE; $ErrorActionPreference = $prev
+    return $code
+  }
+  # 시험 파일은 키트 안에 둔다(임시 폴더는 보안 프로그램이 막는 PC가 있다)
+  $pyFile = Join-Path $VDIR '_wings_voice_check.py'
   [IO.File]::WriteAllText($pyFile, $py, (New-Object Text.UTF8Encoding $false))
-  try { & $VPY -I -X utf8 $pyFile $VDIR (Join-Path $VDIR '시험_hq1.wav') | Out-Host } finally { Remove-Item $pyFile -Force -ErrorAction SilentlyContinue }
-  if ($LASTEXITCODE -ne 0) { Bad '음성 모델을 받거나 시험 합성하지 못했어요. 인터넷 연결을 확인하고 같은 명령을 다시 실행해 주세요.'; return $false }
+  $chk = Join-Path $VDIR '_wings_import_check.py'
+  [IO.File]::WriteAllText($chk, "import numpy, onnxruntime, supertonic`nprint('  부품 확인 완료')`n", (New-Object Text.UTF8Encoding $false))
+  try {
+    $code = Run-Py $chk @()
+    if ($code -ne 0) {
+      $hex = '0x{0:X8}' -f ([int64]$code -band 0xFFFFFFFF)
+      if ($hex -eq '0xC000001D') { Bad "이 컴퓨터의 CPU가 무료 목소리 프로그램을 지원하지 않아요(오류 $hex). Gemini 목소리는 그대로 쓸 수 있어요."; return $false }
+      # 가장 흔한 원인: 윈도우에 'Visual C++ 런타임'이 없다 → 마이크로소프트 공식 설치 파일로 자동 설치 후 한 번 더
+      Say "  부품을 불러오지 못했어요(오류 $hex). 윈도우 기본 부품(Visual C++ 런타임)을 설치하고 다시 해 볼게요." Yellow
+      Say '  "이 앱이 디바이스를 변경하도록 허용하시겠어요?" 창이 뜨면 [예]를 눌러 주세요.' Yellow
+      $vc = Join-Path $env:TEMP 'vc_redist.x64.exe'
+      try {
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://aka.ms/vs/17/release/vc_redist.x64.exe' -OutFile $vc -TimeoutSec 300
+        Start-Process -FilePath $vc -ArgumentList '/install', '/quiet', '/norestart' -Verb RunAs -Wait
+      } catch { Say "  자동 설치를 하지 못했어요: $($_.Exception.Message)" Gray }
+      Remove-Item $vc -Force -ErrorAction SilentlyContinue
+      $code = Run-Py $chk @()
+      if ($code -ne 0) { Bad ("목소리 부품을 불러오지 못했어요(오류 0x{0:X8}). 위의 영어 오류 글자까지 보이게 사진을 보내 주세요." -f ([int64]$code -band 0xFFFFFFFF)); return $false }
+    }
+    $code = Run-Py $pyFile @($VDIR, (Join-Path $VDIR '시험_hq1.wav'))
+  } finally { Remove-Item $pyFile, $chk -Force -ErrorAction SilentlyContinue }
+  if ($code -ne 0) { Bad ("음성 모델을 받거나 시험 합성하지 못했어요(오류 0x{0:X8}). 위의 영어 오류 글자까지 보이게 사진을 보내 주세요. 인터넷이 끊겼다면 같은 명령을 다시 실행하면 돼요." -f ([int64]$code -band 0xFFFFFFFF)); return $false }
 
   if (-not (Test-Path (Join-Path $KIT 'mg-pipeline\tools\tts_supertonic.py'))) {
     Say ''; Say '※ 지금 키트는 무료 목소리를 고르는 기능이 없는 예전 버전이에요. 키트를 업데이트하면 바로 쓸 수 있어요:' Yellow
