@@ -59,7 +59,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
       setLink("");
     } catch (e) {
       setError(
-        e instanceof Error ? e.message : "쿠팡 링크를 불러오지 못했습니다.",
+        e instanceof Error ? e.message : "숙소 링크를 불러오지 못했습니다.",
       );
     } finally {
       setImporting(false);
@@ -76,8 +76,28 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
 
       <div className="mb-8 rounded-2xl border border-[#0a7c86]/20 bg-[#eef7f8] p-5">
         <Label htmlFor="info-import" className={labelClass}>
-          쿠팡 트래블 링크로 채우기
+          숙소 링크로 사진·정보 채우기
         </Label>
+        {info.placeName.trim() ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-[#5c6170]">
+            <span>「{info.placeName.trim()}」 링크 찾기</span>
+            {[
+              ["쿠팡", `https://www.coupang.com/np/search?q=${encodeURIComponent(info.placeName.trim())}`],
+              ["네이버", `https://search.naver.com/search.naver?query=${encodeURIComponent(`${info.placeName.trim()} 예약`)}`],
+              ["구글", `https://www.google.com/search?q=${encodeURIComponent(`${info.placeName.trim()} 숙소 예약`)}`],
+            ].map(([label, href]) => (
+              <a
+                key={label}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="rounded-full border border-[#0a7c86]/25 bg-white px-2.5 py-1 font-semibold text-[#0a7c86] hover:border-[#0a7c86]"
+              >
+                {label} ↗
+              </a>
+            ))}
+          </div>
+        ) : null}
         <div className="mt-2 flex flex-col gap-2 sm:flex-row">
           <Input
             id="info-import"
@@ -88,7 +108,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
               e.key === "Enter" && link.trim() && void importLink()
             }
             className={`${inputClass} mt-0 flex-1`}
-            placeholder="https://trip.coupang.com/tp/products/..."
+            placeholder="쿠팡 트래블 · 야놀자 · 여기어때 · 아고다 · 마이리얼트립 · 클룩 숙소 링크"
           />
           <Button
             type="button"
@@ -105,8 +125,8 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
           </Button>
         </div>
         <p className="mt-2 text-sm text-[#5c6170]">
-          숙소명·지역·편의시설·평점과 사진 최대 8장을 가져옵니다. 가격은
-          날짜마다 달라서 직접 적어 주세요.
+          숙소명·지역·평점·가격과 사진을 가져와요. 쿠팡은 편의시설과 실제 후기
+          사진까지 가져와요. 가격은 날짜마다 달라서 확인 후 고쳐 주세요.
         </p>
         <ErrorNote message={error} />
       </div>

@@ -12,6 +12,8 @@ export type CoupangTravelImport = {
   region: string
   highlights: string
   photos: Array<{ url: string; role: TravelPhotoRole; note: string }>
+  /** 예: 1박 129,000원~ (날짜마다 달라질 수 있음) */
+  priceText?: string
 }
 
 function hostAllowed(raw: string): boolean {
@@ -133,7 +135,11 @@ type RawProduct = {
   facilities?: Array<{ title?: string; facilities?: Array<{ description?: string }> }>
   introductions?: Array<{ themes?: string[]; description?: string }>
   productReview?: { ratingAverage?: number; ratingCount?: number }
-  bestReview?: { reviewContent?: { title?: string } }
+  bestReview?: {
+    reviewContent?: { title?: string }
+    attachmentInfo?: { attachments?: Array<{ originPath?: string; attachmentType?: string; blinded?: boolean }> }
+  }
+  representativeVendorItem?: { price?: Record<string, unknown> }
 }
 
 function buildHighlights(product: RawProduct): string {
@@ -194,7 +200,16 @@ export async function fetchCoupangTravelProduct(rawUrl: string): Promise<Coupang
   const product = data.product ?? {}
   const fullName = String(product.productName ?? data.productBasis?.productName ?? "")
   const photos = pickPhotos(product.imageGroups ?? [])
+  // 베스트 후기에 손님이 올린 사진 (실제 투숙 컷이라 신뢰도가 높음) — 최대 2장
+  for (const a of (product.bestReview?.attachmentInfo?.attachments ?? []).slice(0, 6)) {
+    if (photos.length >= MAX_PHOTOS + 2) break
+    if (a.attachmentType !== "IMAGE" || a.blinded || !a.originPath) continue
+    const url = a.originPath.startsWith("//") ? `https:${a.originPath}` : a.originPath
+    if (!photos.some((p) => p.url === url)) photos.push({ url, role: "unique", note: "실제 후기 사진" })
+  }
   if (!fullName && !photos.length) throw new Error("숙소 정보를 찾지 못했습니다.")
+  const pr = product.representativeVendorItem?.price ?? {}
+  const won = [pr.unitPrice, pr.salePrice, pr.previewFinalUnitPrice].find((v): v is number => typeof v === "number" && v > 0)
 
   return {
     finalUrl,
@@ -202,5 +217,6 @@ export async function fetchCoupangTravelProduct(rawUrl: string): Promise<Coupang
     region: regionFromAddress(String(product.location?.address ?? "")),
     highlights: buildHighlights(product),
     photos,
+    priceText: won ? `1박 ${Math.round(won).toLocaleString("ko-KR")}원~` : "",
   }
 }

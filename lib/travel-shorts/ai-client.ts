@@ -80,6 +80,8 @@ export async function importCoupangTravel(
     region: string
     highlights: string
     photos: Array<{ url: string; role: TravelPhotoRole; note: string }>
+    platform?: TravelInfo["platform"]
+    priceText?: string
   }>({ action: "import", url: url.trim() })
 
   const stamp = Date.now().toString(36)
@@ -99,7 +101,8 @@ export async function importCoupangTravel(
       region: data.region,
       highlights: data.highlights,
       bookingUrl: url.trim(),
-      platform: "coupang-travel",
+      platform: data.platform ?? "coupang-travel",
+      ...(data.priceText ? { priceText: data.priceText } : {}),
     },
     photos,
   }

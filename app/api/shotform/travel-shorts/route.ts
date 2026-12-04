@@ -7,6 +7,7 @@ import type {
 } from "@/lib/travel-shorts/types"
 import { TRAVEL_MAX_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
 import { fetchCoupangTravelProduct } from "@/lib/travel-shorts/coupang-travel"
+import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
 const ROLE_IDS = TRAVEL_PHOTO_ROLES.map((r) => r.id)
 const ANGLES: TravelAngle[] = ["price", "secret", "compare"]
@@ -197,7 +198,12 @@ export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody
     if (body.action === "import") {
-      return NextResponse.json(await fetchCoupangTravelProduct(body.url ?? ""))
+      // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
+      const url = body.url ?? ""
+      if (detectTravelPlatform(url) === "coupang-travel") {
+        return NextResponse.json({ ...(await fetchCoupangTravelProduct(url)), platform: "coupang-travel" })
+      }
+      return NextResponse.json(await fetchGenericTravelProduct(url))
     }
     const apiKey = body.openaiApiKey?.trim()
     if (!apiKey) {
