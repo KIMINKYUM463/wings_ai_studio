@@ -27,6 +27,7 @@ import {
   textareaClass,
   type TravelStepProps,
 } from "./travel-ui";
+import { StayAtlas } from "./StayAtlas";
 
 export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
   const { info } = project;
@@ -71,6 +72,8 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
       title="어떤 숙소·여행상품인가요?"
       description="입력한 내용만 대본에 씁니다. 모르는 칸은 비워 두면 AI가 지어내지 않아요."
     >
+      <StayAtlas info={info} onPick={patch} />
+
       <div className="mb-8 rounded-2xl border border-[#0a7c86]/20 bg-[#eef7f8] p-5">
         <Label htmlFor="info-import" className={labelClass}>
           쿠팡 트래블 링크로 채우기
