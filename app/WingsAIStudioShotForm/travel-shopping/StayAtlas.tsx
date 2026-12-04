@@ -12,6 +12,7 @@ import {
   type MapStay,
 } from "@/lib/travel-shorts/stay-map";
 import type { TravelInfo } from "@/lib/travel-shorts/types";
+import { StayAtlas3D } from "./StayAtlas3D";
 
 /**
  * 숙소 지도 — 실제 시도 경계 지도 위에 반응(누적 조회수)이 큰 지역일수록 진한 청록으로 칠하고,
@@ -36,6 +37,14 @@ export function StayAtlas({
   const [type, setType] = useState("전체");
   const [sort, setSort] = useState<Sort>("views");
   const [picked, setPicked] = useState("");
+  // 입체 지도 (WebGL 안 되는 기기는 2D 지도로)
+  const [use3d, setUse3d] = useState(true);
+  // 3D 지도에서 점을 누른 숙소 (순위에서 강조·스크롤)
+  const [focusStay, setFocusStay] = useState("");
+  useEffect(() => {
+    if (!focusStay) return;
+    document.querySelector(`[data-stay="${CSS.escape(focusStay)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [focusStay, province]);
 
   useEffect(() => {
     if (!open || stays) return;
@@ -132,6 +141,22 @@ export function StayAtlas({
             <div className="grid gap-5 p-5 lg:grid-cols-[minmax(280px,380px)_1fr]">
               {/* 지도 */}
               <div className="relative rounded-2xl bg-[radial-gradient(90%_70%_at_60%_35%,#eaf5f6_0%,#f7fbfb_60%,#ffffff_100%)] p-2">
+                {use3d ? (
+                  <StayAtlas3D
+                    geo={geo}
+                    stats={stats}
+                    province={province}
+                    onSelect={select}
+                    onHover={setHover}
+                    onUnsupported={() => setUse3d(false)}
+                    stays={byType}
+                    focusStay={focusStay || picked}
+                    onDot={(st) => {
+                      setProvince(st.province);
+                      setFocusStay(st.name);
+                    }}
+                  />
+                ) : (
                 <svg
                   viewBox={`0 0 ${geo.w} ${geo.h}`}
                   className="h-auto w-full"
@@ -192,9 +217,10 @@ export function StayAtlas({
                     );
                   })}
                 </svg>
+                )}
 
                 {/* 지금 보고 있는 지역 */}
-                <div className="pointer-events-none absolute left-4 top-4 rounded-xl bg-white/90 px-3 py-2 shadow-[0_6px_20px_-10px_rgba(14,16,22,0.35)] backdrop-blur">
+                <div className="pointer-events-none absolute right-4 top-4 z-10 rounded-xl bg-white/90 px-3 py-2 shadow-[0_6px_20px_-10px_rgba(14,16,22,0.35)] backdrop-blur">
                   <p className="text-[12px] text-[#5c6170]">{focus || "전국"}</p>
                   <p className="text-[15px] font-bold text-[#0e1016]">
                     {focus ? `${focusStat?.count ?? 0}곳` : `${byType.length}곳`}
@@ -257,7 +283,8 @@ export function StayAtlas({
                     return (
                       <li
                         key={`${s.name}-${s.region}`}
-                        className={`grid grid-cols-[2rem_1fr_auto] items-center gap-3 px-3.5 py-3 transition-colors ${done ? "bg-[#eef7f8]" : "hover:bg-[#f8fafb]"}`}
+                        data-stay={s.name}
+                        className={`grid grid-cols-[2rem_1fr_auto] items-center gap-3 px-3.5 py-3 transition-colors ${done ? "bg-[#eef7f8]" : focusStay === s.name ? "bg-[#fff6e6] ring-1 ring-inset ring-[#ffa62b]/60" : "hover:bg-[#f8fafb]"}`}
                       >
                         <span
                           className={`text-center text-[17px] font-black tabular-nums ${i < 3 ? "text-[#0a7c86]" : "text-[#b4bac5]"}`}

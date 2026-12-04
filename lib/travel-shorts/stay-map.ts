@@ -15,6 +15,8 @@ export type MapStay = {
   comments: number
   latest: string
   topReel: { url: string; views: number; label: string }
+  /** 지도(600x650) 위 시·군 위치. 해외·불명은 없음 */
+  g?: [number, number]
 }
 
 /** 화면을 열 때만 불러온다 (약 140KB) */
