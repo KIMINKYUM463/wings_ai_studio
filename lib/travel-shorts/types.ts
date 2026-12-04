@@ -73,12 +73,56 @@ export type TravelScene = {
   motion: TravelMotion
 }
 
-export type TravelAngle = "price" | "secret" | "compare"
+export type TravelAngle =
+  | "proof"
+  | "condition"
+  | "contrast"
+  | "curiosity"
+  | "empathy"
+  | "numbers"
+  | "twist"
+  | "story"
+  | "tip"
+  | "price"
+  | "compare"
+  | "urgency"
+  | "secret"
+  | "sensory"
+  | "target"
+  | "reverse"
 
-export const TRAVEL_ANGLE_LABELS: Record<TravelAngle, string> = {
-  price: "가격 반전형",
-  secret: "숨은 명소형",
-  compare: "비교형",
+/** 첫 3초 훅 접근 (maystudio 훅 라이브러리 + 반응 증명형). compare 는 예전 '비교형' 프로젝트 호환용 id */
+export const TRAVEL_HOOK_ANGLES: Array<{ id: TravelAngle; label: string; description: string; example: string }> = [
+  { id: "proof", label: "반응 증명형", description: "다른 채널에서 이미 터진 숫자로 멈추게", example: "릴스 조회수 120만, 그 숙소 여기예요" },
+  { id: "condition", label: "조건형", description: "[상황]에는 무조건 여기", example: "아이랑 겨울 온천은 여기 가세요" },
+  { id: "contrast", label: "대조형", description: "[숙소 유형]인데 [예상 밖의 것]에 진심", example: "한옥인데 노천탕에 진심인 곳" },
+  { id: "curiosity", label: "궁금증형", description: "답을 숨기고 물어요", example: "여기가 국내라는 게 믿기세요?" },
+  { id: "empathy", label: "공감형", description: "보는 사람의 지친 상황을 꺼내요", example: "요즘 너무 지쳤다면 여기 보세요" },
+  { id: "numbers", label: "숫자형", description: "거리·시간·인원으로 선명하게", example: "서울에서 1시간, 눈 오는 노천탕" },
+  { id: "twist", label: "반전형", description: "기대를 한 번 뒤집어요", example: "평범한 펜션인 줄 알았는데, 문을 열자마자" },
+  { id: "story", label: "이야기형", description: "작은 사건으로 시작해요", example: "엄마 칠순 숙소 찾다가 대박인 곳 찾았어요" },
+  { id: "tip", label: "귀띔형", description: "놓치면 아쉬운 걸 알려줘요", example: "강릉 가기 전에 이건 꼭 저장하세요" },
+  { id: "price", label: "가격형", description: "가격 대비 퀄리티로 멈추게", example: "강릉에서 1박 8만원대? 이 퀄리티 실화" },
+  { id: "compare", label: "해외비교형", description: "해외 같은데 국내라는 반전", example: "여기 몽골 아니고 한국이라고 합니다" },
+  { id: "urgency", label: "긴급형", description: "지금 아니면 놓친다는 신호", example: "방 다 차기 전에 지금 저장하세요" },
+  { id: "secret", label: "비밀형", description: "나만 아는 곳을 알려주는 느낌", example: "여기 아직 많이들 모르시더라고요" },
+  { id: "sensory", label: "감각몰입형", description: "소리·온도·풍경으로 끌어들여요", example: "당장 물멍하러 떠나고 싶은 분들" },
+  { id: "target", label: "타깃저격형", description: "딱 그 사람을 불러 세워요", example: "부모님 모시고 갈 곳 찾는다면" },
+  { id: "reverse", label: "역설형", description: "가지 말라며 더 궁금하게", example: "여기 가지 마세요, 집에 오기 싫어져요" },
+]
+
+export const TRAVEL_ANGLE_LABELS = Object.fromEntries(TRAVEL_HOOK_ANGLES.map((a) => [a.id, a.label])) as Record<TravelAngle, string>
+
+/** 실제 반응 기록(지도에서 고른 숙소) 한 줄: "다른 채널 릴스 N개 · 누적 조회수 X회 · 댓글 Y개" */
+export const STAY_PROOF_PATTERN = /다른 채널 릴스 [\d,]+개 · 누적 조회수 [^·\n]+회/
+
+/** 입력한 정보로 먼저 골라 둘 훅 3개 */
+export function recommendHookAngles(info: Pick<TravelInfo, "priceText" | "highlights" | "hideName">): TravelAngle[] {
+  const picks: TravelAngle[] = []
+  if (STAY_PROOF_PATTERN.test(info.highlights)) picks.push("proof")
+  if (info.priceText.trim()) picks.push("price")
+  picks.push(info.hideName ? "curiosity" : "twist", "condition", "secret")
+  return [...new Set(picks)].slice(0, 3)
 }
 
 export type TravelScriptVariant = {

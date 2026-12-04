@@ -11,7 +11,11 @@ import {
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
 import {
+  STAY_PROOF_PATTERN,
   TRAVEL_ANGLE_LABELS,
+  TRAVEL_HOOK_ANGLES,
+  recommendHookAngles,
+  type TravelAngle,
   type TravelPublishMeta,
   type TravelScriptVariant,
 } from "@/lib/travel-shorts/types";
@@ -21,6 +25,7 @@ import {
   StepCard,
   btnGhost,
   btnInk,
+  chipClass,
   inputClass,
   labelClass,
   panelClass,
@@ -69,12 +74,25 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
   const [error, setError] = useState("");
   const urls = usePhotoUrls(project.photos);
   const variant = project.variants[project.selectedVariant] ?? null;
+  const hasProof = STAY_PROOF_PATTERN.test(project.info.highlights);
+  const [angles, setAngles] = useState<TravelAngle[]>(() =>
+    recommendHookAngles(project.info),
+  );
+  /** 최대 3개 — 넷째를 고르면 가장 먼저 고른 것을 뺌 */
+  const toggleAngle = (id: TravelAngle) =>
+    setAngles((cur) =>
+      cur.includes(id)
+        ? cur.length > 1
+          ? cur.filter((a) => a !== id)
+          : cur
+        : [...cur, id].slice(-3),
+    );
 
   const generate = async () => {
     setBusy(true);
     setError("");
     try {
-      const { variants, publish } = await generateTravelScripts(project);
+      const { variants, publish } = await generateTravelScripts(project, angles);
       update((p) => ({ ...p, variants, publish, selectedVariant: 0 }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "대본 생성에 실패했습니다.");
@@ -124,7 +142,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     <StepCard
       eyebrow="Step 03 · 대본"
       title="대본 고르기"
-      description="첫 3초에서 승부가 납니다. 접근이 다른 3가지 버전 중 하나를 고르고 다듬으세요."
+      description="첫 3초에서 승부가 납니다. 훅을 고르면 훅마다 대본을 하나씩 써요. 하나를 골라 다듬으세요."
       actions={
         <>
           <Button
@@ -149,13 +167,55 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
               <Sparkles className="mr-2 h-4 w-4" />
             )}
             {project.variants.length
-              ? "3가지 다시 쓰기"
-              : "AI 대본 3가지 만들기"}
+              ? `${angles.length}가지 다시 쓰기`
+              : `AI 대본 ${angles.length}가지 만들기`}
           </Button>
         </>
       }
     >
       <ErrorNote message={error} />
+
+      <div className={`mb-7 ${panelClass}`}>
+        <p className={labelClass} id="hook-angles">
+          첫 3초 훅 고르기 (3개까지 · 고른 훅마다 대본 1개)
+        </p>
+        <div
+          className="mt-2 flex flex-wrap gap-2"
+          role="group"
+          aria-labelledby="hook-angles"
+        >
+          {TRAVEL_HOOK_ANGLES.filter((a) => a.id !== "proof" || hasProof).map(
+            (a) => (
+              <button
+                key={a.id}
+                type="button"
+                title={`${a.description} · 예: ${a.example}`}
+                onClick={() => toggleAngle(a.id)}
+                aria-pressed={angles.includes(a.id)}
+                className={chipClass(angles.includes(a.id))}
+              >
+                {a.label}
+              </button>
+            ),
+          )}
+        </div>
+        <ul className="mt-3 space-y-1 text-sm text-[#5c6170]">
+          {angles.map((id) => {
+            const a = TRAVEL_HOOK_ANGLES.find((x) => x.id === id)!;
+            return (
+              <li key={id}>
+                <span className="font-semibold text-[#0e1016]">{a.label}</span>{" "}
+                {a.description} — 예: &ldquo;{a.example}&rdquo;
+              </li>
+            );
+          })}
+        </ul>
+        {hasProof ? (
+          <p className="mt-2 text-xs text-[#0a7c86]">
+            지도에서 고른 숙소의 실제 반응 기록(릴스 수·조회수)을 훅 근거로 씁니다.
+          </p>
+        ) : null}
+      </div>
 
       {!variant ? (
         busy ? (

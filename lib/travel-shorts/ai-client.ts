@@ -128,13 +128,15 @@ export async function classifyTravelPhotos(photos: TravelPhoto[]): Promise<Trave
 }
 
 export async function generateTravelScripts(
-  project: TravelProject
+  project: TravelProject,
+  angles?: TravelAngle[]
 ): Promise<{ variants: TravelScriptVariant[]; publish: TravelPublishMeta }> {
   const data = await postTravelApi<{
     variants: Array<{ angle: TravelAngle; headline: [string, string]; lines: string[] }>
     publish: TravelPublishMeta
   }>({
     action: "script",
+    angles,
     info: project.info,
     photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note })),
   })

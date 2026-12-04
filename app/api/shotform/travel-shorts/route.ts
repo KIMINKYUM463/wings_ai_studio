@@ -5,12 +5,12 @@ import type {
   TravelPhotoRole,
   TravelPublishMeta,
 } from "@/lib/travel-shorts/types"
-import { TRAVEL_MAX_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
+import { STAY_PROOF_PATTERN, TRAVEL_HOOK_ANGLES, TRAVEL_MAX_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
 import { fetchCoupangTravelProduct } from "@/lib/travel-shorts/coupang-travel"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
 const ROLE_IDS = TRAVEL_PHOTO_ROLES.map((r) => r.id)
-const ANGLES: TravelAngle[] = ["price", "secret", "compare"]
+const DEFAULT_ANGLES: TravelAngle[] = ["twist", "condition", "secret"]
 
 type ImportBody = { action: "import"; url?: string; openaiApiKey?: undefined }
 
@@ -25,6 +25,7 @@ type ScriptBody = {
   openaiApiKey?: string
   info?: TravelInfo
   photos?: Array<{ id: string; role: TravelPhotoRole; note?: string }>
+  angles?: string[]
 }
 
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
@@ -37,8 +38,9 @@ const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케
 - 장면 수 = 사진 수, 순서 그대로. line은 소리 내어 읽는 말이자 자막이다.
 - line은 1~2줄(줄바꿈 \\n), 한 줄 16자 이내. 반드시 해요체(~요, ~예요, ~더라고요). 반말 금지.
 - 사진 설명을 그대로 읽지 말고, 그곳에 있는 사람이 느낄 장면·이득으로 말한다.
-- 1번 장면은 3초 안에 스크롤을 멈추게 하는 한마디. 평범한 소개("여기는 ~곳이에요") 금지.
-  질문·반전·숫자·대상 지목 중 하나로 시작한다. (방식 예: "이 뷰가 국내라고요?", "부모님 모시고 갈 곳 찾았어요")
+- 흐름: 1번 훅 → 가장 센 장면(시설·뷰) → 객실·디테일 → 이곳에서 보내는 시간의 낭만 → 마지막 장면 CTA.
+- 1번 장면은 3초 안에 스크롤을 멈추게 하는 한마디. 평범한 소개("여기는 ~곳이에요") 금지. 주어진 훅 접근을 따른다.
+- "다른 채널 릴스 N개 · 누적 조회수 X회" 같은 실제 반응 기록이 있으면 사실이므로 숫자를 그대로 써도 된다. 숫자를 부풀리거나 바꾸지 않는다.
 - 마지막 장면은 정확히 두 줄: 첫 줄은 그 사진에 대한 완결된 한 문장, 둘째 줄은 댓글을 남기면 링크를 보내준다는 말.
 - 같은 어미·같은 표현을 연달아 쓰지 않는다. 비슷한 객실 사진이 이어지면 각각 다른 포인트(뷰·크기·침구·채광)를 말한다.
 - 사진 설명·사용자 메모에 없는 시설·가격·혜택은 지어내지 않는다. 가격은 주어졌을 때만 쓴다.
@@ -46,10 +48,25 @@ const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케
 - headline: 영상 내내 화면 위에 떠 있는 두 줄, 각 14자 이내. 두 번째 줄이 핵심 한 방.
 JSON만 출력: {"headline":["",""],"scenes":[{"n":1,"line":""}, ...장면 수만큼]}`
 
-const ANGLE_BRIEF: Record<TravelAngle, string> = {
-  price: "접근: 가격 대비 놀라움. 가격이 없으면 '생각보다 부담 없다' 수준으로만 말한다.",
-  secret: "접근: 아직 덜 알려진 곳을 친구에게 몰래 귀띔하는 느낌.",
-  compare: "접근: 해외·유명 여행지와 견줘도 꿀리지 않는다는 비교.",
+const ANGLE_EXTRA: Partial<Record<TravelAngle, string>> = {
+  proof: "실제 반응 기록의 숫자(조회수·릴스 수)를 1번 장면에 쓴다. 기록이 없으면 '요즘 릴스에서 자주 보이는 곳' 수준으로만 말한다.",
+  price: "가격이 없으면 '생각보다 부담 없다' 수준으로만 말한다.",
+  urgency: "날짜·마감·특가를 지어내지 않는다.",
+}
+
+function angleBrief(angle: TravelAngle): string {
+  const a = TRAVEL_HOOK_ANGLES.find((x) => x.id === angle)!
+  return `훅 접근: ${a.label} — ${a.description}. 1번 장면 말투 예(그대로 베끼지 말 것): "${a.example}". ${ANGLE_EXTRA[angle] ?? ""}`.trim()
+}
+
+/** 사용자가 고른 훅 (알려진 id 만, 최대 3개). 반응 기록이 없으면 증명형은 뺀다 */
+function pickAngles(raw: unknown, highlights: string): TravelAngle[] {
+  const known = new Set(TRAVEL_HOOK_ANGLES.map((a) => a.id))
+  const picked = (Array.isArray(raw) ? raw : []).filter(
+    (a): a is TravelAngle => known.has(a as TravelAngle) && (a !== "proof" || STAY_PROOF_PATTERN.test(highlights))
+  )
+  const unique = [...new Set(picked)].slice(0, 3)
+  return unique.length ? unique : DEFAULT_ANGLES
 }
 
 const PUBLISH_SYSTEM = `너는 한국 인스타그램 릴스·유튜브 쇼츠 여행 계정 운영자다. 업로드용 문구를 쓴다.
@@ -129,7 +146,7 @@ async function writeVariant(
 ): Promise<ParsedVariant | null> {
   const messages = [
     { role: "system", content: SCRIPT_SYSTEM },
-    { role: "user", content: `${brief}\n\n${ANGLE_BRIEF[angle]}\nscenes는 정확히 ${sceneCount}개.` },
+    { role: "user", content: `${brief}\n\n${angleBrief(angle)}\nscenes는 정확히 ${sceneCount}개.` },
   ]
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const raw = await callOpenAi(apiKey, messages, 1200)
@@ -185,7 +202,7 @@ async function writeScript(body: ScriptBody, apiKey: string) {
 
   const [publish, ...drafts] = await Promise.all([
     writePublish(apiKey, brief),
-    ...ANGLES.map((angle) => writeVariant(apiKey, angle, brief, photos.length)),
+    ...pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, brief, photos.length)),
   ])
   const variants = drafts.filter((v): v is ParsedVariant => v !== null)
   if (!variants.length) {
