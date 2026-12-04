@@ -25,11 +25,14 @@ type Sort = "views" | "comments" | "latest";
 export function StayAtlas({
   info,
   onPick,
+  defaultOpen = false,
 }: {
   info: TravelInfo;
   onPick: (next: Partial<TravelInfo>) => void;
+  /** 아직 숙소를 안 골랐으면 지도를 펼친 채로 시작 */
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [stays, setStays] = useState<MapStay[] | null>(null);
   const [geo, setGeo] = useState<KoreaGeo | null>(null);
   const [province, setProvince] = useState("전체");
