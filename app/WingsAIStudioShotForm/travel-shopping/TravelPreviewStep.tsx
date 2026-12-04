@@ -7,6 +7,7 @@ import {
   Download,
   FileText,
   ImageIcon,
+  Images,
   Loader2,
   Music,
   Pause,
@@ -28,7 +29,8 @@ import {
   buildTravelSrt,
   disposeTravelVideos,
   drawTravelFrame,
-  drawTravelThumbnail,
+  drawTravelCover,
+  ensureTravelCoverFonts,
   ensureTravelFonts,
   estimateTravelTimeline,
   loadTravelImages,
@@ -39,9 +41,11 @@ import {
 } from "@/lib/travel-shorts/render";
 import {
   DEFAULT_TRAVEL_STYLE,
+  TRAVEL_COVERS,
   TRAVEL_LOOKS,
   selectedTravelScript,
   travelScriptKey,
+  type TravelCoverId,
   type TravelStyle,
 } from "@/lib/travel-shorts/types";
 import {
@@ -58,6 +62,48 @@ import {
 } from "./travel-ui";
 
 const PREVIEW_W = 360;
+
+/** 커버 한 장 미리보기 (고르는 버튼) */
+function CoverThumb({
+  input,
+  cover,
+  label,
+  active,
+  fontTick,
+  onPick,
+}: {
+  input: TravelFrameInput;
+  cover: TravelCoverId;
+  label: string;
+  active: boolean;
+  fontTick: number;
+  onPick: () => void;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (ctx) drawTravelCover(ctx, input, cover);
+  }, [input, cover, fontTick]);
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={active}
+      className={`overflow-hidden rounded-xl border-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
+        active ? "border-[#0a7c86]" : "border-[#e3e6ec] hover:border-[#c9ced8]"
+      }`}
+    >
+      <canvas ref={ref} width={270} height={480} className="block w-full" />
+      <span
+        className={`block px-2 py-1.5 text-center text-[13px] font-semibold ${
+          active ? "bg-[#eef7f8] text-[#0a7c86]" : "text-[#2a2e38]"
+        }`}
+      >
+        {label}
+      </span>
+    </button>
+  );
+}
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [done, setDone] = useState(false);
@@ -113,6 +159,11 @@ export function TravelPreviewStep({
       ...p,
       style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), ...next },
     }));
+  const cover = style.cover ?? "auto";
+  const [coverFontTick, setCoverFontTick] = useState(0);
+  useEffect(() => {
+    void ensureTravelCoverFonts().then(() => setCoverFontTick((n) => n + 1));
+  }, []);
   /** 스타일 글꼴이 늦게 들어오면 다시 그림 */
   useEffect(() => {
     void ensureTravelFonts(style).then(() => setSeekTick((n) => n + 1));
@@ -358,12 +409,48 @@ export function TravelPreviewStep({
     const canvas = document.createElement("canvas");
     canvas.width = TRAVEL_CANVAS_W;
     canvas.height = TRAVEL_CANVAS_H;
-    drawTravelThumbnail(canvas.getContext("2d")!, frameInput);
+    drawTravelCover(canvas.getContext("2d")!, frameInput, cover);
     canvas.toBlob(
       (blob) =>
         blob && downloadBlob(blob, `${project.name || "travel"}-thumbnail.png`),
       "image/png",
     );
+  };
+
+  /** 캐러셀: 커버 + 장면별 한 장(자막 포함)을 zip 으로. 클립 대신 사진으로 그림 */
+  const exportCarousel = async () => {
+    if (!frameInput || !timeline) return;
+    setError("");
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = new JSZip();
+      const canvas = document.createElement("canvas");
+      canvas.width = TRAVEL_CANVAS_W;
+      canvas.height = TRAVEL_CANVAS_H;
+      const ctx = canvas.getContext("2d")!;
+      const shot = () =>
+        new Promise<Blob>((resolve, reject) =>
+          canvas.toBlob(
+            (b) => (b ? resolve(b) : reject(new Error("이미지 변환 실패"))),
+            "image/jpeg",
+            0.92,
+          ),
+        );
+      const stills = { ...frameInput, videos: undefined };
+      drawTravelCover(ctx, stills, cover);
+      zip.file("01-cover.jpg", await shot());
+      for (const [i, [start, end]] of timeline.scenes.entries()) {
+        // 자막이 다 뜨고 전환이 끝난 시점
+        drawTravelFrame(ctx, stills, start + Math.min(1, (end - start) * 0.6));
+        zip.file(`${String(i + 2).padStart(2, "0")}-scene.jpg`, await shot());
+      }
+      downloadBlob(
+        await zip.generateAsync({ type: "blob" }),
+        `${project.name || "travel"}-carousel.zip`,
+      );
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "캐러셀 저장 실패");
+    }
   };
 
   if (!variant || !timeline) {
@@ -381,9 +468,56 @@ export function TravelPreviewStep({
   const postText = [pub?.caption, hashtags, TRAVEL_AFFILIATE_DISCLOSURE]
     .filter(Boolean)
     .join("\n\n");
+  const keyword = pub?.commentKeyword.trim() || "링크";
+  const pinnedComment = `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
   const dmReply = project.info.bookingUrl.trim()
-    ? `문의 주셔서 감사해요! 말씀하신 숙소 예약 링크예요 👉 ${project.info.bookingUrl.trim()}\n(제휴 링크로 예약 시 소정의 수수료를 받을 수 있어요)`
+    ? [
+        `안녕하세요! 영상 속 숙소는 ${project.info.placeName.trim() || "여기"}예요 👇`,
+        project.info.bookingUrl.trim(),
+        project.info.priceText.trim()
+          ? `💰 ${project.info.priceText.trim()} (날짜별로 가격이 달라요)`
+          : "",
+        "",
+        TRAVEL_AFFILIATE_DISCLOSURE,
+      ]
+        .filter((line, i, arr) => line !== "" || arr[i - 1] !== "")
+        .join("\n")
     : "";
+  const firstLine = variant.scenes[0]?.line.trim() ?? "";
+  const checklist: Array<{ ok: boolean; label: string }> = [
+    {
+      ok: variant.scenes.every((s) => s.line.trim()),
+      label: "모든 장면에 대본이 있어요",
+    },
+    {
+      ok: firstLine.replace(/\s/g, "").length <= 22 && Boolean(firstLine),
+      label: "첫 장면 훅이 짧아요 (22자 이내)",
+    },
+    {
+      ok: Boolean(audio),
+      label: audio
+        ? "음성이 지금 대본으로 만들어졌어요"
+        : "음성이 없거나 대본과 안 맞아요 (4단계에서 다시 만들기)",
+    },
+    {
+      ok: timeline.durationSec >= 12 && timeline.durationSec <= 45,
+      label: `영상 길이 12~45초 권장 (지금 ${timeline.durationSec.toFixed(0)}초)`,
+    },
+    {
+      ok: usedPhotos.length >= 5,
+      label: `사진 5장 이상 권장 (지금 ${usedPhotos.length}장)`,
+    },
+    {
+      ok: Boolean(project.info.bookingUrl.trim()),
+      label: "예약(제휴) 링크를 넣었어요",
+    },
+    { ok: project.adLabel, label: "영상 속 '광고' 표시가 켜져 있어요" },
+    {
+      ok: Boolean(pub?.caption.trim()) && Boolean(pub?.hashtags.length),
+      label: "게시글 본문과 해시태그가 있어요",
+    },
+  ];
+  const checklistDone = checklist.filter((c) => c.ok).length;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
@@ -652,7 +786,17 @@ export function TravelPreviewStep({
               onClick={exportThumbnail}
             >
               <ImageIcon className="mr-2 h-4 w-4" />
-              썸네일 PNG
+              커버 PNG
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className={btnGhost}
+              disabled={!frameInput}
+              onClick={() => void exportCarousel()}
+            >
+              <Images className="mr-2 h-4 w-4" />
+              캐러셀 ZIP
             </Button>
             <Button
               type="button"
@@ -716,6 +860,62 @@ export function TravelPreviewStep({
         </StepCard>
 
         <StepCard
+          title="커버"
+          description="피드에 보이는 첫 장이에요. 고른 디자인이 '커버 PNG'와 캐러셀 첫 장에 쓰여요."
+        >
+          {frameInput ? (
+            <div
+              className="grid grid-cols-4 gap-2"
+              role="group"
+              aria-label="커버 디자인"
+            >
+              {TRAVEL_COVERS.map((c) => (
+                <CoverThumb
+                  key={c.id}
+                  input={frameInput}
+                  cover={c.id}
+                  label={c.label}
+                  active={cover === c.id}
+                  fontTick={coverFontTick}
+                  onPick={() => patchStyle({ cover: c.id })}
+                />
+              ))}
+            </div>
+          ) : null}
+        </StepCard>
+
+        <StepCard
+          title={`업로드 전 체크 ${checklistDone}/${checklist.length}`}
+          description="빠진 게 있어도 올릴 수는 있어요. 주황색 항목만 한 번 더 봐 주세요."
+        >
+          <ul className="space-y-2">
+            {checklist.map((c) => (
+              <li
+                key={c.label}
+                className={`flex items-start gap-2.5 text-sm ${
+                  c.ok ? "text-[#2a2e38]" : "font-semibold text-[#a86a00]"
+                }`}
+              >
+                <span
+                  aria-hidden
+                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ${
+                    c.ok
+                      ? "bg-[#0a7c86] text-white"
+                      : "border border-[#e2b65a] bg-[#fdf8ec] text-[#a86a00]"
+                  }`}
+                >
+                  {c.ok ? <Check className="h-3 w-3" /> : "!"}
+                </span>
+                <span>
+                  <span className="sr-only">{c.ok ? "완료: " : "확인 필요: "}</span>
+                  {c.label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </StepCard>
+
+        <StepCard
           title="업로드 패키지"
           description="릴스·쇼츠에 그대로 붙여 넣으세요."
         >
@@ -727,7 +927,8 @@ export function TravelPreviewStep({
               label="게시글 (본문 + 해시태그 + 제휴 고지)"
               text={postText}
             />
-            <CopyBlock label="댓글·DM 답장 (예약 링크)" text={dmReply} />
+            <CopyBlock label="고정 댓글" text={pinnedComment} />
+            <CopyBlock label="DM 답장 (예약 링크)" text={dmReply} />
             {!dmReply ? (
               <p className="text-sm text-[#5c6170]">
                 1단계에 예약 링크를 넣으면 DM 답장 문구도 만들어 드려요.

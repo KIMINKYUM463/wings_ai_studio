@@ -8,6 +8,7 @@ import {
 import { startRenderTicker } from "@/lib/shotform-render-ticker"
 import {
   DEFAULT_TRAVEL_STYLE,
+  type TravelCoverId,
   type TravelInfo,
   type TravelLookId,
   type TravelMotion,
@@ -620,6 +621,110 @@ export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: Travel
   drawHeadline(ctx, input.variant.headline, u, true, look)
   if (input.adLabel) drawAdBadge(ctx, u)
   if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u, look.accent)
+}
+
+/** 커버 8종 (maystudio covers.tsx 구성). auto 는 채널 스타일을 따르는 기본 썸네일 */
+export function drawTravelCover(ctx: CanvasRenderingContext2D, input: TravelFrameInput, cover: TravelCoverId = "auto") {
+  const first = input.variant.scenes[0]
+  const price = input.info.priceText.trim()
+  if (!first || cover === "auto" || (cover === "price" && !price)) return drawTravelThumbnail(ctx, input)
+  const W = ctx.canvas.width
+  const H = ctx.canvas.height
+  const u = W / TRAVEL_CANVAS_W
+  const look = lookOf(input.style)
+  const [h1, h2] = input.variant.headline
+  const photo = (x: number, y: number, w: number, h: number) => {
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, y, w, h)
+    ctx.clip()
+    ctx.translate(0, y + h / 2 - H / 2)
+    drawPhoto(ctx, input.images.get(first.photoId), first.motion, 0.5, 1)
+    ctx.restore()
+  }
+  const shade = (alpha: number) => {
+    ctx.fillStyle = `rgba(0,0,0,${alpha})`
+    ctx.fillRect(0, 0, W, H)
+  }
+  /** 한 줄 글자 — 폭에 맞춰 줄이고 외곽선·번짐을 입힘 */
+  const text = (
+    str: string,
+    x: number,
+    y: number,
+    size: number,
+    o: { font?: string; weight?: number; color?: string; stroke?: number; glow?: number; align?: CanvasTextAlign; maxW?: number }
+  ) => {
+    if (!str) return
+    ctx.textAlign = o.align ?? "center"
+    ctx.textBaseline = "alphabetic"
+    fitFont(ctx, str, o.weight ?? 900, size * u, (o.maxW ?? 0.88) * W, o.font ?? FONT)
+    lookText(ctx, str, x, y, o.color ?? "#ffffff", { ...look, stroke: o.stroke ?? 0, glow: o.glow ?? 0 }, u)
+  }
+  ctx.clearRect(0, 0, W, H)
+
+  if (cover === "bold") {
+    photo(0, 0, W, H)
+    shade(0.35)
+    text(h1, W / 2, H * 0.42, 124, { font: DISPLAY, weight: 400, stroke: 18 })
+    text(h2, W / 2, H * 0.51, 150, { font: DISPLAY, weight: 400, stroke: 20, color: look.accent })
+  } else if (cover === "magazine") {
+    photo(0, 0, W, H)
+    const g = ctx.createLinearGradient(0, H * 0.5, 0, H)
+    g.addColorStop(0, "rgba(0,0,0,0)")
+    g.addColorStop(1, "rgba(0,0,0,0.78)")
+    ctx.fillStyle = g
+    ctx.fillRect(0, H * 0.5, W, H * 0.5)
+    ctx.fillStyle = "#ffffff"
+    ctx.fillRect(80 * u, H * 0.735, 120 * u, 4 * u)
+    text(h1, 80 * u, H * 0.795, 70, { font: SERIF, weight: 800, glow: 18, align: "left", maxW: 0.84 })
+    text(h2, 80 * u, H * 0.86, 96, { font: SERIF, weight: 800, glow: 18, align: "left", maxW: 0.84 })
+    if (!input.info.hideName) text(input.info.region.trim(), 80 * u, H * 0.9, 34, { weight: 600, glow: 10, align: "left" })
+  } else if (cover === "card") {
+    photo(0, 0, W, H)
+    roundRect(ctx, 60 * u, H * 0.665, W - 120 * u, H * 0.215, 36 * u)
+    ctx.fillStyle = "rgba(255,255,255,0.96)"
+    ctx.fill()
+    text(h1, W / 2, H * 0.745, 62, { weight: 800, color: "#111827", maxW: 0.78 })
+    text(h2, W / 2, H * 0.815, 84, { color: "#0a7c86", maxW: 0.78 })
+    text(price, W / 2, H * 0.858, 40, { weight: 700, color: "#4b5563", maxW: 0.78 })
+  } else if (cover === "price") {
+    photo(0, 0, W, H)
+    shade(0.4)
+    text(h1, W / 2, H * 0.36, 72, { weight: 800, stroke: 12 })
+    text(price, W / 2, H * 0.47, 170, { font: DISPLAY, weight: 400, stroke: 22, color: look.accent })
+    text(h2, W / 2, H * 0.55, 84, { stroke: 14 })
+  } else if (cover === "frame") {
+    ctx.fillStyle = "#ffffff"
+    ctx.fillRect(0, 0, W, H)
+    photo(60 * u, 60 * u, W - 120 * u, H * 0.7)
+    text(h1, W / 2, H * 0.825, 64, { weight: 700, color: "#111827" })
+    text(h2, W / 2, H * 0.895, 96, { color: "#111827" })
+    text(price, W / 2, H * 0.945, 42, { weight: 700, color: "#0a7c86" })
+  } else if (cover === "split") {
+    ctx.fillStyle = "#0e1016"
+    ctx.fillRect(0, 0, W, H)
+    photo(0, 0, W, H * 0.6)
+    ctx.fillStyle = look.accent
+    ctx.fillRect(80 * u, H * 0.655, 96 * u, 8 * u)
+    text(h1, 80 * u, H * 0.74, 72, { weight: 800, align: "left", maxW: 0.84 })
+    text(h2, 80 * u, H * 0.82, 104, { color: look.accent, align: "left", maxW: 0.84 })
+    text(price, 80 * u, H * 0.875, 44, { weight: 700, color: "#c9ced8", align: "left" })
+  } else {
+    // may: 콘콘체 + 두꺼운 검정 외곽선
+    photo(0, 0, W, H)
+    shade(0.18)
+    text(h1, W / 2, H * 0.29, 128, { font: KONKON, weight: 700, stroke: 34, glow: 16 })
+    text(h2, W / 2, H * 0.375, 128, { font: KONKON, weight: 700, stroke: 34, glow: 16, color: look.accent })
+  }
+  if (input.adLabel) drawAdBadge(ctx, u)
+}
+
+/** 커버에 쓰는 글꼴을 모두 불러 둠 (커버는 스타일과 다른 글꼴도 씀) */
+export function ensureTravelCoverFonts(): Promise<void> {
+  if (typeof FontFace === "undefined") return Promise.resolve()
+  return Promise.all(
+    (["jinny", "runbi", "may"] as const).map((look) => ensureTravelFonts({ ...DEFAULT_TRAVEL_STYLE, look }))
+  ).then(() => undefined)
 }
 
 const srtTime = (sec: number) => {

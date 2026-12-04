@@ -194,7 +194,22 @@ export type TravelStyle = {
   handle: string
   /** 장면 전환 휙·첫 장면 쿵·마지막 딩 */
   sfx: boolean
+  /** 커버(썸네일) 디자인. 없으면 "auto" */
+  cover?: TravelCoverId
 }
+
+export type TravelCoverId = "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"
+
+export const TRAVEL_COVERS: Array<{ id: TravelCoverId; label: string }> = [
+  { id: "auto", label: "스타일 따라" },
+  { id: "bold", label: "큰 글씨" },
+  { id: "magazine", label: "매거진" },
+  { id: "card", label: "카드" },
+  { id: "price", label: "가격 강조" },
+  { id: "frame", label: "액자" },
+  { id: "split", label: "반반" },
+  { id: "may", label: "메이형" },
+]
 
 export const DEFAULT_TRAVEL_STYLE: TravelStyle = { look: "deal", accent: "", handle: "", sfx: true }
 
