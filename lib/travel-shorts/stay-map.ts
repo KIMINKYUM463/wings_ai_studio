@@ -1,6 +1,6 @@
 /**
  * 숙소 지도: 다른 채널 릴스에서 반응이 터진 숙소 461곳 (메이의 숙소여행지도 데이터).
- * 데이터는 data/stay-map.json — maystudio 의 scripts/extract-stay-map.py 로 다시 뽑아 덮어쓰면 된다.
+ * 데이터는 stay-map-data.json — maystudio 의 scripts/extract-stay-map.py 로 다시 뽑아 덮어쓰면 된다.
  */
 import type { TravelInfo } from "./types"
 
@@ -19,7 +19,7 @@ export type MapStay = {
 
 /** 화면을 열 때만 불러온다 (약 140KB) */
 export async function loadStayMap(): Promise<MapStay[]> {
-  const mod = await import("./data/stay-map.json")
+  const mod = await import("./stay-map-data.json")
   return mod.default as MapStay[]
 }
 
