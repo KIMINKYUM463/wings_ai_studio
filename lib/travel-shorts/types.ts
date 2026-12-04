@@ -170,7 +170,33 @@ export type TravelProject = {
   voice: TravelVoiceSettings
   audio: TravelAudio | null
   adLabel: boolean
+  /** 없으면 DEFAULT_TRAVEL_STYLE (예전 프로젝트) */
+  style?: TravelStyle
 }
+
+/** 채널 스타일 — 자막 글꼴·위치·전환·카메라 세기를 한 번에 정함 (maystudio 6종) */
+export type TravelLookId = "jinny" | "runbi" | "may" | "emotional" | "deal" | "luxury"
+
+export const TRAVEL_LOOKS: Array<{ id: TravelLookId; label: string; description: string }> = [
+  { id: "deal", label: "가성비 특가", description: "굵은 고딕 · 외곽선 · 밀어내는 전환" },
+  { id: "emotional", label: "감성 스테이", description: "명조체 · 페이드 · 느린 카메라" },
+  { id: "luxury", label: "럭셔리 호캉스", description: "얇은 고딕 · 골드 · 와이프 전환" },
+  { id: "jinny", label: "허지니형", description: "말하듯 끊기는 명조 말자막 · 컷 편집" },
+  { id: "runbi", label: "런비형", description: "굵은 고딕 말자막 · 빠른 컷" },
+  { id: "may", label: "메이형", description: "콘콘체 96px · 두꺼운 검정 외곽선" },
+]
+
+export type TravelStyle = {
+  look: TravelLookId
+  /** 상단 둘째 줄·가격표 색. 빈 문자열 = 스타일 기본색 */
+  accent: string
+  /** 화면 아래 채널 이름 (예: @trip.wings). 빈 문자열 = 안 넣음 */
+  handle: string
+  /** 장면 전환 휙·첫 장면 쿵·마지막 딩 */
+  sfx: boolean
+}
+
+export const DEFAULT_TRAVEL_STYLE: TravelStyle = { look: "deal", accent: "", handle: "", sfx: true }
 
 export const EMPTY_TRAVEL_INFO: TravelInfo = {
   placeName: "",
@@ -207,6 +233,7 @@ export function newTravelProject(name: string): TravelProject {
     voice: { ...DEFAULT_TRAVEL_VOICE },
     audio: null,
     adLabel: true,
+    style: { ...DEFAULT_TRAVEL_STYLE },
   }
 }
 

@@ -6,11 +6,14 @@ import {
   recorderContainerMime,
 } from "@/lib/shotform-recorder-format"
 import { startRenderTicker } from "@/lib/shotform-render-ticker"
-import type {
-  TravelInfo,
-  TravelMotion,
-  TravelPhoto,
-  TravelScriptVariant,
+import {
+  DEFAULT_TRAVEL_STYLE,
+  type TravelInfo,
+  type TravelLookId,
+  type TravelMotion,
+  type TravelPhoto,
+  type TravelScriptVariant,
+  type TravelStyle,
 } from "@/lib/travel-shorts/types"
 
 export const TRAVEL_CANVAS_W = 1080
@@ -21,6 +24,69 @@ const FADE_SEC = 0.35
 const CAPTION_POP_SEC = 0.2
 const FONT = "'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif"
 const ACCENT = "#ffe14d"
+const SERIF = `'TravelSerif', 'Nanum Myeongjo', serif`
+const DISPLAY = `'TravelDisplay', ${FONT}`
+const KONKON = `'TravelKonKon', ${FONT}`
+
+const FONT_FILES: Record<string, string> = {
+  TravelSerif: "/fonts/travel/NanumMyeongjo-ExtraBold.ttf",
+  TravelDisplay: "/fonts/travel/BlackHanSans-Regular.ttf",
+  TravelKonKon: "/fonts/travel/onglyph-konkon.ttf",
+}
+
+type Look = {
+  font: string
+  weight: number
+  /** 자막 글자 크기(1080 기준)와 세로 중심 */
+  size: number
+  centerY: number
+  /** 검정 외곽선 두께, 0 = 없음 */
+  stroke: number
+  /** 글자 뒤 검정 번짐 */
+  glow: number
+  color: string
+  letterSpacing: number
+  accent: string
+  /** false = 상단 고정 문구 없이 말자막만 (허지니·런비·메이형) */
+  headline: boolean
+  transition: "fade" | "cut" | "slide" | "wipe"
+  /** 카메라 움직임 배율 */
+  camera: number
+}
+
+/** maystudio remotion/theme.ts 수치를 캔버스로 옮김 */
+const LOOKS: Record<TravelLookId, Look> = {
+  deal: { font: DISPLAY, weight: 400, size: 74, centerY: 0.66, stroke: 14, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: true, transition: "slide", camera: 1.5 },
+  emotional: { font: SERIF, weight: 800, size: 64, centerY: 0.66, stroke: 0, glow: 24, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: true, transition: "fade", camera: 0.8 },
+  luxury: { font: FONT, weight: 600, size: 60, centerY: 0.68, stroke: 0, glow: 18, color: "#f6ebd9", letterSpacing: 2, accent: "#d8b46a", headline: true, transition: "wipe", camera: 0.8 },
+  jinny: { font: SERIF, weight: 800, size: 84, centerY: 0.42, stroke: 4, glow: 14, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: false, transition: "cut", camera: 0.6 },
+  runbi: { font: DISPLAY, weight: 400, size: 92, centerY: 0.5, stroke: 16, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 1.4 },
+  may: { font: KONKON, weight: 700, size: 96, centerY: 561 / 1920, stroke: 28, glow: 16, color: "#ffffff", letterSpacing: 8, accent: ACCENT, headline: false, transition: "cut", camera: 1 },
+}
+
+function lookOf(style: TravelStyle | undefined): Look {
+  const s = style ?? DEFAULT_TRAVEL_STYLE
+  const look = LOOKS[s.look] ?? LOOKS.deal
+  return s.accent ? { ...look, accent: s.accent } : look
+}
+
+const loadedFonts = new Map<string, Promise<void>>()
+
+/** 스타일 글꼴을 캔버스에 쓰기 전에 불러 둠 (실패해도 기본 글꼴로 그림) */
+export function ensureTravelFonts(style: TravelStyle | undefined): Promise<void> {
+  const family = Object.keys(FONT_FILES).find((f) => lookOf(style).font.includes(f))
+  if (!family || typeof FontFace === "undefined") return Promise.resolve()
+  if (!loadedFonts.has(family)) {
+    loadedFonts.set(
+      family,
+      new FontFace(family, `url(${FONT_FILES[family]})`)
+        .load()
+        .then((face) => void document.fonts.add(face))
+        .catch(() => void loadedFonts.delete(family))
+    )
+  }
+  return loadedFonts.get(family)!
+}
 
 export type TravelTimeline = {
   scenes: Array<[number, number]>
@@ -36,6 +102,7 @@ export type TravelFrameInput = {
   info: TravelInfo
   adLabel: boolean
   commentKeyword: string
+  style?: TravelStyle
 }
 
 /** 음성이 없을 때 글자 수로 장면 길이를 추정 (말하는 속도 ≈ 초당 6.5자) */
@@ -239,7 +306,8 @@ function drawPhoto(
   img: SceneSource | undefined,
   motion: TravelMotion,
   p: number,
-  alpha: number
+  alpha: number,
+  camera = 1
 ) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
@@ -249,7 +317,10 @@ function drawPhoto(
     ctx.fillRect(0, 0, W, H)
     return
   }
-  const { zoom, dx, dy } = motionTransform(motion, p)
+  const m = motionTransform(motion, p)
+  const zoom = 1 + (m.zoom - 1) * camera
+  const dx = m.dx * camera
+  const dy = m.dy * camera
   const cover = Math.max(W / iw, H / ih) * zoom
   const dw = iw * cover
   const dh = ih * cover
@@ -263,31 +334,41 @@ function drawPhoto(
   ctx.restore()
 }
 
-function fitFont(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxW: number): number {
+function fitFont(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  weight: number,
+  size: number,
+  maxW: number,
+  font = FONT
+): number {
   let s = size
-  ctx.font = `${weight} ${s}px ${FONT}`
+  ctx.font = `${weight} ${s}px ${font}`
   while (s > 18 && ctx.measureText(text).width > maxW) {
     s -= 2
-    ctx.font = `${weight} ${s}px ${FONT}`
+    ctx.font = `${weight} ${s}px ${font}`
   }
   return s
 }
 
-function outlinedText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  x: number,
-  y: number,
-  fill: string,
-  strokeW: number
-) {
-  ctx.lineJoin = "round"
-  ctx.miterLimit = 2
-  ctx.strokeStyle = "rgba(0,0,0,0.92)"
-  ctx.lineWidth = strokeW
-  ctx.strokeText(text, x, y)
+/** 스타일대로 외곽선·번짐을 입힌 글자 (ctx.font·letterSpacing 은 미리 정해 둠) */
+function lookText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, look: Look, u: number) {
+  ctx.save()
+  if (look.glow) {
+    ctx.shadowColor = "rgba(0,0,0,0.75)"
+    ctx.shadowBlur = look.glow * u
+  }
+  if (look.stroke) {
+    ctx.lineJoin = "round"
+    ctx.miterLimit = 2
+    ctx.strokeStyle = "rgba(0,0,0,0.92)"
+    ctx.lineWidth = look.stroke * u
+    ctx.strokeText(text, x, y)
+    ctx.shadowColor = "transparent"
+  }
   ctx.fillStyle = fill
   ctx.fillText(text, x, y)
+  ctx.restore()
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -310,7 +391,7 @@ function drawGradients(ctx: CanvasRenderingContext2D) {
   ctx.fillRect(0, H * 0.55, W, H * 0.45)
 }
 
-function drawHeadline(ctx: CanvasRenderingContext2D, headline: [string, string], u: number, big: boolean) {
+function drawHeadline(ctx: CanvasRenderingContext2D, headline: [string, string], u: number, big: boolean, look: Look) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
   const maxW = W * 0.88
@@ -318,10 +399,28 @@ function drawHeadline(ctx: CanvasRenderingContext2D, headline: [string, string],
   ctx.textBaseline = "alphabetic"
   const base = big ? 1.45 : 1
   const y1 = H * (big ? 0.3 : 0.125)
-  const s1 = fitFont(ctx, headline[0], 800, 68 * u * base, maxW)
-  outlinedText(ctx, headline[0], W / 2, y1, "#ffffff", 12 * u * base)
-  const s2 = fitFont(ctx, headline[1], 900, 84 * u * base, maxW)
-  outlinedText(ctx, headline[1], W / 2, y1 + s1 * 0.25 + s2 * 1.05, ACCENT, 14 * u * base)
+  // 고딕은 굵게, 명조·디스플레이체는 글꼴 자체 굵기 그대로
+  const w1 = look.font === FONT ? 800 : look.weight
+  const w2 = look.font === FONT ? 900 : look.weight
+  const strokeLook = (px: number): Look => ({ ...look, stroke: look.stroke ? px * base : 0, glow: look.glow * base })
+  const s1 = fitFont(ctx, headline[0], w1, 68 * u * base, maxW, look.font)
+  lookText(ctx, headline[0], W / 2, y1, look.color, strokeLook(12), u)
+  const s2 = fitFont(ctx, headline[1], w2, 84 * u * base, maxW, look.font)
+  lookText(ctx, headline[1], W / 2, y1 + s1 * 0.25 + s2 * 1.05, look.accent, strokeLook(14), u)
+}
+
+/** 화면 아래 채널 이름 워터마크 */
+function drawHandle(ctx: CanvasRenderingContext2D, handle: string, u: number) {
+  ctx.save()
+  ctx.font = `700 ${30 * u}px ${FONT}`
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.globalAlpha = 0.72
+  ctx.shadowColor = "rgba(0,0,0,0.6)"
+  ctx.shadowBlur = 8 * u
+  ctx.fillStyle = "#ffffff"
+  ctx.fillText(handle, ctx.canvas.width / 2, ctx.canvas.height * 0.965)
+  ctx.restore()
 }
 
 function drawAdBadge(ctx: CanvasRenderingContext2D, u: number) {
@@ -354,31 +453,31 @@ function drawLocationChip(ctx: CanvasRenderingContext2D, text: string, u: number
   ctx.fillText(label, x + 16 * u, y + 24 * u)
 }
 
-function drawCaption(ctx: CanvasRenderingContext2D, line: string, sinceStart: number, u: number) {
+function drawCaption(ctx: CanvasRenderingContext2D, line: string, sinceStart: number, u: number, look: Look) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
   const rows = line.split("\n").map((r) => r.trim()).filter(Boolean)
   if (!rows.length) return
   const k = easeOut(sinceStart / CAPTION_POP_SEC)
   const scale = 0.86 + 0.14 * k
-  const size = Math.min(...rows.map((r) => fitFont(ctx, r, 800, 62 * u, W * 0.86)))
-  const lineH = size * 1.28
-  const cy = H * 0.66
   ctx.save()
+  ctx.letterSpacing = `${look.letterSpacing * u}px`
+  const size = Math.min(...rows.map((r) => fitFont(ctx, r, look.weight, look.size * u, W * 0.86, look.font)))
+  const lineH = size * 1.28
   ctx.globalAlpha = k
-  ctx.translate(W / 2, cy)
+  ctx.translate(W / 2, H * look.centerY)
   ctx.scale(scale, scale)
-  ctx.font = `800 ${size}px ${FONT}`
+  ctx.font = `${look.weight} ${size}px ${look.font}`
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
   rows.forEach((row, i) => {
     const y = (i - (rows.length - 1) / 2) * lineH
-    outlinedText(ctx, row, 0, y, "#ffffff", 11 * u)
+    lookText(ctx, row, 0, y, look.color, look, u)
   })
   ctx.restore()
 }
 
-function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number) {
+function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number, accent = ACCENT) {
   const H = ctx.canvas.height
   ctx.font = `900 ${44 * u}px ${FONT}`
   const w = ctx.measureText(price).width + 48 * u
@@ -388,7 +487,7 @@ function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number) {
   ctx.translate(x, y)
   ctx.rotate(-0.04)
   roundRect(ctx, 0, 0, w, 76 * u, 16 * u)
-  ctx.fillStyle = ACCENT
+  ctx.fillStyle = accent
   ctx.fill()
   ctx.fillStyle = "#111827"
   ctx.textAlign = "left"
@@ -445,24 +544,44 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const p = (t - start) / Math.max(0.01, end - start)
   const since = t - start
   syncSceneVideos(input, scene.photoId, since, live)
+  const look = lookOf(input.style)
+  const cur = () => drawPhoto(ctx, sceneSource(input, scene.photoId), scene.motion, p, 1, look.camera)
 
-  if (i > 0 && since < FADE_SEC) {
+  if (i > 0 && look.transition !== "cut" && since < FADE_SEC) {
     const prev = variant.scenes[i - 1]!
-    drawPhoto(ctx, sceneSource(input, prev.photoId), prev.motion, 1, 1)
-    drawPhoto(ctx, sceneSource(input, scene.photoId), scene.motion, p, since / FADE_SEC)
+    const k = easeOut(since / FADE_SEC)
+    const drawPrev = () => drawPhoto(ctx, sceneSource(input, prev.photoId), prev.motion, 1, 1, look.camera)
+    ctx.save()
+    if (look.transition === "slide") {
+      ctx.translate(-k * W, 0)
+      drawPrev()
+      ctx.translate(W, 0)
+      cur()
+    } else if (look.transition === "wipe") {
+      drawPrev()
+      ctx.beginPath()
+      ctx.rect(0, 0, k * W, H)
+      ctx.clip()
+      cur()
+    } else {
+      drawPrev()
+      drawPhoto(ctx, sceneSource(input, scene.photoId), scene.motion, p, since / FADE_SEC, look.camera)
+    }
+    ctx.restore()
   } else {
-    drawPhoto(ctx, sceneSource(input, scene.photoId), scene.motion, p, 1)
+    cur()
   }
 
   drawGradients(ctx)
   drawProgress(ctx, t / Math.max(0.01, timeline.durationSec), u)
-  drawHeadline(ctx, variant.headline, u, false)
+  if (look.headline) drawHeadline(ctx, variant.headline, u, false, look)
   if (input.adLabel) drawAdBadge(ctx, u)
   if (!info.hideName && info.region.trim()) drawLocationChip(ctx, info.region.trim(), u)
-  drawCaption(ctx, scene.line, since, u)
+  drawCaption(ctx, scene.line, since, u, look)
+  if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
   const isLast = i === variant.scenes.length - 1
-  if (info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u)
+  if (info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent)
   if (isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u)
 }
 
@@ -477,9 +596,10 @@ export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: Travel
   drawPhoto(ctx, input.images.get(first.photoId), first.motion, 0.5, 1)
   ctx.fillStyle = "rgba(0,0,0,0.28)"
   ctx.fillRect(0, 0, W, H)
-  drawHeadline(ctx, input.variant.headline, u, true)
+  const look = lookOf(input.style)
+  drawHeadline(ctx, input.variant.headline, u, true, look)
   if (input.adLabel) drawAdBadge(ctx, u)
-  if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u)
+  if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u, look.accent)
 }
 
 const srtTime = (sec: number) => {
@@ -497,6 +617,48 @@ export function buildTravelSrt(variant: TravelScriptVariant, timeline: TravelTim
     .join("\n")
 }
 
+type SfxName = "impact" | "whoosh" | "ding"
+
+/** 효과음은 선택 사항 — 못 불러오면 null 로 두고 빼고 녹화 */
+async function loadSfx(audioCtx: AudioContext): Promise<Record<SfxName, AudioBuffer> | null> {
+  try {
+    const names: SfxName[] = ["impact", "whoosh", "ding"]
+    const buffers = await Promise.all(
+      names.map(async (n) => {
+        const res = await fetch(`/sfx/travel/sfx-${n}.mp3`)
+        if (!res.ok) throw new Error(n)
+        return audioCtx.decodeAudioData(await res.arrayBuffer())
+      })
+    )
+    return Object.fromEntries(names.map((n, i) => [n, buffers[i]!])) as Record<SfxName, AudioBuffer>
+  } catch {
+    return null
+  }
+}
+
+/** 첫 장면 쿵, 장면이 바뀌기 0.2초 전 휙, 마지막 장면 딩 (maystudio motion.tsx 와 같은 배치·크기) */
+function scheduleSfx(
+  audioCtx: AudioContext,
+  dest: AudioNode,
+  sfx: Record<SfxName, AudioBuffer>,
+  timeline: TravelTimeline,
+  t0: number
+): AudioBufferSourceNode[] {
+  const last = timeline.scenes.length - 1
+  return timeline.scenes.map(([start], i) => {
+    const name: SfxName = i === 0 ? "impact" : i === last ? "ding" : "whoosh"
+    const lead = name === "whoosh" ? 0.2 : 0
+    const gain = audioCtx.createGain()
+    gain.gain.value = { impact: 0.55, whoosh: 0.35, ding: 0.4 }[name]
+    gain.connect(dest)
+    const node = audioCtx.createBufferSource()
+    node.buffer = sfx[name]
+    node.connect(gain)
+    node.start(t0 + Math.max(0, start - lead))
+    return node
+  })
+}
+
 /**
  * 캔버스를 실시간으로 그리며 녹화 (영상 길이만큼 걸림).
  * 크롬은 MP4, 그 외 브라우저는 WebM으로 저장됩니다.
@@ -512,18 +674,21 @@ export async function recordTravelVideo(args: {
   canvas.width = TRAVEL_CANVAS_W
   canvas.height = TRAVEL_CANVAS_H
   const ctx = canvas.getContext("2d")!
+  await ensureTravelFonts(input.style)
   const stream = canvas.captureStream(30)
   const audioCtx = new AudioContext()
   let source: AudioBufferSourceNode | null = null
-  if (audioBlob) {
+  const sfx = input.style?.sfx ?? DEFAULT_TRAVEL_STYLE.sfx
+  const dest = audioBlob || sfx ? audioCtx.createMediaStreamDestination() : null
+  if (dest) dest.stream.getAudioTracks().forEach((track) => stream.addTrack(track))
+  if (audioBlob && dest) {
     const buffer = await audioCtx.decodeAudioData(await audioBlob.arrayBuffer())
-    const dest = audioCtx.createMediaStreamDestination()
     source = audioCtx.createBufferSource()
     source.buffer = buffer
     source.connect(dest)
-    dest.stream.getAudioTracks().forEach((track) => stream.addTrack(track))
   }
-  const mime = pickVideoRecorderMime(Boolean(audioBlob))
+  const sfxBuffers = sfx ? await loadSfx(audioCtx) : null
+  const mime = pickVideoRecorderMime(Boolean(dest))
   const recorder = new MediaRecorder(stream, {
     mimeType: mime,
     videoBitsPerSecond: 12_000_000,
@@ -542,6 +707,7 @@ export async function recordTravelVideo(args: {
   await audioCtx.resume()
   const t0 = audioCtx.currentTime
   source?.start()
+  const sfxNodes = sfxBuffers && dest ? scheduleSfx(audioCtx, dest, sfxBuffers, input.timeline, t0) : []
 
   await new Promise<void>((resolve) => {
     // setInterval·rAF는 창이 비활성이면 느려져 녹화가 끊김 → Worker 타이머
@@ -561,6 +727,7 @@ export async function recordTravelVideo(args: {
   recorder.stop()
   await stopped
   source?.stop()
+  sfxNodes.forEach((n) => n.stop())
   stream.getTracks().forEach((track) => track.stop())
   void audioCtx.close()
   if (signal?.aborted) throw new DOMException("취소됨", "AbortError")

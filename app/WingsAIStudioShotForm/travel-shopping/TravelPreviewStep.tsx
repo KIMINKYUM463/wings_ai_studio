@@ -28,6 +28,7 @@ import {
   disposeTravelVideos,
   drawTravelFrame,
   drawTravelThumbnail,
+  ensureTravelFonts,
   estimateTravelTimeline,
   loadTravelImages,
   loadTravelVideos,
@@ -36,8 +37,11 @@ import {
   type TravelTimeline,
 } from "@/lib/travel-shorts/render";
 import {
+  DEFAULT_TRAVEL_STYLE,
+  TRAVEL_LOOKS,
   selectedTravelScript,
   travelScriptKey,
+  type TravelStyle,
 } from "@/lib/travel-shorts/types";
 import {
   ErrorNote,
@@ -45,7 +49,10 @@ import {
   btnGhost,
   btnInk,
   btnPrimary,
+  chipClass,
   downloadBlob,
+  inputClass,
+  labelClass,
   type TravelStepProps,
 } from "./travel-ui";
 
@@ -99,6 +106,16 @@ export function TravelPreviewStep({
   );
   /** 멈춘 화면에서 클립 탐색(seek)이 끝나면 다시 그리기 위한 신호 */
   const [seekTick, setSeekTick] = useState(0);
+  const style = project.style ?? DEFAULT_TRAVEL_STYLE;
+  const patchStyle = (next: Partial<TravelStyle>) =>
+    update((p) => ({
+      ...p,
+      style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), ...next },
+    }));
+  /** 스타일 글꼴이 늦게 들어오면 다시 그림 */
+  useEffect(() => {
+    void ensureTravelFonts(style).then(() => setSeekTick((n) => n + 1));
+  }, [style.look]);
   const [animating, setAnimating] = useState("");
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -177,6 +194,7 @@ export function TravelPreviewStep({
             info: project.info,
             adLabel: project.adLabel,
             commentKeyword: project.publish?.commentKeyword ?? "",
+            style,
           }
         : null,
     [
@@ -187,6 +205,7 @@ export function TravelPreviewStep({
       project.info,
       project.adLabel,
       project.publish?.commentKeyword,
+      style,
     ],
   );
 
@@ -424,6 +443,82 @@ export function TravelPreviewStep({
       </div>
 
       <div className="space-y-6">
+        <StepCard
+          title="채널 스타일"
+          description="자막 글꼴·위치, 장면 전환, 카메라 움직임이 한 번에 바뀌어요. 왼쪽 미리보기에 바로 보여요."
+        >
+          <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="채널 스타일">
+            {TRAVEL_LOOKS.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => patchStyle({ look: l.id })}
+                aria-pressed={style.look === l.id}
+                className={`rounded-2xl border-2 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
+                  style.look === l.id
+                    ? "border-[#0a7c86] bg-[#eef7f8]"
+                    : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
+                }`}
+              >
+                <span className="block text-[15px] font-bold text-[#0e1016]">{l.label}</span>
+                <span className="mt-0.5 block text-[13px] text-[#5c6170]">{l.description}</span>
+              </button>
+            ))}
+          </div>
+
+          <p className={`mt-5 ${labelClass}`} id="style-accent">
+            강조 색 (상단 둘째 줄·가격표)
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-accent">
+            {[
+              ["", "스타일 기본"],
+              ["#ffe14d", "노랑"],
+              ["#7ef0d8", "민트"],
+              ["#ff8fb1", "핑크"],
+              ["#d8b46a", "골드"],
+              ["#ffffff", "흰색"],
+            ].map(([color, label]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => patchStyle({ accent: color })}
+                aria-pressed={style.accent === color}
+                className={chipClass(style.accent === color)}
+              >
+                {color ? (
+                  <span
+                    aria-hidden
+                    className="mr-1.5 inline-block h-3 w-3 rounded-full border border-black/15 align-[-1px]"
+                    style={{ background: color }}
+                  />
+                ) : null}
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <label htmlFor="style-handle" className={`mt-5 block ${labelClass}`}>
+            채널 이름 워터마크 (선택)
+          </label>
+          <input
+            id="style-handle"
+            value={style.handle}
+            onChange={(e) => patchStyle({ handle: e.target.value.slice(0, 24) })}
+            className={inputClass}
+            placeholder="예: @trip.wings"
+          />
+
+          <label className="mt-5 flex cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]">
+            <input
+              type="checkbox"
+              checked={style.sfx}
+              onChange={(e) => patchStyle({ sfx: e.target.checked })}
+              className="h-5 w-5 shrink-0 accent-[#0a7c86]"
+            />
+            효과음 넣기 (첫 장면 쿵 · 장면 전환 휙 · 마지막 딩) — 저장한 영상에 들어가요
+          </label>
+        </StepCard>
+
         <StepCard
           title="움직이는 영상"
           description="사진을 AI로 몇 초짜리 영상으로 바꿔요. 물결·커튼·구름처럼 장면에 있는 것만 자연스럽게 움직입니다."
