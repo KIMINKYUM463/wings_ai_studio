@@ -270,7 +270,7 @@ function openStyle(id){const s=S.find(x=>x.id===id);
   $("dDesc").textContent=s.desc;$("dDemo").textContent="맛보기 영상 주제: "+s.demo;
   $("dTopics").innerHTML=s.topics.map(x=>`<li>${esc(x)}</li>`).join("");
   $("dDev").innerHTML=(s.devices||[]).map(x=>`<li>${esc(x)}</li>`).join("");
-  bv.forEach(v=>v.pause());dv.poster=s.poster;dv.src=s.video;dlg.showModal();dv.play().catch(()=>{});}
+  bv.forEach(v=>v.pause());dv.poster=s.poster;dv.src=s.video+"&d=1";/* 미리보기와 주소가 같으면 브라우저가 앞 요청이 끝날 때까지 기다린다 */dlg.showModal();dv.play().catch(()=>{});}
 $("dx").addEventListener("click",()=>dlg.close());
 dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
 dlg.addEventListener("close",()=>{dv.pause();dv.removeAttribute("src");dv.load();if(!still)bv[cur]?.play().catch(()=>{})});
