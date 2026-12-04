@@ -116,6 +116,19 @@ export const TRAVEL_ANGLE_LABELS = Object.fromEntries(TRAVEL_HOOK_ANGLES.map((a)
 /** 실제 반응 기록(지도에서 고른 숙소) 한 줄: "다른 채널 릴스 N개 · 누적 조회수 X회 · 댓글 Y개" */
 export const STAY_PROOF_PATTERN = /다른 채널 릴스 [\d,]+개 · 누적 조회수 [^·\n]+회/
 
+/** 링크로 가져온 정보를 합치되, 지도에서 고른 숙소의 이름·지역·반응 기록은 지킴 */
+export function mergeImportedInfo(current: TravelInfo, imported: Partial<TravelInfo>): TravelInfo {
+  const proof = current.highlights.split("\n").find((l) => STAY_PROOF_PATTERN.test(l))
+  const merged = { ...current, ...imported }
+  if (!proof) return merged
+  return {
+    ...merged,
+    placeName: current.placeName || merged.placeName,
+    region: current.region || merged.region,
+    highlights: [proof, imported.highlights].filter(Boolean).join("\n"),
+  }
+}
+
 /** 입력한 정보로 먼저 골라 둘 훅 3개 */
 export function recommendHookAngles(info: Pick<TravelInfo, "priceText" | "highlights" | "hideName">): TravelAngle[] {
   const picks: TravelAngle[] = []

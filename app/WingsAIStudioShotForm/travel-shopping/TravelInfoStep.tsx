@@ -13,6 +13,7 @@ import {
 import {
   TRAVEL_MAX_PHOTOS,
   TRAVEL_PLATFORMS,
+  mergeImportedInfo,
   type TravelInfo,
 } from "@/lib/travel-shorts/types";
 import {
@@ -51,7 +52,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
         );
         return {
           ...p,
-          info: { ...p.info, ...imported.info },
+          info: mergeImportedInfo(p.info, imported.info),
           photos,
           variants: p.variants.map((v) => alignScenesToPhotos(v, photos)),
         };
@@ -108,7 +109,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
               e.key === "Enter" && link.trim() && void importLink()
             }
             className={`${inputClass} mt-0 flex-1`}
-            placeholder="쿠팡 트래블 · 야놀자 · 여기어때 · 아고다 · 마이리얼트립 · 클룩 숙소 링크"
+            placeholder="쿠팡 트래블 · 마이리얼트립 숙소 링크"
           />
           <Button
             type="button"

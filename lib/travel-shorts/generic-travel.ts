@@ -104,6 +104,7 @@ export function parseGenericTravelHtml(html: string, pageUrl: string): TravelImp
   const description = (str(lodging?.description) || meta(html, "og:description")).replace(/\s+/g, " ").slice(0, 200)
 
   const urls = [...images(lodging?.image), meta(html, "og:image"), meta(html, "og:image:secure_url"), meta(html, "twitter:image")]
+    .filter(Boolean) // 빈 값은 new URL("", pageUrl) 이 페이지 주소가 되어 사진으로 섞임
     .map((u) => {
       try {
         const abs = new URL(u, pageUrl)
@@ -113,12 +114,17 @@ export function parseGenericTravelHtml(html: string, pageUrl: string): TravelImp
       }
     })
     .filter(Boolean)
-  const photos = [...new Set(urls)].slice(0, 8).map((url, i) => ({ url, role: ROLE_CYCLE[i % ROLE_CYCLE.length], note: "" }))
+  // 크기만 다른 같은 사진(?width=...)은 한 장으로
+  const photoKey = (u: string) => (/\.(jpe?g|png|webp|avif)\?/i.test(u) ? u.split("?")[0] : u)
+  const photos = urls
+    .filter((u, i) => urls.findIndex((v) => photoKey(v) === photoKey(u)) === i)
+    .slice(0, 8)
+    .map((url, i) => ({ url, role: ROLE_CYCLE[i % ROLE_CYCLE.length], note: "" }))
 
   return {
     finalUrl: pageUrl,
     placeName,
-    region: regionFromAddress(address),
+    region: regionFromAddress(address.replace(/^대한민국\s*/, "")),
     highlights: [ratingText, description && `소개: ${description}`].filter(Boolean).join("\n"),
     photos,
     platform: detectTravelPlatform(pageUrl),
@@ -139,9 +145,12 @@ export async function fetchGenericTravelProduct(rawUrl: string): Promise<TravelI
     signal: AbortSignal.timeout(16_000),
   })
   assertPublicHttpUrl(res.url || url.toString())
+  if (res.status === 403 || res.status === 429) {
+    throw new Error("이 사이트는 자동으로 가져오는 걸 막아 뒀어요. 쿠팡 트래블이나 마이리얼트립 링크를 넣거나, 다음 단계에서 사진을 직접 올려 주세요.")
+  }
   if (!res.ok) throw new Error(`숙소 페이지를 열지 못했어요 (${res.status}). 숙소 상세 페이지 링크인지 확인해 주세요.`)
   const data = parseGenericTravelHtml(await res.text(), res.url || url.toString())
-  if (!data.placeName && !data.photos.length) {
+  if (!data.placeName || !data.photos.length) {
     throw new Error("이 페이지에서 숙소 정보를 찾지 못했어요. 숙소 상세 페이지 링크를 넣어 주세요.")
   }
   return data

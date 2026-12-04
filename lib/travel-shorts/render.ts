@@ -376,6 +376,8 @@ function lookText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
   }
   ctx.fillStyle = fill
   ctx.fillText(text, x, y)
+  // 외곽선이 없는 스타일은 그림자를 한 번 더 겹쳐 복잡한 사진 위에서도 읽히게
+  if (look.glow && !look.stroke) ctx.fillText(text, x, y)
   ctx.restore()
 }
 

@@ -18,6 +18,8 @@ import {
 import { TRAVEL_LOOKS, type TravelInfo, type TravelScriptVariant, type TravelStyle } from "@/lib/travel-shorts/types"
 
 const FPS = 30
+/** 쇼츠·릴스 기준 음량 — 음성 엔진마다 크기가 달라 마지막에 맞춤 */
+const LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000"
 const MAX_SEC = 180
 const MAX_ASSET_BYTES = 300 * 1024 * 1024
 const PUBLIC = path.join(process.cwd(), "public")
@@ -195,7 +197,7 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
   const audioArgs = labels.length
     ? [
         "-filter_complex",
-        [...filters, `${labels.join("")}amix=inputs=${labels.length}:duration=longest:normalize=0[aout]`].join(";"),
+        [...filters, `${labels.join("")}amix=inputs=${labels.length}:duration=longest:normalize=0,${LOUDNESS}[aout]`].join(";"),
         "-map",
         "0:v",
         "-map",
