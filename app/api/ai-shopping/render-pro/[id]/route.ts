@@ -12,7 +12,9 @@ export async function GET(req: Request, ctx: { params: { id: string } | Promise<
   if (!/^[a-f0-9]{16}$/.test(id)) return new Response('bad id', { status: 400 });
   // ?status: 렌더 진행 상태만 (running | done | error)
   if (new URL(req.url).searchParams.has('status')) {
-    const raw = await fs.readFile(path.join(RENDER_ROOT, id, 'status.json'), 'utf8').catch(() => '');
+    const raw = await fs.readFile(path.join(RENDER_ROOT, id, 'status.json'), 'utf8').catch(() => null);
+    // 상태를 쓰는 순간에 읽으면 빈 문자열이라 진행 중으로 봄
+    if (raw === '') return Response.json({ state: 'running' }, { headers: { 'cache-control': 'no-store' } });
     return Response.json(raw ? JSON.parse(raw) : { state: 'error', error: '렌더 작업을 찾을 수 없어요 (서버가 다시 시작됐을 수 있어요). 다시 눌러 주세요.' }, { headers: { 'cache-control': 'no-store' } });
   }
   const file = path.join(RENDER_ROOT, id, 'out.mp4');

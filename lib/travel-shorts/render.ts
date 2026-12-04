@@ -373,11 +373,15 @@ function lookText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
     ctx.lineWidth = look.stroke * u
     ctx.strokeText(text, x, y)
     ctx.shadowColor = "transparent"
+  } else if (look.glow) {
+    // 번짐만 있는 스타일은 복잡한 사진 위에서 안 읽혀 얇은 외곽선을 깖
+    ctx.lineJoin = "round"
+    ctx.strokeStyle = "rgba(0,0,0,0.55)"
+    ctx.lineWidth = 7 * u
+    ctx.strokeText(text, x, y)
   }
   ctx.fillStyle = fill
   ctx.fillText(text, x, y)
-  // 외곽선이 없는 스타일은 그림자를 한 번 더 겹쳐 복잡한 사진 위에서도 읽히게
-  if (look.glow && !look.stroke) ctx.fillText(text, x, y)
   ctx.restore()
 }
 
