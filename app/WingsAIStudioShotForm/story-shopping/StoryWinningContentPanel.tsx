@@ -1116,7 +1116,7 @@ export function StoryWinningContentPanel({
     activeChannelIds.some((channelId) => selectedChannelIds.has(channelId))
 
   return (
-    <section className="overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#fcfaf7]/95 shadow-2xl shadow-black/30">
+    <section className="overflow-hidden rounded-[28px] border border-white/[0.08] bg-[#11100e]/95 shadow-2xl shadow-black/30">
       <div className="grid min-h-[620px] lg:grid-cols-[230px_1fr]">
         <aside className="border-b border-white/[0.07] bg-black/20 p-3 lg:border-b-0 lg:border-r">
           <div className="mb-3 flex items-center justify-between px-2 py-1">
@@ -1379,7 +1379,7 @@ export function StoryWinningContentPanel({
             </div>
           </div>
 
-          <div className="border-b border-white/[0.07] bg-[#f8f6f5] p-4">
+          <div className="border-b border-white/[0.07] bg-[#0d0c0b] p-4">
             <div className="grid gap-3 text-[10px] md:grid-cols-[72px_1fr]">
               <span className="pt-1.5 font-black text-zinc-300">정렬</span>
               <FilterButtons
@@ -1618,7 +1618,7 @@ export function StoryWinningContentPanel({
           if (!open) setPreviewVideo(null)
         }}
       >
-        <DialogContent className="max-w-lg border-white/15 bg-[#fcfaf7] p-4 text-white">
+        <DialogContent className="max-w-lg border-white/15 bg-[#11100e] p-4 text-white">
           <DialogTitle className="line-clamp-2 pr-8 text-sm font-black">
             {previewVideo?.title}
           </DialogTitle>
@@ -1637,7 +1637,7 @@ export function StoryWinningContentPanel({
       </Dialog>
 
       <Dialog open={showCreateGroupDialog} onOpenChange={setShowCreateGroupDialog}>
-        <DialogContent className="border-white/10 bg-[#faffff] text-zinc-100 sm:max-w-md">
+        <DialogContent className="border-white/10 bg-[#12151c] text-zinc-100 sm:max-w-md">
           <DialogTitle>새 채널 그룹</DialogTitle>
           <div className="space-y-3 pt-2">
             <div className="space-y-1.5">
