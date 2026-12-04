@@ -23,6 +23,14 @@ export async function loadStayMap(): Promise<MapStay[]> {
   return mod.default as MapStay[]
 }
 
+/** 시도 경계 SVG 경로(600x650)와 시도 중심점 */
+export type KoreaGeo = { w: number; h: number; paths: Record<string, string>; prov: Record<string, [number, number]> }
+
+export async function loadKoreaGeo(): Promise<KoreaGeo> {
+  const mod = await import("./korea-geo.json")
+  return mod.default as unknown as KoreaGeo
+}
+
 export const STAY_TYPES = ["풀빌라·펜션", "호텔·리조트", "온천·료칸", "캠핑·글램핑", "한옥", "여행상품", "기타"] as const
 
 /** 8510555 → "851만" */
