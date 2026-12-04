@@ -1,0 +1,99 @@
+/** 여행쇼핑숏폼 클라우드 PC 고화질 렌더 (브라우저 쪽) — 파일을 GCS 에 올리고, 렌더를 맡기고, 끝나면 mp4 를 받음 */
+
+import { loadTravelImages, type TravelTimeline } from "@/lib/travel-shorts/render"
+import {
+  DEFAULT_TRAVEL_STYLE,
+  type TravelProject,
+  type TravelScriptVariant,
+} from "@/lib/travel-shorts/types"
+
+async function uploadToGcs(blob: Blob, name: string, contentType: string): Promise<string> {
+  const ext = contentType.includes("jpeg") ? "jpg" : contentType.includes("wav") ? "wav" : contentType.includes("webm") ? "webm" : "mp4"
+  const fileName = `travel_${name}_${Date.now()}.${ext}`
+  const res = await fetch("/api/upload-to-gcs/signed-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileName, contentType, scope: "shopping" }),
+  })
+  if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `업로드 주소 실패 (${res.status})`)
+  const { signedUrl, fileName: stored } = (await res.json()) as { signedUrl: string; fileName: string }
+  const put = await fetch(signedUrl, { method: "PUT", body: blob, headers: { "Content-Type": contentType } })
+  if (!put.ok) throw new Error("파일 업로드 실패")
+  const read = await fetch("/api/upload-to-gcs/signed-read-url", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileName: stored, scope: "shopping" }),
+  })
+  if (!read.ok) throw new Error("읽기 주소 생성 실패")
+  return ((await read.json()) as { readUrl: string }).readUrl
+}
+
+/** 미리보기와 같은 '여백 걷어낸' 사진을 JPEG 로 */
+async function bitmapToJpeg(bmp: ImageBitmap): Promise<Blob> {
+  const canvas = document.createElement("canvas")
+  canvas.width = bmp.width
+  canvas.height = bmp.height
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0)
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("사진 변환 실패"))), "image/jpeg", 0.93)
+  )
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+export async function renderTravelInCloud(args: {
+  project: TravelProject
+  variant: TravelScriptVariant
+  timeline: TravelTimeline
+  onStatus: (label: string, ratio: number) => void
+  signal?: AbortSignal
+}): Promise<Blob> {
+  const { project, variant, timeline, onStatus, signal } = args
+  const used = project.photos.filter((p) => variant.scenes.some((s) => s.photoId === p.id))
+  const bitmaps = await loadTravelImages(used)
+  const photos: Array<{ id: string; url: string; videoUrl?: string }> = []
+  for (const [i, p] of used.entries()) {
+    onStatus(`사진 올리는 중 ${i + 1}/${used.length}`, 0)
+    const bmp = bitmaps.get(p.id)
+    if (!bmp) throw new Error("사진을 읽지 못했어요")
+    const url = await uploadToGcs(await bitmapToJpeg(bmp), `photo${i}`, "image/jpeg")
+    const videoUrl = p.video ? await uploadToGcs(p.video, `clip${i}`, p.video.type || "video/mp4") : undefined
+    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}) })
+  }
+  bitmaps.forEach((b) => b.close())
+  onStatus("음성 올리는 중", 0)
+  const audioUrl = project.audio ? await uploadToGcs(project.audio.blob, "voice", project.audio.blob.type || "audio/wav") : undefined
+
+  const res = await fetch("/api/ai-shopping/render-pro/travel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      variant,
+      timeline,
+      info: project.info,
+      adLabel: project.adLabel,
+      commentKeyword: project.publish?.commentKeyword ?? "",
+      style: project.style ?? DEFAULT_TRAVEL_STYLE,
+      photos,
+      audioUrl,
+    }),
+    signal,
+  })
+  const started = (await res.json().catch(() => ({}))) as { id?: string; url?: string; error?: string }
+  if (!res.ok || !started.url) throw new Error(started.error || `렌더 시작 실패 (${res.status})`)
+
+  for (;;) {
+    if (signal?.aborted) throw new DOMException("취소됨", "AbortError")
+    await sleep(2500)
+    const s = (await fetch(`${started.url}?status`, { cache: "no-store", signal })
+      .then((r) => r.json())
+      .catch(() => ({ state: "running" }))) as { state: string; progress?: number; error?: string }
+    if (s.state === "error") throw new Error(s.error || "클라우드 렌더 실패")
+    if (s.state === "done") break
+    onStatus("클라우드 PC에서 그리는 중", s.progress ?? 0)
+  }
+  onStatus("영상 받는 중", 1)
+  const file = await fetch(`${started.url}?download`, { signal })
+  if (!file.ok) throw new Error(`영상 받기 실패 (${file.status})`)
+  return file.blob()
+}

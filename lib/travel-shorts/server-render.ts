@@ -1,0 +1,249 @@
+/** 여행쇼핑숏폼 클라우드 PC 렌더 (서버 전용) — 미리보기와 같은 drawTravelFrame 으로 프레임을 그려 ffmpeg 로 고화질 인코딩 */
+
+import { spawn } from "node:child_process"
+import fs from "node:fs/promises"
+import path from "node:path"
+import { GlobalFonts, createCanvas, loadImage, type Image, type SKRSContext2D } from "@napi-rs/canvas"
+import { FFMPEG, runFfmpeg } from "@/lib/wings-shopping-v2/media/ffmpeg"
+import { assertPublicHttpUrl } from "@/lib/travel-shorts/generic-travel"
+import {
+  TRAVEL_CANVAS_H,
+  TRAVEL_CANVAS_W,
+  drawTravelFrame,
+  sceneIndexAt,
+  travelSfxPlan,
+  type TravelFrameInput,
+  type TravelTimeline,
+} from "@/lib/travel-shorts/render"
+import { TRAVEL_LOOKS, type TravelInfo, type TravelScriptVariant, type TravelStyle } from "@/lib/travel-shorts/types"
+
+const FPS = 30
+const MAX_SEC = 180
+const MAX_ASSET_BYTES = 300 * 1024 * 1024
+const PUBLIC = path.join(process.cwd(), "public")
+
+export type TravelRenderJob = {
+  variant: TravelScriptVariant
+  timeline: TravelTimeline
+  info: TravelInfo
+  adLabel: boolean
+  commentKeyword: string
+  style: TravelStyle
+  /** 단색 여백은 브라우저에서 이미 걷어낸 사진 */
+  photos: Array<{ id: string; url: string; videoUrl?: string }>
+  audioUrl?: string
+}
+
+const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "")
+const num = (v: unknown) => typeof v === "number" && Number.isFinite(v)
+const httpUrl = (v: unknown) => {
+  if (typeof v !== "string") throw new Error("파일 주소가 없습니다")
+  return assertPublicHttpUrl(v).toString()
+}
+
+/** 요청 검증 — 서버가 받는 주소는 공개 http(s) 만 */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function validateTravelRenderJob(b: any): TravelRenderJob {
+  const photos = Array.isArray(b?.photos) ? b.photos : []
+  if (!photos.length || photos.length > 12) throw new Error("사진이 1~12장 필요합니다")
+  const ids = new Set<string>()
+  const outPhotos = photos.map((p: any) => {
+    const id = str(p?.id, 80)
+    if (!id) throw new Error("사진 id 가 없습니다")
+    ids.add(id)
+    return { id, url: httpUrl(p.url), ...(p.videoUrl ? { videoUrl: httpUrl(p.videoUrl) } : {}) }
+  })
+  const scenes = Array.isArray(b?.variant?.scenes) ? b.variant.scenes : []
+  const spans = Array.isArray(b?.timeline?.scenes) ? b.timeline.scenes : []
+  if (!scenes.length || scenes.length > 12 || spans.length !== scenes.length) throw new Error("장면과 시간표가 맞지 않습니다")
+  const duration = b?.timeline?.durationSec
+  if (!num(duration) || duration <= 0 || duration > MAX_SEC) throw new Error(`영상 길이는 ${MAX_SEC}초까지예요`)
+  for (const s of spans) if (!Array.isArray(s) || !num(s[0]) || !num(s[1])) throw new Error("시간표 형식이 올바르지 않습니다")
+  const look = TRAVEL_LOOKS.some((l) => l.id === b?.style?.look) ? b.style.look : "deal"
+  const head = Array.isArray(b?.variant?.headline) ? b.variant.headline : []
+  return {
+    variant: {
+      angle: b.variant.angle,
+      headline: [str(head[0], 40), str(head[1], 40)],
+      scenes: scenes.map((s: any) => {
+        if (!ids.has(s?.photoId)) throw new Error("장면 사진을 찾지 못했습니다")
+        return { photoId: s.photoId, line: str(s.line, 120), motion: s.motion }
+      }),
+    },
+    timeline: { scenes: spans.map((s: number[]) => [s[0], s[1]] as [number, number]), durationSec: duration },
+    info: {
+      placeName: str(b?.info?.placeName, 80),
+      region: str(b?.info?.region, 40),
+      platform: b?.info?.platform,
+      bookingUrl: "",
+      priceText: str(b?.info?.priceText, 40),
+      highlights: "",
+      hideName: Boolean(b?.info?.hideName),
+    },
+    adLabel: Boolean(b?.adLabel),
+    commentKeyword: str(b?.commentKeyword, 12),
+    style: {
+      look,
+      accent: /^#[0-9a-f]{6}$/i.test(b?.style?.accent) ? b.style.accent : "",
+      handle: str(b?.style?.handle, 24),
+      sfx: b?.style?.sfx !== false,
+    },
+    photos: outPhotos,
+    ...(b?.audioUrl ? { audioUrl: httpUrl(b.audioUrl) } : {}),
+  }
+}
+
+let fontsReady = false
+function registerFonts() {
+  if (fontsReady) return
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "Pretendard-Bold.otf"), "Pretendard")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "travel", "NanumMyeongjo-ExtraBold.ttf"), "TravelSerif")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "travel", "BlackHanSans-Regular.ttf"), "TravelDisplay")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "travel", "onglyph-konkon.ttf"), "TravelKonKon")
+  fontsReady = true
+}
+
+async function download(url: string, out: string): Promise<string> {
+  const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(120_000) })
+  if (!res.ok) throw new Error(`파일을 받지 못했습니다 (${res.status})`)
+  const buf = Buffer.from(await res.arrayBuffer())
+  if (buf.length > MAX_ASSET_BYTES) throw new Error("파일이 너무 큽니다")
+  await fs.writeFile(out, buf)
+  return out
+}
+
+/** 클립 → 30fps JPEG 프레임 폴더. 프레임 수를 돌려줌 */
+async function explodeClip(file: string, dir: string): Promise<number> {
+  await fs.mkdir(dir, { recursive: true })
+  await runFfmpeg(["-y", "-i", file, "-an", "-vf", `fps=${FPS},scale=${TRAVEL_CANVAS_W}:-2`, "-q:v", "3", path.join(dir, "%05d.jpg")])
+  return (await fs.readdir(dir)).filter((f) => f.endsWith(".jpg")).length
+}
+
+export async function renderTravelVideo(job: TravelRenderJob, work: string, onProgress?: (ratio: number) => void): Promise<string> {
+  registerFonts()
+  await fs.mkdir(work, { recursive: true })
+
+  const images = new Map<string, Image>()
+  const clips = new Map<string, { dir: string; count: number }>()
+  for (const [i, p] of job.photos.entries()) {
+    images.set(p.id, await loadImage(await fs.readFile(await download(p.url, path.join(work, `photo-${i}`)))))
+    if (p.videoUrl) {
+      const file = await download(p.videoUrl, path.join(work, `clip-${i}`))
+      const dir = path.join(work, `clip-${i}-frames`)
+      const count = await explodeClip(file, dir)
+      if (count) clips.set(p.id, { dir, count })
+    }
+  }
+  const audio = job.audioUrl ? await download(job.audioUrl, path.join(work, "voice")) : null
+
+  // 지금 프레임에 필요한 클립 프레임만 메모리에 둠 (drawTravelFrame 은 동기라 미리 불러 둠)
+  const frameCache = new Map<string, Image>()
+  const frameKey = (id: string, since: number) => {
+    const clip = clips.get(id)!
+    return `${id}:${Math.min(clip.count, Math.max(1, Math.floor(since * FPS) + 1))}`
+  }
+  const preloadClipFrames = async (t: number) => {
+    const i = sceneIndexAt(job.timeline, t)
+    const wanted: Array<[string, number]> = []
+    const cur = job.variant.scenes[i]!
+    if (clips.has(cur.photoId)) wanted.push([cur.photoId, t - job.timeline.scenes[i]![0]])
+    const prev = job.variant.scenes[i - 1]
+    if (prev && clips.has(prev.photoId)) {
+      const [s, e] = job.timeline.scenes[i - 1]!
+      wanted.push([prev.photoId, e - s])
+    }
+    const keys = new Set(wanted.map(([id, since]) => frameKey(id, since)))
+    for (const k of frameCache.keys()) if (!keys.has(k)) frameCache.delete(k)
+    for (const [id, since] of wanted) {
+      const k = frameKey(id, since)
+      if (frameCache.has(k)) continue
+      const n = k.split(":").pop()!.padStart(5, "0")
+      frameCache.set(k, await loadImage(await fs.readFile(path.join(clips.get(id)!.dir, `${n}.jpg`))))
+    }
+  }
+
+  const input: TravelFrameInput = {
+    variant: job.variant,
+    images: images as unknown as Map<string, ImageBitmap>,
+    timeline: job.timeline,
+    info: job.info,
+    adLabel: job.adLabel,
+    commentKeyword: job.commentKeyword,
+    style: job.style,
+    clipFrame: (id, since) =>
+      clips.has(id) ? (frameCache.get(frameKey(id, since)) as unknown as ImageBitmap | undefined) : undefined,
+  }
+
+  // 오디오: 나레이션 + 효과음 (브라우저 녹화와 같은 시각·크기)
+  const sfx = job.style.sfx ? travelSfxPlan(job.timeline) : []
+  const audioInputs: string[] = []
+  const filters: string[] = []
+  const labels: string[] = []
+  let n = 1
+  if (audio) {
+    audioInputs.push("-i", audio)
+    labels.push(`[${n}:a]`)
+    n += 1
+  }
+  for (const [k, e] of sfx.entries()) {
+    audioInputs.push("-i", path.join(PUBLIC, "sfx", "travel", `sfx-${e.name}.mp3`))
+    const ms = Math.round(e.at * 1000)
+    filters.push(`[${n}:a]adelay=${ms}|${ms},volume=${e.gain}[s${k}]`)
+    labels.push(`[s${k}]`)
+    n += 1
+  }
+  const audioArgs = labels.length
+    ? [
+        "-filter_complex",
+        [...filters, `${labels.join("")}amix=inputs=${labels.length}:duration=longest:normalize=0[aout]`].join(";"),
+        "-map",
+        "0:v",
+        "-map",
+        "[aout]",
+        "-c:a",
+        "aac",
+        "-ac",
+        "2",
+        "-b:a",
+        "192k",
+      ]
+    : ["-map", "0:v"]
+
+  const out = path.join(work, "out.mp4")
+  const duration = job.timeline.durationSec
+  const ff = spawn(FFMPEG, [
+    "-y",
+    "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${TRAVEL_CANVAS_W}x${TRAVEL_CANVAS_H}`, "-r", String(FPS), "-i", "pipe:0",
+    ...audioInputs,
+    ...audioArgs,
+    "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", String(FPS),
+    "-t", duration.toFixed(3), "-movflags", "+faststart",
+    out,
+  ])
+  let stderr = ""
+  ff.stderr.on("data", (d) => (stderr = (stderr + d).slice(-4000)))
+  const done = new Promise<void>((resolve, reject) => {
+    ff.on("error", reject)
+    ff.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`인코딩 실패: ${stderr.slice(-400)}`))))
+  })
+
+  const canvas = createCanvas(TRAVEL_CANVAS_W, TRAVEL_CANVAS_H)
+  const ctx = canvas.getContext("2d") as SKRSContext2D
+  const frames = Math.ceil(duration * FPS)
+  try {
+    for (let f = 0; f < frames; f += 1) {
+      const t = Math.min(f / FPS, duration - 0.001)
+      if (clips.size) await preloadClipFrames(t)
+      drawTravelFrame(ctx as unknown as CanvasRenderingContext2D, input, t)
+      const px = ctx.getImageData(0, 0, TRAVEL_CANVAS_W, TRAVEL_CANVAS_H).data
+      if (!ff.stdin.write(Buffer.from(px.buffer, px.byteOffset, px.byteLength))) {
+        await new Promise((r) => ff.stdin.once("drain", r))
+      }
+      if (f % FPS === 0) onProgress?.(f / frames)
+    }
+  } finally {
+    ff.stdin.end()
+  }
+  await done
+  return out
+}

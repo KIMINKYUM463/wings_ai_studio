@@ -13,7 +13,7 @@ const V2_UNAVAILABLE = Boolean(process.env.VERCEL) && !V2_ENGINE_URL
 const nextConfig = {
   serverExternalPackages: ["ffmpeg-static", "ffprobe-static", "@google/genai"],
   experimental: {
-    serverComponentsExternalPackages: ["ffmpeg-static", "ffprobe-static", "@google/genai"],
+    serverComponentsExternalPackages: ["ffmpeg-static", "ffprobe-static", "@google/genai", "@napi-rs/canvas"],
     serverActions: {
       bodySizeLimit: "50mb",
     },

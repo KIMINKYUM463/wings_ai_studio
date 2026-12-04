@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TRAVEL_AFFILIATE_DISCLOSURE } from "@/lib/travel-shorts/ai-client";
+import { renderTravelInCloud } from "@/lib/travel-shorts/cloud-render";
 import {
   REPLICATE_KEY_MISSING,
   animateTravelPhotos,
@@ -120,6 +121,10 @@ export function TravelPreviewStep({
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [exporting, setExporting] = useState<number | null>(null);
+  const [cloud, setCloud] = useState<{ label: string; ratio: number } | null>(
+    null,
+  );
+  const cloudAbortRef = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const abortRef = useRef<AbortController | null>(null);
 
@@ -270,6 +275,32 @@ export function TravelPreviewStep({
     } finally {
       setExporting(null);
       abortRef.current = null;
+    }
+  };
+
+  /** 클라우드 PC 고화질 렌더 — 탭을 다른 곳으로 옮겨도 되고, 끝나면 mp4 로 받음 */
+  const exportCloud = async () => {
+    if (!variant || !timeline) return;
+    setError("");
+    setPlaying(false);
+    const controller = new AbortController();
+    cloudAbortRef.current = controller;
+    setCloud({ label: "준비 중", ratio: 0 });
+    try {
+      const blob = await renderTravelInCloud({
+        project,
+        variant,
+        timeline,
+        onStatus: (label, ratio) => setCloud({ label, ratio }),
+        signal: controller.signal,
+      });
+      downloadBlob(blob, `${project.name || "travel-shorts"}-HQ.mp4`);
+    } catch (e) {
+      if ((e as Error).name !== "AbortError")
+        setError(e instanceof Error ? e.message : "고화질 렌더 실패");
+    } finally {
+      setCloud(null);
+      cloudAbortRef.current = null;
     }
   };
 
@@ -566,18 +597,41 @@ export function TravelPreviewStep({
 
         <StepCard
           title="내보내기"
-          description="영상은 실제 길이만큼 재생하며 녹화합니다. 저장 중에는 탭을 닫지 마세요."
+          description="고화질 저장은 클라우드 PC가 1080×1920 30fps로 다시 그려요(1~3분, 다른 탭을 봐도 돼요). 빠른 저장은 이 PC에서 실제 길이만큼 녹화해요."
         >
           <div className="flex flex-wrap gap-2">
-            {exporting === null ? (
+            {cloud === null ? (
               <Button
                 type="button"
-                disabled={!frameInput}
-                onClick={() => void exportVideo()}
+                disabled={!frameInput || exporting !== null}
+                onClick={() => void exportCloud()}
                 className={btnPrimary}
               >
                 <Video className="mr-2 h-4 w-4" />
-                영상 저장
+                고화질 저장
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className={btnGhost}
+                onClick={() => cloudAbortRef.current?.abort()}
+              >
+                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                {cloud.label}
+                {cloud.ratio > 0 ? ` ${Math.round(cloud.ratio * 100)}%` : ""} · 취소
+              </Button>
+            )}
+            {exporting === null ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!frameInput || cloud !== null}
+                onClick={() => void exportVideo()}
+                className={btnGhost}
+              >
+                <Video className="mr-2 h-4 w-4" />
+                빠른 저장
               </Button>
             ) : (
               <Button

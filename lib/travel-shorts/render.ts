@@ -103,6 +103,8 @@ export type TravelFrameInput = {
   adLabel: boolean
   commentKeyword: string
   style?: TravelStyle
+  /** 서버 렌더: 클립의 since 초 프레임 (있으면 videos 대신 씀) */
+  clipFrame?: (photoId: string, since: number) => SceneSource | undefined
 }
 
 /** 음성이 없을 때 글자 수로 장면 길이를 추정 (말하는 속도 ≈ 초당 6.5자) */
@@ -274,11 +276,16 @@ function motionTransform(motion: TravelMotion, p: number): { zoom: number; dx: n
 type SceneSource = ImageBitmap | HTMLVideoElement
 
 function sourceSize(src: SceneSource): [number, number] {
-  return src instanceof HTMLVideoElement ? [src.videoWidth, src.videoHeight] : [src.width, src.height]
+  // 서버(@napi-rs/canvas)에는 HTMLVideoElement 가 없음
+  return typeof HTMLVideoElement !== "undefined" && src instanceof HTMLVideoElement
+    ? [src.videoWidth, src.videoHeight]
+    : [src.width, src.height]
 }
 
 /** 클립이 디코딩돼 있으면 클립, 아니면 사진 */
-function sceneSource(input: TravelFrameInput, photoId: string): SceneSource | undefined {
+function sceneSource(input: TravelFrameInput, photoId: string, since: number): SceneSource | undefined {
+  const frame = input.clipFrame?.(photoId, since)
+  if (frame) return frame
   const video = input.videos?.get(photoId)
   return video && video.readyState >= 2 ? video : input.images.get(photoId)
 }
@@ -440,17 +447,30 @@ function drawAdBadge(ctx: CanvasRenderingContext2D, u: number) {
 
 function drawLocationChip(ctx: CanvasRenderingContext2D, text: string, u: number) {
   ctx.font = `700 ${30 * u}px ${FONT}`
-  const label = `📍 ${text}`
-  const w = ctx.measureText(label).width + 32 * u
+  // 서버에는 이모지 글꼴이 없어 핀은 직접 그림
+  const pin = 22 * u
+  const w = ctx.measureText(text).width + 32 * u + pin
   const x = ctx.canvas.width - 36 * u - w
   const y = 44 * u
   roundRect(ctx, x, y, w, 46 * u, 23 * u)
   ctx.fillStyle = "rgba(255,255,255,0.88)"
   ctx.fill()
+  const px = x + 16 * u + pin / 2
+  const py = y + 20 * u
+  ctx.beginPath()
+  ctx.arc(px, py, 8 * u, Math.PI * 0.8, Math.PI * 2.2)
+  ctx.lineTo(px, py + 15 * u)
+  ctx.closePath()
+  ctx.fillStyle = "#e5484d"
+  ctx.fill()
+  ctx.beginPath()
+  ctx.arc(px, py, 3.2 * u, 0, Math.PI * 2)
+  ctx.fillStyle = "#ffffff"
+  ctx.fill()
   ctx.fillStyle = "#111827"
   ctx.textAlign = "left"
   ctx.textBaseline = "middle"
-  ctx.fillText(label, x + 16 * u, y + 24 * u)
+  ctx.fillText(text, x + 16 * u + pin + 6 * u, y + 24 * u)
 }
 
 function drawCaption(ctx: CanvasRenderingContext2D, line: string, sinceStart: number, u: number, look: Look) {
@@ -545,12 +565,12 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const since = t - start
   syncSceneVideos(input, scene.photoId, since, live)
   const look = lookOf(input.style)
-  const cur = () => drawPhoto(ctx, sceneSource(input, scene.photoId), scene.motion, p, 1, look.camera)
+  const cur = () => drawPhoto(ctx, sceneSource(input, scene.photoId, since), scene.motion, p, 1, look.camera)
 
   if (i > 0 && look.transition !== "cut" && since < FADE_SEC) {
     const prev = variant.scenes[i - 1]!
     const k = easeOut(since / FADE_SEC)
-    const drawPrev = () => drawPhoto(ctx, sceneSource(input, prev.photoId), prev.motion, 1, 1, look.camera)
+    const drawPrev = () => drawPhoto(ctx, sceneSource(input, prev.photoId, timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]), prev.motion, 1, 1, look.camera)
     ctx.save()
     if (look.transition === "slide") {
       ctx.translate(-k * W, 0)
@@ -565,7 +585,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
       cur()
     } else {
       drawPrev()
-      drawPhoto(ctx, sceneSource(input, scene.photoId), scene.motion, p, since / FADE_SEC, look.camera)
+      drawPhoto(ctx, sceneSource(input, scene.photoId, since), scene.motion, p, since / FADE_SEC, look.camera)
     }
     ctx.restore()
   } else {
@@ -636,7 +656,16 @@ async function loadSfx(audioCtx: AudioContext): Promise<Record<SfxName, AudioBuf
   }
 }
 
-/** 첫 장면 쿵, 장면이 바뀌기 0.2초 전 휙, 마지막 장면 딩 (maystudio motion.tsx 와 같은 배치·크기) */
+/** 첫 장면 쿵, 장면이 바뀌기 0.2초 전 휙, 마지막 장면 딩 (maystudio motion.tsx 와 같은 배치·크기). 서버 렌더도 같은 표를 씀 */
+export function travelSfxPlan(timeline: TravelTimeline): Array<{ name: SfxName; at: number; gain: number }> {
+  const last = timeline.scenes.length - 1
+  return timeline.scenes.map(([start], i) => {
+    const name: SfxName = i === 0 ? "impact" : i === last ? "ding" : "whoosh"
+    const lead = name === "whoosh" ? 0.2 : 0
+    return { name, at: Math.max(0, start - lead), gain: { impact: 0.55, whoosh: 0.35, ding: 0.4 }[name] }
+  })
+}
+
 function scheduleSfx(
   audioCtx: AudioContext,
   dest: AudioNode,
@@ -644,17 +673,14 @@ function scheduleSfx(
   timeline: TravelTimeline,
   t0: number
 ): AudioBufferSourceNode[] {
-  const last = timeline.scenes.length - 1
-  return timeline.scenes.map(([start], i) => {
-    const name: SfxName = i === 0 ? "impact" : i === last ? "ding" : "whoosh"
-    const lead = name === "whoosh" ? 0.2 : 0
+  return travelSfxPlan(timeline).map(({ name, at, gain: level }) => {
     const gain = audioCtx.createGain()
-    gain.gain.value = { impact: 0.55, whoosh: 0.35, ding: 0.4 }[name]
+    gain.gain.value = level
     gain.connect(dest)
     const node = audioCtx.createBufferSource()
     node.buffer = sfx[name]
     node.connect(gain)
-    node.start(t0 + Math.max(0, start - lead))
+    node.start(t0 + at)
     return node
   })
 }
