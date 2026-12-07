@@ -15,7 +15,7 @@ export async function langFonts(lang: string | undefined, workDir: string): Prom
   if (!l?.font) return {};
   const dir = path.join(workDir, 'fonts');
   await fs.mkdir(dir, { recursive: true });
-  for (const f of await fs.readdir(FONTS_DIR()).catch(() => [] as string[])) await fs.copyFile(path.join(FONTS_DIR(), f), path.join(dir, f));
+  for (const e of await fs.readdir(FONTS_DIR(), { withFileTypes: true }).catch(() => [])) if (e.isFile()) await fs.copyFile(path.join(FONTS_DIR(), e.name), path.join(dir, e.name)); // 하위 폴더(travel)는 건너뜀
   let found = 0;
   for (const f of l.font.files) {
     const src = path.join(SYSTEM_FONTS(), f);
