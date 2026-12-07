@@ -142,6 +142,12 @@ a.kset{display:inline-flex;align-items:center;text-decoration:none}
 .guide{position:relative;z-index:3;padding:56px var(--pad) 8px;border-top:1px solid var(--line);scroll-margin-top:64px}
 .guide>h2{margin:0;font-size:clamp(26px,2.6vw,36px);font-weight:800;letter-spacing:-.04em}
 .guide>.lead{margin:8px 0 0;color:var(--ink2);font-size:16px;max-width:46em}
+.g-vids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:28px;max-width:1068px}
+.g-vids figure{margin:0}
+.g-vids video{display:block;width:100%;aspect-ratio:16/9;border-radius:10px;background:var(--card)}
+.g-vids figcaption{margin-top:10px;font-weight:700;font-size:16px}
+.g-vids figcaption span{display:block;font-weight:400;font-size:14px;color:var(--ink2)}
+@media (max-width:700px){.g-vids{grid-template-columns:1fr}}
 .g-wrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:48px;margin-top:36px}
 .g-toc{position:sticky;top:84px;align-self:start;margin:0;padding:0;list-style:none;counter-reset:g}
 .g-toc li{counter-increment:g}
@@ -217,6 +223,12 @@ a.kset{display:inline-flex;align-items:center;text-decoration:none}
 <section class="guide" id="guide" aria-labelledby="g-h">
   <h2 id="g-h">사용법</h2>
   <p class="lead">API 키를 받고, 설치하고, Claude에게 말로 부탁하면 영상이 나와요. 처음이라면 위에서부터 순서대로 따라 하세요.</p>
+  <div class="g-vids">
+    <figure><video controls playsinline preload="none" poster="https://storage.googleapis.com/wingslab-longform/longform-styles/guide/guide-use.jpg?v=1" src="https://storage.googleapis.com/wingslab-longform/longform-styles/guide/guide-use.mp4?v=1"></video>
+      <figcaption>사용법 가이드<span>설치부터 첫 영상 만들기까지 · 1분 30초</span></figcaption></figure>
+    <figure><video controls playsinline preload="none" poster="https://storage.googleapis.com/wingslab-longform/longform-styles/guide/guide-keys.jpg?v=1" src="https://storage.googleapis.com/wingslab-longform/longform-styles/guide/guide-keys.mp4?v=1"></video>
+      <figcaption>API 키 받는 법<span>Gemini 키와 fal 키 발급 · 1분 11초</span></figcaption></figure>
+  </div>
   <div class="g-wrap">
     <ol class="g-toc" aria-label="사용법 차례">
       <li><a href="#g-need">준비물</a></li>
