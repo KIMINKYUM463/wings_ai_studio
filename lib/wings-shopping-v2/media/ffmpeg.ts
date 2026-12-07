@@ -352,6 +352,7 @@ export async function shortAssWorkspace(assFile: string, fontsDir: string): Prom
     const src = path.join(fontsDir, name);
     const dst = path.join(fonts, name);
     const [a, b] = await Promise.all([fs.stat(src), fs.stat(dst).catch(() => null)]);
+    if (!a.isFile()) continue; // public/fonts/travel 같은 하위 폴더는 건너뜀(복사하면 EISDIR 로 미리보기·자막 굽기가 전부 실패)
     if (!b || b.size !== a.size) await fs.copyFile(src, dst);
   }
   const name = `${crypto.randomBytes(5).toString('hex')}.ass`;
