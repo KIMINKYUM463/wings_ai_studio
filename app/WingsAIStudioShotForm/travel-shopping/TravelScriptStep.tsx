@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  TRAVEL_AFFILIATE_DISCLOSURE,
   generateTravelScripts,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
@@ -403,6 +404,9 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                   onChange={(e) => patchPublish({ caption: e.target.value })}
                   className={textareaClass}
                 />
+                <p className="mt-1.5 text-[13px] text-[#5c6170]">
+                  복사할 때 끝에 광고 표시가 자동으로 붙어요: {TRAVEL_AFFILIATE_DISCLOSURE}
+                </p>
               </div>
             </div>
           ) : null}
