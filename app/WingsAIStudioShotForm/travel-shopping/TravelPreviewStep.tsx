@@ -521,7 +521,8 @@ export function TravelPreviewStep({
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
-      <div className="lg:sticky lg:top-44 lg:self-start">
+      {/* 화면이 낮으면 고정하지 않음: 고정하면 재생 버튼이 화면 밖에 갇힘 */}
+      <div className="lg:self-start lg:[@media(min-height:900px)]:sticky lg:[@media(min-height:900px)]:top-44">
         <StepCard
           eyebrow="Step 05 · 완성"
           title="미리보기"
@@ -534,7 +535,8 @@ export function TravelPreviewStep({
           {/* 폰 프레임 */}
           <div
             className="mx-auto w-full rounded-[44px] bg-[#0e1016] p-2.5 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.6)]"
-            style={{ maxWidth: PREVIEW_W + 20 }}
+            // 화면 높이에 맞춰 폰을 줄여 재생 버튼까지 한 화면에 들어오게
+            style={{ maxWidth: `min(${PREVIEW_W + 20}px, max(240px, calc((100vh - 500px) * 0.5625 + 20px)))` }}
           >
             <div className="relative">
               <span
