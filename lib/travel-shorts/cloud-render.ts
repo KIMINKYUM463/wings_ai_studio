@@ -13,7 +13,8 @@ async function uploadToGcs(blob: Blob, name: string, contentType: string): Promi
   const res = await fetch("/api/upload-to-gcs/signed-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName, contentType, scope: "shopping" }),
+    // 쇼핑 전용 버킷(wings_short)은 결제 계정이 해지돼 업로드가 403. 렌더 입력은 임시라 하루 뒤 지워지는 기본 버킷에 둔다
+    body: JSON.stringify({ fileName, contentType }),
   })
   if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `업로드 주소 실패 (${res.status})`)
   const { signedUrl, fileName: stored } = (await res.json()) as { signedUrl: string; fileName: string }
@@ -22,7 +23,7 @@ async function uploadToGcs(blob: Blob, name: string, contentType: string): Promi
   const read = await fetch("/api/upload-to-gcs/signed-read-url", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileName: stored, scope: "shopping" }),
+    body: JSON.stringify({ fileName: stored }),
   })
   if (!read.ok) throw new Error("읽기 주소 생성 실패")
   return ((await read.json()) as { readUrl: string }).readUrl
