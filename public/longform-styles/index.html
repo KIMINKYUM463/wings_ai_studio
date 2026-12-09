@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>윙스 롱폼 템플릿</title>
-<meta name="description" content="이야기 종류별로 골라 보는 98가지 롱폼 영상 스타일">
+<meta name="description" content="이야기 종류별로 골라 보는 107가지 롱폼 영상 스타일">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
 <style>
 :root{
@@ -207,7 +207,7 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
 
 <section class="bill" id="bill" aria-label="오늘의 스타일">
   <div class="info">
-    <div class="kick">롱폼 영상 스타일 <span id="n1">98</span>가지</div>
+    <div class="kick">롱폼 영상 스타일 <span id="n1">107</span>가지</div>
     <h1 id="bName"></h1>
     <div class="meta" id="bMeta"></div>
     <p id="bDesc"></p>
@@ -364,7 +364,7 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
   <div class="d-act"><span class="hint" id="dHint"></span><a class="inst" href="/longform-styles/plugin/">이 스타일로 만들기 — 설치</a></div>
 </dialog>
 
-<script src="/longform-styles/data.js?v=4"></script>
+<script src="/longform-styles/data.js?v=5"></script>
 <script>
 // 이야기(첫 글자 = 들어가는 줄, 나머지는 함께 어울리는 이야기) · 화면(하나)
 const TOPICS=[["H","역사·전쟁"],["M","사건·미스터리"],["E","경제·비즈니스"],["S","과학·테크"],["P","마음·철학"],["L","생활·문화"],["G","지리·세계"]];
@@ -392,7 +392,8 @@ const CAT={
 "mobile-news-illustration":"E D","bauhaus-geometry":"PL I","desktop-window-replay":"GL U","actor-life-doc":"L R",
 "trading-chart-method":"E I","desk-onetake-dossier":"MH R",
 "deep-dive-depth":"SG I","size-lineup":"SL I","iceberg":"MH I","timeline-sprint":"SH I","level-100":"LS I",
-"survival-time":"SL I","pov-history":"HM R","evolution-timeline":"SH R","what-if-sim":"SG R"};
+"survival-time":"SL I","pov-history":"HM R","evolution-timeline":"SH R","what-if-sim":"SG R",
+"quiz-show":"L I","psych-signs":"P D","science-vector":"S D","body-sim":"S T","cutaway":"S I","logistics":"E W","sleep-history":"H D","story-radio":"L D","knowledge-qa":"S D"};
 const TN=Object.fromEntries(TOPICS),LN=Object.fromEntries(LOOKS);
 const S=SITE.styles.filter(s=>s.status!=="hidden").sort((a,b)=>a.order-b.order).map(s=>{
   const [t,l]=(CAT[s.id]||"L D").split(" ");return {...s,t:[...t],l};});
