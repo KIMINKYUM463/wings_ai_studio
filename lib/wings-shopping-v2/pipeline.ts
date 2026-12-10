@@ -595,9 +595,12 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
 
   const mosaicMode = mosaicModeOf(p);
   if (mosaicMode === 'sttn' && !(await sttnAvailable())) throw new Error(STTN_NOT_INSTALLED);
-  const existingVmakeMaster = mosaicMode === 'vmake' && !opts?.forceVmake
-    ? await ensureVmakeMasterPath(id)
-    : null;
+  if (mosaicMode === 'vmake' && opts?.forceVmake) {
+    // 새로 지우기: 보관된 마스터·조각을 버리고 글자 있는 장면만 다시 Vmake 로 보낸다
+    await fs.rm(rel(id, 'vmake-clean.mp4'), { force: true });
+    await fs.rm(rel(id, 'vmake-patches'), { recursive: true, force: true });
+  }
+  const existingVmakeMaster = mosaicMode === 'vmake' ? await ensureVmakeMasterPath(id) : null;
 
   const vmakeApiKey = (opts?.vmakeApiKey?.trim() || process.env.shotform_vmake_api_key || process.env.VMAKE_API_KEY || '').trim();
   const vmakeSecretAccessKey = (opts?.vmakeSecretAccessKey?.trim() || process.env.shotform_vmake_secret_access_key || process.env.VMAKE_SECRET_ACCESS_KEY || '').trim();
@@ -677,9 +680,9 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         path.resolve(stitchedVideoPath),
       ]);
     }
-  } else {
-    // Vmake 는 원본을 통째로 이어 붙인 마스터를 한 번만 지우고(과금 1회) 아래에서 문장별로 잘라 쓴다
-    const plan: { piece: SegmentPiece; srcFile: string; out: string }[] = (mosaicMode === 'vmake' ? streamPieces : beatPieces).map((piece, idx) => {
+  } else if (mosaicMode !== 'vmake') {
+    // Vmake 는 통째로 보내지 않는다: 아래에서 글자 있는 장면만 모아 한 번에 지운다 (글자 없는 장면은 과금 없음)
+    const plan: { piece: SegmentPiece; srcFile: string; out: string }[] = beatPieces.map((piece, idx) => {
       const pieceSrc = sources.get(piece.sourceId);
       if (!pieceSrc?.file) throw new Error('원본 소스 영상 파일이 없습니다');
       return {
@@ -724,7 +727,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
           fps: targetFps,
           timedMasks: mosaicMode === 'v2' ? timedMasksForPiece(p.clips, x.piece) : undefined,
           // 좌우반전: 그 장면을 고른 문장 조각 전체를 뒤집는다 (Vmake 마스터에는 굽지 않고 자를 때 뒤집음)
-          flipRanges: mosaicMode !== 'vmake' && beatPieces.includes(x.piece) && clips.get(beats[beatPieces.indexOf(x.piece)]!.clipId!)?.flip
+          flipRanges: clips.get(beats[beatPieces.indexOf(x.piece)]!.clipId!)?.flip
             ? [[x.piece.start, x.piece.end] as [number, number]]
             : [],
         },
@@ -734,46 +737,32 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
     await progress('장면을 이어 붙이는 중...', 0.92);
     await concatVideos(pieces, stitchedVideoPath);
 
-    if (mosaicMode === 'vmake') {
-      await progress('유료 모자이크 지우기로 글자를 지우는 중... (최초 1회만 실행·이후 영구 보관)', 0.94);
-      const cleanedPath = path.join(work, 'video_vmake_clean.mp4');
-      await withTimeout(
-        removeChineseSubtitlesFromLocalFile({
-          apiKey: vmakeApiKey,
-          secretAccessKey: vmakeSecretAccessKey,
-          sourcePath: stitchedVideoPath,
-          outputPath: cleanedPath,
-        }),
-        VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS,
-        '자막 지우기 시간이 초과되었습니다(약 12분). 잠시 후 다시 시도하거나 「모자이크」를 선택해 주세요.',
-      );
-      await fs.rm(rel(id, 'vmake-clean.mp4'), { force: true }); // 해외판과 하드링크로 나눠 쓰는 파일을 덮어쓰지 않게
-      await fs.copyFile(cleanedPath, rel(id, 'vmake-clean.mp4'));
-      await fs.rename(cleanedPath, stitchedVideoPath);
-      await updateProject(id, (x) => { x.vmakeCleanedAt = Date.now(); });
-    }
   }
 
   if (mosaicMode === 'vmake') {
     // 글자 지운 마스터(원본들을 차례로 이어 붙인 영상)에서 문장마다 고른 장면 자리를 찾아 잘라 붙인다 (추가 과금 없음)
     await progress('문장마다 고른 장면으로 맞추는 중...', 0.95);
-    const master = (await exists(rel(id, 'vmake-clean.mp4'))) ? rel(id, 'vmake-clean.mp4') : stitchedVideoPath;
-    const masterDur = await probeDuration(master);
-    const masterPlan = planContinuousOriginalStreams(p.sources.filter((s) => p.clips.some((c) => c.sourceId === s.id)), p.clips, masterDur);
-    const fps = await probeTargetFps([master]);
+    // 예전 방식으로 통째로 지워 둔 마스터가 있으면 계속 쓴다 (재과금 없음). 새 프로젝트는 마스터 없이 장면별로.
+    const master = existingVmakeMaster ? rel(id, 'vmake-clean.mp4') : null;
+    const masterDur = master ? await probeDuration(master) : 0;
+    const masterPlan = master ? planContinuousOriginalStreams(p.sources.filter((s) => p.clips.some((c) => c.sourceId === s.id)), p.clips, masterDur) : [];
+    const fps = await probeTargetFps(master ? [master] : [...new Set(beatPieces.map((bp) => rel(id, sources.get(bp.sourceId)!.file!)))]);
     const frames = pieceFrameCounts(durations, fps);
     const cuts: string[] = [];
     let follow = 0; // 마스터에 없는 장면이면 앞 조각에 이어서
 
-    // 마스터에 없는 장면(처음 지울 때 안 들어간 원본 구간)은 그 부분만 모아 Vmake로 추가로 지운다.
-    // 결과는 vmake-patches/<구간 해시>.mp4 로 보관해 같은 장면은 다시 과금되지 않는다. 키가 없으면 무료 모자이크로 대신.
+    // 마스터에 없고 글자가 박힌 장면만 모아 Vmake 로 한 번에 지운다 (글자 없는 장면은 원본 그대로 → 과금 없음).
+    // 장면별로 vmake-patches/piece_<원본>_<시작>_<길이>.mp4 로 보관해 같은 장면은 다시 과금되지 않는다. 키가 없으면 무료 모자이크로 대신.
+    // AI 가 글자를 놓친 장면은 아래 「지운 결과 검사」가 잡아 그 문장만 다시 지운다.
     const patchAt = new Map<number, { file: string; at: number }>();
-    const missing = beatPieces.map((bp, i) => ({ bp, i })).filter(({ bp, i }) => masterTimeOf(masterPlan, bp.sourceId, bp.start, durations[i]!) == null && sources.get(bp.sourceId)?.file);
+    const missing = beatPieces.map((bp, i) => ({ bp, i })).filter(({ bp, i }) =>
+      clips.get(beats[i]!.clipId!)?.hasBurnedText !== false
+      && masterTimeOf(masterPlan, bp.sourceId, bp.start, durations[i]!) == null && sources.get(bp.sourceId)?.file);
     if (missing.length) {
       const pdir = rel(id, 'vmake-patches');
       await fs.mkdir(pdir, { recursive: true });
       const saved = await fs.readdir(pdir).catch(() => [] as string[]);
-      let made = 0;
+      const todo: { i: number; raw: string; out: string; frames: number }[] = [];
       for (const { bp, i } of missing) {
         const d = durations[i]!;
         // 같은 원본·같은 시작점에서 이 문장보다 길게 지워 둔 조각이 있으면 그대로 쓴다 (해외판·다시 만들기 재과금 없음)
@@ -781,29 +770,51 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         const hit = saved.filter((f) => f.startsWith(prefix)).map((f) => ({ f, len: Number(f.slice(prefix.length, -4)) })).find((x) => x.len >= d - 0.02);
         if (hit) { patchAt.set(i, { file: path.join(pdir, hit.f), at: 0 }); continue; }
         if (!vmakeApiKey || !vmakeSecretAccessKey) continue; // 키가 없으면 아래에서 무료 모자이크로 대신
-        made++;
-        await progress(`마스터에 없는 장면을 유료 지우기로 추가 처리 중... (${made}/${missing.length}, 장면마다 처음 한 번만)`, 0.95);
+        if (todo.some((t) => path.basename(t.out).startsWith(prefix))) continue; // 같은 장면을 두 문장이 쓰면 한 번만
         const src = sources.get(bp.sourceId)!;
         const srcDur = src.duration ?? bp.end;
-        const len = Math.min(Math.max(d, srcDur - bp.start), Math.ceil(d) + 3);
+        // 여유는 0.3초만 (보내는 길이만큼 과금). 대본이 그보다 길어지면 그 장면만 다시 지운다
+        const len = Math.min(Math.max(d, srcDur - bp.start), d + 0.3);
         const piece = { ...bp, end: Math.min(srcDur, bp.start + len), freezeAfter: Math.max(0, len - (Math.min(srcDur, bp.start + len) - bp.start)) };
         const raw = path.join(work, `patch_src_${i}.mp4`);
-        await renderPiece(rel(id, src.file!), piece, raw, Math.round(len * fps), [], undefined, src.contentBox, undefined, { fps });
-        const out = path.join(pdir, `${prefix}${len.toFixed(2)}.mp4`);
+        const n = Math.round(len * fps);
+        await progress(`글자 있는 장면 모으는 중... (${todo.length + 1})`, 0.95);
+        await renderPiece(rel(id, src.file!), piece, raw, n, [], undefined, src.contentBox, undefined, { fps });
+        todo.push({ i, raw, out: path.join(pdir, `${prefix}${(n / fps).toFixed(2)}.mp4`), frames: n });
+      }
+      if (todo.length) {
+        await progress(`글자 있는 장면 ${todo.length}개만 유료 지우기로 처리 중... (장면마다 처음 한 번만)`, 0.95);
+        const joined = path.join(work, 'patch_joined.mp4');
+        const cleaned = path.join(work, 'patch_joined_clean.mp4');
+        await runFfmpeg(['-y', ...todo.flatMap((t) => ['-i', path.resolve(t.raw)]),
+          '-filter_complex', `${todo.map((t, k) => `[${k}:v]fps=${fps},setsar=1,trim=end_frame=${t.frames},setpts=PTS-STARTPTS[r${k}]`).join(';')};${todo.map((_, k) => `[r${k}]`).join('')}concat=n=${todo.length}:v=1:a=0[v]`,
+          '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(joined)]);
         await withTimeout(
-          removeChineseSubtitlesFromLocalFile({ apiKey: vmakeApiKey, secretAccessKey: vmakeSecretAccessKey, sourcePath: raw, outputPath: out }),
+          removeChineseSubtitlesFromLocalFile({ apiKey: vmakeApiKey, secretAccessKey: vmakeSecretAccessKey, sourcePath: joined, outputPath: cleaned }),
           VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS,
-          '추가 장면 자막 지우기 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.',
+          '자막 지우기 시간이 초과되었습니다(약 12분). 잠시 후 다시 시도하거나 「모자이크」를 선택해 주세요.',
         );
-        saved.push(path.basename(out));
-        patchAt.set(i, { file: out, at: 0 });
+        let acc = 0;
+        for (const t of todo) {
+          await runFfmpeg(['-y', '-ss', acc.toFixed(3), '-i', path.resolve(cleaned), '-frames:v', String(t.frames), '-an', '-r', String(fps),
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(t.out)]);
+          acc += t.frames / fps;
+          saved.push(path.basename(t.out));
+        }
+        await updateProject(id, (x) => { x.vmakeCleanedAt = Date.now(); });
+      }
+      for (const { bp, i } of missing) {
+        if (patchAt.has(i)) continue;
+        const prefix = `piece_${bp.sourceId}_${bp.start.toFixed(2)}_`;
+        const hit = saved.find((f) => f.startsWith(prefix) && Number(f.slice(prefix.length, -4)) >= durations[i]! - 0.02);
+        if (hit) patchAt.set(i, { file: path.join(pdir, hit), at: 0 });
       }
     }
 
     for (const [i, bp] of beatPieces.entries()) {
       const d = durations[i]!;
       const patched = patchAt.get(i);
-      const found = patched ? null : masterTimeOf(masterPlan, bp.sourceId, bp.start, d);
+      const found = patched || !master ? null : masterTimeOf(masterPlan, bp.sourceId, bp.start, d);
       if (patched) {
         // 추가로 지운 조각에서 그대로 잘라 쓴다
         const out = path.join(work, `beat_${String(i).padStart(3, '0')}.mp4`);
@@ -821,7 +832,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       const flip = !!clips.get(beats[i]!.clipId!)?.flip;
       const src = sources.get(bp.sourceId);
       if (found == null && src?.file) {
-        // 마스터에 없는 장면(지울 때 안 들어간 구간): 재과금 없이 원본에서 잘라 무료 모자이크로 글자만 가린다
+        // 글자 없는 장면이나 키가 없어 못 지운 장면: 원본에서 잘라 쓰고, 글자 자리가 있으면 무료 모자이크로 가린다
         await renderPiece(rel(id, src.file), bp, out, frames[i]!, [], undefined, src.contentBox, undefined, {
           fps, timedMasks: timedMasksForPiece(p.clips, bp), flipRanges: flip ? [[bp.start, bp.end]] : [],
         });
@@ -834,7 +845,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       follow = m + d;
       const fast = Math.max(0, m - 1.5);
       await runFfmpeg([
-        '-y', '-ss', fast.toFixed(3), '-i', path.resolve(master), '-ss', (m - fast).toFixed(3),
+        '-y', '-ss', fast.toFixed(3), '-i', path.resolve(master!), '-ss', (m - fast).toFixed(3),
         '-frames:v', String(frames[i]), '-an', ...(flip ? ['-vf', 'hflip'] : []), '-r', String(fps),
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(out),
       ]);
