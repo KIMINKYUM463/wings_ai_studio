@@ -2,7 +2,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { exec } from './exec';
 import { FFMPEG, probeDuration } from './ffmpeg';
-import { resolveDirectVideoUrl } from '../search/tikhub';
+import { resolveDirectVideoUrl, tikhubReason, TikhubError } from '../search/tikhub';
 import { resolveTikhubVideo } from '@/lib/tikhub';
 import { tikhubApiKey } from '../tikhub-key';
 import { MULTI_USER } from '../request-ctx';
@@ -49,12 +49,28 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 /** TikHub로 원본 mp4 주소를 받아 직접 내려받는다. 키가 없거나 주소를 못 찾으면 null */
 async function downloadViaTikhub(url: string, outFile: string): Promise<{ file: string; duration: number } | null> {
-  const direct = await resolveDirectVideoUrl(url);
+  let direct: Awaited<ReturnType<typeof resolveDirectVideoUrl>>;
+  try {
+    direct = await resolveDirectVideoUrl(url);
+  } catch (e) {
+    if (e instanceof TikhubError) throw new Error(`TikHub ${tikhubReason(e)}`);
+    throw e;
+  }
   if (!direct) return null;
-  const res = await fetch(direct.url, { headers: { referer: direct.referer, 'user-agent': UA } });
-  if (!res.ok) throw new Error(`원본 영상 다운로드 실패 (${res.status})`);
-  await fs.writeFile(outFile, Buffer.from(await res.arrayBuffer()));
-  return { file: outFile, duration: await probeDuration(outFile) };
+  // 더우인은 같은 영상을 여러 미러 주소로 준다: 하나가 막히면(fetch failed·403) 다음 주소로
+  let last: unknown;
+  for (const u of direct.urls ?? [direct.url]) {
+    try {
+      const res = await fetch(u, { headers: { referer: direct.referer, 'user-agent': UA } });
+      if (!res.ok) throw new Error(`원본 영상 다운로드 실패 (${res.status})`);
+      await fs.writeFile(outFile, Buffer.from(await res.arrayBuffer()));
+      return { file: outFile, duration: await probeDuration(outFile) };
+    } catch (e) {
+      last = e;
+      await fs.rm(outFile, { force: true }).catch(() => {});
+    }
+  }
+  throw last;
 }
 
 /** 유튜브: TikHub 로 영상 주소를 받아 내려받는다. 클라우드 PC 는 유튜브가 "봇 확인"으로 yt-dlp 를 막는다. */

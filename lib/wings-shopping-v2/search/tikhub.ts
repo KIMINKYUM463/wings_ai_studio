@@ -90,19 +90,37 @@ export function extractXhsNotes(res: unknown): XhsNote[] {
 
 /** 더우인·TikTok 상세 응답에서 워터마크 없는 재생 주소(play_addr) */
 export function findPlayUrl(res: unknown): string | undefined {
-  let found: string | undefined;
+  return findPlayUrls(res)[0];
+}
+
+/** 같은 영상의 미러 주소 전부 (H.264 우선). 첫 주소가 막혀도 다음 주소로 받을 수 있게 */
+function findPlayUrls(res: unknown): string[] {
+  const urls: string[] = [];
+  const add = (v: unknown) => {
+    const list = isObj(v) ? (v as { url_list?: unknown }).url_list : undefined;
+    if (Array.isArray(list)) for (const u of list) if (typeof u === 'string' && u && !urls.includes(u)) urls.push(u);
+  };
   walk(res, (o) => {
-    if (found) return true;
-    const u = firstUrl(o.play_addr) ?? firstUrl(o.play_addr_h264);
-    if (u) { found = u; return true; }
+    if (!o.play_addr && !o.play_addr_h264) return;
+    add(o.play_addr_h264);
+    add(o.play_addr);
+    return true;
   });
-  return found;
+  return urls;
 }
 
 /** 샤오홍슈 영상 노트 상세 응답에서 mp4 주소 */
 export function findXhsVideoUrl(res: unknown): string | undefined {
   let found: string | undefined;
+  // H.265 는 PC 브라우저에서 검정 화면이 나오는 경우가 많아 H.264 스트림을 먼저 찾는다
   walk(res, (o) => {
+    if (found) return true;
+    if (Array.isArray(o.h264)) {
+      const hit = (o.h264 as unknown[]).find((x) => isObj(x) && typeof (x as Obj).master_url === 'string' && (x as Obj).master_url);
+      if (hit) { found = (hit as Obj).master_url as string; return true; }
+    }
+  });
+  if (!found) walk(res, (o) => {
     if (found) return true;
     if (typeof o.master_url === 'string' && o.master_url) { found = o.master_url; return true; }
   });
@@ -152,14 +170,18 @@ export class TikhubError extends Error {
 const LABEL = { douyin: '더우인', xiaohongshu: '샤오홍슈', tiktok: 'TikTok' } as const;
 
 function warningFor(platform: keyof typeof LABEL, e: unknown): string {
+  return `${LABEL[platform]}: TikHub ${tikhubReason(e)}`;
+}
+
+/** TikHub 오류를 사용자에게 보여 줄 한국어 이유로 바꾼다 */
+export function tikhubReason(e: unknown): string {
   const status = e instanceof TikhubError ? e.status : 0;
   const detail = e instanceof Error ? e.message : '';
-  const why = status === 402 ? '잔액이 부족합니다 (유료 충전 필요)'
+  return status === 402 ? '잔액이 부족합니다 (유료 충전 필요)'
     : /expired|过期|만료/i.test(detail) ? 'API 키가 만료되었습니다. TikHub에서 새 키를 발급받아 설정에 다시 저장하세요'
     : status === 401 || status === 403 ? 'API 키를 거부했습니다. 설정의 TikHub 키를 다시 확인하고 저장한 뒤 다시 검색하세요'
     : status === 400 ? '일시 오류(400). TikHub 샤오홍슈 서버가 가끔 실패합니다. 다른 플랫폼 결과로 진행하거나 잠시 후 「다시 검색」하세요'
     : `요청 실패 (${status || (e instanceof Error ? e.message.slice(0, 60) : '알 수 없음')})`;
-  return `${LABEL[platform]}: TikHub ${why}`;
 }
 
 async function call(pathAndQuery: string, init?: { body: unknown }): Promise<unknown> {
@@ -259,13 +281,13 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
 }
 
 /** 더우인·TikTok·샤오홍슈 URL → 내려받을 수 있는 원본 mp4 주소 (+ CDN이 요구하는 Referer) */
-export async function resolveDirectVideoUrl(url: string): Promise<{ url: string; referer: string } | null> {
+export async function resolveDirectVideoUrl(url: string): Promise<{ url: string; urls?: string[]; referer: string } | null> {
   const c = parseContentId(url);
   if (!c || !key()) return null;
   if (c.platform === 'douyin') {
-    let u = findPlayUrl(await call(`/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`).catch(() => null));
-    u ??= findPlayUrl(await call(`/api/v1/douyin/web/fetch_one_video?${qs({ aweme_id: c.id })}`));
-    return u ? { url: u, referer: 'https://www.douyin.com/' } : null;
+    let urls = findPlayUrls(await call(`/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`).catch(() => null));
+    if (!urls.length) urls = findPlayUrls(await call(`/api/v1/douyin/web/fetch_one_video?${qs({ aweme_id: c.id })}`));
+    return urls.length ? { url: urls[0]!, urls, referer: 'https://www.douyin.com/' } : null;
   }
   if (c.platform === 'tiktok') {
     const u = findPlayUrl(await call(`/api/v1/tiktok/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`));

@@ -8,7 +8,7 @@ import { LocalizeSchema, applyLocalization, cloneProjectFiles, localizePrompt, r
 import type { Clip, Project, Source, Stage } from './types';
 import { detectPlatform, download, normalizeYoutubeUrl } from './media/ytdlp';
 import {
-  applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, extractFrame, mux, probeDuration, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
+  applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, ensureBrowserPlayable, extractFrame, mux, probeDuration, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
 } from './media/ffmpeg';
 import { punchZoomWindows , motionExtras, transitionZoomWindows } from './motion/ass';
 import { analyzeReference, analyzeReferenceYoutube, describeClips, detectContentBox, detectTextBoxes, generateJson, writeScript, writeSsulScript } from './ai/gemini';
@@ -274,6 +274,7 @@ async function processSource(id: string, s: Source): Promise<{ source: Partial<S
     try {
       desc = await describeClips(file, base);
     } catch (e) {
+    if (await ensureBrowserPlayable(file)) duration = await probeDuration(file);
       console.error('describeClips', e);
     }
     const byId = new Map(desc.map((d) => [d.id, d]));

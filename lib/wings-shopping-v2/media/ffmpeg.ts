@@ -46,6 +46,19 @@ export async function runFfmpeg(args: string[], cwd?: string): Promise<string> {
   return stderr;
 }
 
+/** H.265(HEVC) 원본은 PC 브라우저에서 검정 화면이 나오는 경우가 많아 H.264 로 바꿔 둔다 (짧은 변 최대 1080) */
+export async function ensureBrowserPlayable(file: string): Promise<boolean> {
+  const { stdout } = await exec(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', file]);
+  if (stdout.trim() !== 'hevc') return false;
+  const tmp = `${file}.h264.mp4`;
+  await runFfmpeg(['-y', '-i', file, '-map', '0:v:0', '-map', '0:a:0?',
+    '-vf', "scale='if(gte(ih,iw),min(1080,iw),-2)':'if(gte(ih,iw),-2,min(1080,ih))'",
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp]);
+  await fs.rename(tmp, file);
+  return true;
+}
+
 export async function probeDuration(file: string): Promise<number> {
   const { stdout } = await exec(FFPROBE, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]);
   const d = parseFloat(stdout.trim());
