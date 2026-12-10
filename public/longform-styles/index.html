@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>윙스 롱폼 템플릿</title>
-<meta name="description" content="이야기 종류별로 골라 보는 107가지 롱폼 영상 스타일">
+<meta name="description" content="이야기 종류별로 골라 보는 133가지 롱폼 영상 스타일">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
 <style>
 :root{
@@ -73,6 +73,9 @@ main{position:relative;z-index:3;margin-top:-40px;padding-bottom:40px}
 .row{padding:22px 0 6px;scroll-margin-top:70px}
 .row h2{margin:0 var(--pad) 10px;font-size:clamp(18px,1.6vw,22px);font-weight:700;display:flex;align-items:baseline;gap:10px}
 .row h2 small{font-size:13px;color:var(--ink2);font-weight:400}
+.row h2 .all{margin-left:auto;font-size:13px;font-weight:600;color:var(--ink);background:rgba(255,255,255,.1);border-radius:999px;padding:6px 14px}
+.row h2 .all:hover,.row h2 .all:focus-visible{background:rgba(255,255,255,.2)}
+#allDlg{width:min(1180px,96vw)}#allDlg h2{margin:22px 24px 18px;font-size:22px}#allDlg .grid{padding:0 24px 28px}
 .track{position:relative}
 .list{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100vw - 2*var(--pad) - 5*8px)/6);gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;
   padding:28px var(--pad);margin:-28px 0;scroll-padding:0 var(--pad);scrollbar-width:none}
@@ -207,7 +210,7 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
 
 <section class="bill" id="bill" aria-label="오늘의 스타일">
   <div class="info">
-    <div class="kick">롱폼 영상 스타일 <span id="n1">107</span>가지</div>
+    <div class="kick">롱폼 영상 스타일 <span id="n1">133</span>가지</div>
     <h1 id="bName"></h1>
     <div class="meta" id="bMeta"></div>
     <p id="bDesc"></p>
@@ -346,6 +349,11 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
 
 <footer class="foot">스타일마다 실제로 만든 맛보기 영상이 한 편씩 있습니다. 카드에 마우스를 올리면 소리 없이 미리 보고, 누르면 소리와 함께 봅니다.</footer>
 
+<dialog id="allDlg" aria-labelledby="allName">
+  <button class="x" id="allX" aria-label="닫기">×</button>
+  <h2 id="allName"></h2>
+  <div class="grid" id="allGrid"></div>
+</dialog>
 <dialog id="dlg" aria-labelledby="dName">
   <button class="x" id="dx" aria-label="닫기">×</button>
   <div class="d-v"><video id="dv" controls playsinline preload="none"></video></div>
@@ -364,7 +372,7 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
   <div class="d-act"><span class="hint" id="dHint"></span><a class="inst" href="/longform-styles/plugin/">이 스타일로 만들기 — 설치</a></div>
 </dialog>
 
-<script src="/longform-styles/data.js?v=5"></script>
+<script src="/longform-styles/data.js?v=1796925683"></script>
 <script>
 // 이야기(첫 글자 = 들어가는 줄, 나머지는 함께 어울리는 이야기) · 화면(하나)
 const TOPICS=[["H","역사·전쟁"],["M","사건·미스터리"],["E","경제·비즈니스"],["S","과학·테크"],["P","마음·철학"],["L","생활·문화"],["G","지리·세계"]];
@@ -393,7 +401,8 @@ const CAT={
 "trading-chart-method":"E I","desk-onetake-dossier":"MH R",
 "deep-dive-depth":"SG I","size-lineup":"SL I","iceberg":"MH I","timeline-sprint":"SH I","level-100":"LS I",
 "survival-time":"SL I","pov-history":"HM R","evolution-timeline":"SH R","what-if-sim":"SG R",
-"quiz-show":"L I","psych-signs":"P D","science-vector":"S D","body-sim":"S T","cutaway":"S I","logistics":"E W","sleep-history":"H D","story-radio":"L D","knowledge-qa":"S D"};
+"quiz-show":"L I","psych-signs":"P D","science-vector":"S D","body-sim":"S T","cutaway":"S I","logistics":"E W","sleep-history":"H D","story-radio":"L D","knowledge-qa":"S D",
+"bean-econ":"E D","pencil-psych":"P D","blob-map":"HG W","ops-map":"H W","game-hud-nature":"S I","tier-list":"LS I","area-overlay":"G W","map-pillars":"GE W","community-post":"L U","field-dex":"S C","fixed-timelapse":"HG D","webtoon-recap":"L D","warfare-reenact":"H T","virtual-classroom":"ES T","palace-chibi":"H T","speech-reenact":"HP R","tilted-onetake":"G W","crowd-ratio":"LE I","pastel-mascot":"LP D","ruin-restore":"H T","sky-canvas":"H D","block-towers":"GE W","crt-archive":"HM R","black-doodle":"SP D","sketch-panels":"SP D","microscope-view":"S R","study-host":"HP D","war-sim":"H R","stickman-econ":"E D","senior-easy":"L R","slide-briefing":"EL I","scripture-reading":"P R"};
 const TN=Object.fromEntries(TOPICS),LN=Object.fromEntries(LOOKS);
 const S=SITE.styles.filter(s=>s.status!=="hidden").sort((a,b)=>a.order-b.order).map(s=>{
   const [t,l]=(CAT[s.id]||"L D").split(" ");return {...s,t:[...t],l};});
@@ -422,14 +431,23 @@ function draw(){
     $("main").innerHTML=`<section class="row"><h2>‘${esc(st.q)}’ 찾은 결과 <small>${r.length}개</small></h2>`+
       (r.length?`<div class="grid">${r.map(card).join("")}</div>`:`<p class="none">맞는 스타일이 없습니다. 다른 낱말로 찾아 보세요.</p>`)+`</section>`;return}
   $("main").innerHTML=TOPICS.map(([k,n])=>{const r=S.filter(s=>s.t[0]===k&&ok(s));
-    return `<section class="row" id="row-${k}" aria-label="${n}"><h2>${n} <small>${r.length}개</small></h2>`+
+    return `<section class="row" id="row-${k}" aria-label="${n}"><h2>${n} <small>${r.length}개</small>${r.length?`<button class="all" data-k="${k}">전체 보기</button>`:""}</h2>`+
       (r.length?`<div class="track"><button class="arr l" aria-label="${n} 앞으로">‹</button><div class="list">${r.map(card).join("")}</div><button class="arr r" aria-label="${n} 뒤로">›</button></div>`
         :`<p class="none">이 조건에 맞는 스타일이 이 줄에는 없습니다.</p>`)+`</section>`}).join("");
 }
 draw();
 $("main").addEventListener("click",e=>{
   const a=e.target.closest(".arr");if(a){const l=a.parentElement.querySelector(".list");l.scrollBy({left:(a.classList.contains("l")?-1:1)*l.clientWidth*.9,behavior:"smooth"});return}
+  const b=e.target.closest(".all");if(b){openAll(b.dataset.k);return}
   const c=e.target.closest(".card");if(c)openStyle(c.dataset.id)});
+// 줄마다 '전체 보기': 그 줄의 스타일을 번호 순 바둑판 팝업으로
+const ad=$("allDlg");
+function openAll(k){const r=S.filter(s=>s.t[0]===k&&ok(s));
+  $("allName").innerHTML=`${esc(TN[k])} <small style="font-size:14px;color:var(--ink2);font-weight:400">${r.length}개</small>`;
+  $("allGrid").innerHTML=r.map(card).join("");ad.showModal();ad.scrollTop=0}
+$("allX").addEventListener("click",()=>ad.close());
+ad.addEventListener("click",e=>{if(e.target===ad){ad.close();return}
+  const c=e.target.closest(".card");if(c){ad.close();openStyle(c.dataset.id)}});
 
 // 카드에 마우스를 올리면 소리 없이 미리 보기 (잠깐 머물러야 시작)
 if(matchMedia("(hover:hover)").matches&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
