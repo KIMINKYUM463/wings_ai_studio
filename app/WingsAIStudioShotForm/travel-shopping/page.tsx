@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Check,
   Home,
+  ImagePlus,
   Loader2,
   MoreHorizontal,
   Pencil,
@@ -25,9 +26,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   AUTO_BUILD_STAGES,
+  SEVEN_CUT_STAGES,
   autoBuildFromCoupang,
+  autoBuildFromPhotos,
   type AutoBuildStageId,
+  type SevenCutStageId,
 } from "@/lib/travel-shorts/auto-build";
+import { shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import {
   deleteTravelProject,
   listTravelProjects,
@@ -35,6 +40,8 @@ import {
   saveTravelProject,
 } from "@/lib/travel-shorts/store";
 import {
+  SEVEN_CUT_SIZE,
+  TRAVEL_MAX_PHOTOS,
   TRAVEL_STEPS,
   newTravelProject,
   type TravelProject,
@@ -99,6 +106,55 @@ function Cover({ blob }: { blob?: Blob }) {
 const focusRing =
   "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25";
 
+/** 자동 만들기 진행 단계 표시 (쿠팡 링크·사진 7장 공용) */
+function StageList({
+  stages,
+  current,
+  detail,
+}: {
+  stages: ReadonlyArray<{ id: string; label: string }>;
+  current: string;
+  detail?: string;
+}) {
+  const currentIndex = stages.findIndex((s) => s.id === current);
+  return (
+    <ol className="mt-6 grid gap-2 sm:grid-cols-2" aria-live="polite">
+      {stages.map((stage, i) => {
+        const state =
+          i < currentIndex ? "done" : i === currentIndex ? "active" : "todo";
+        return (
+          <li
+            key={stage.id}
+            className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm ${
+              state === "active"
+                ? "bg-[#eaf5f6] font-semibold text-[#0e1016]"
+                : state === "done"
+                  ? "text-[#0a7c86]"
+                  : "text-[#9aa0ad]"
+            }`}
+          >
+            {state === "done" ? (
+              <Check className="h-4 w-4 shrink-0" />
+            ) : state === "active" ? (
+              <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#0a7c86] motion-reduce:animate-none" />
+            ) : (
+              <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#d5d9e1]" />
+            )}
+            <span className="min-w-0">
+              {stage.label}
+              {state === "active" && detail ? (
+                <span className="block truncate text-xs font-normal text-[#5c6170]">
+                  {detail}
+                </span>
+              ) : null}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export default function TravelShoppingPage() {
   const [projects, setProjects] = useState<TravelProject[]>([]);
   const [project, setProject] = useState<TravelProject | null>(null);
@@ -115,6 +171,13 @@ export default function TravelShoppingPage() {
     stage: AutoBuildStageId;
     detail?: string;
   } | null>(null);
+  const [sevenBuilding, setSevenBuilding] = useState<{
+    stage: SevenCutStageId;
+    detail?: string;
+  } | null>(null);
+  const [sevenAnimate, setSevenAnimate] = useState(true);
+  const [hasReplicate, setHasReplicate] = useState(false);
+  const sevenInput = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
     null,
   );
@@ -134,6 +197,7 @@ export default function TravelShoppingPage() {
 
   useEffect(() => {
     void refreshList();
+    setHasReplicate(Boolean(shotformReplicateKey()));
   }, [refreshList]);
 
   /** 변경 후 잠깐 기다렸다가 저장 (타이핑마다 저장하지 않도록) */
@@ -196,6 +260,36 @@ export default function TravelShoppingPage() {
     }
   };
 
+  const buildFromPhotos = async (list: FileList | null) => {
+    const files = Array.from(list ?? [])
+      .filter((f) => f.type.startsWith("image/"))
+      .slice(0, TRAVEL_MAX_PHOTOS);
+    if (!files.length || building || sevenBuilding) return;
+    setError("");
+    setNotice("");
+    setSevenBuilding({ stage: "classify" });
+    try {
+      const result = await autoBuildFromPhotos(
+        newTravelProject("사진 7장 숏폼"),
+        files,
+        { animate: sevenAnimate && hasReplicate },
+        {
+          onStage: (stage, detail) => setSevenBuilding({ stage, detail }),
+          onProject: (p) => void saveTravelProject(p),
+        },
+      );
+      await saveTravelProject(result.project);
+      dirtyRef.current = false;
+      setNotice(result.error ?? "");
+      setProject(result.project);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "사진으로 만들지 못했습니다.");
+    } finally {
+      setSevenBuilding(null);
+      if (sevenInput.current) sevenInput.current.value = "";
+    }
+  };
+
   const open = async (id: string) => {
     const found = await loadTravelProject(id);
     if (found) {
@@ -234,9 +328,6 @@ export default function TravelShoppingPage() {
   };
 
   if (!project) {
-    const currentStage = building
-      ? AUTO_BUILD_STAGES.findIndex((s) => s.id === building.stage)
-      : -1;
     return (
       <div className="light-keep min-h-screen bg-[#f5f6fa] text-[#0e1016] antialiased">
         <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pt-8">
@@ -345,7 +436,7 @@ export default function TravelShoppingPage() {
               </div>
               <Button
                 type="button"
-                disabled={building !== null}
+                disabled={building !== null || sevenBuilding !== null}
                 onClick={() => void create()}
                 className={`h-14 w-full rounded-2xl bg-white text-base font-black text-[#0e1016] hover:bg-[#f0f7f8] disabled:bg-white/80 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50`}
               >
@@ -386,49 +477,81 @@ export default function TravelShoppingPage() {
               </Button>
             </div>
               {building ? (
-                <ol
-                  className="mt-6 grid gap-2 sm:grid-cols-2"
-                  aria-live="polite"
-                >
-                  {AUTO_BUILD_STAGES.map((stage, i) => {
-                    const state =
-                      i < currentStage
-                        ? "done"
-                        : i === currentStage
-                          ? "active"
-                          : "todo";
-                    return (
-                      <li
-                        key={stage.id}
-                        className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm ${
-                          state === "active"
-                            ? "bg-[#eaf5f6] font-semibold text-[#0e1016]"
-                            : state === "done"
-                              ? "text-[#0a7c86]"
-                              : "text-[#9aa0ad]"
-                        }`}
-                      >
-                        {state === "done" ? (
-                          <Check className="h-4 w-4 shrink-0" />
-                        ) : state === "active" ? (
-                          <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#0a7c86] motion-reduce:animate-none" />
-                        ) : (
-                          <span className="h-4 w-4 shrink-0 rounded-full border-2 border-[#d5d9e1]" />
-                        )}
-                        <span className="min-w-0">
-                          {stage.label}
-                          {state === "active" && building.detail ? (
-                            <span className="block truncate text-xs font-normal text-[#5c6170]">
-                              {building.detail}
-                            </span>
-                          ) : null}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
+                <StageList
+                  stages={AUTO_BUILD_STAGES}
+                  current={building.stage}
+                  detail={building.detail}
+                />
               ) : null}
           </div>
+
+          {/* 사진만 올리면 끝 — 물놀이 3 · 여기만의 공간 2 · 객실 2 */}
+          <section
+            aria-labelledby="seven-cut-title"
+            className="mt-4 rounded-2xl border border-[#cfe7ea] bg-white p-5 sm:p-6"
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <h2
+                  id="seven-cut-title"
+                  className="text-lg font-black tracking-[-0.02em]"
+                >
+                  숙소 사진만 올리면 영상 완성
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-[#5c6170]">
+                  물놀이 3장 · 여기만의 공간 2장 · 객실 2장, 이렇게 {SEVEN_CUT_SIZE}장이면
+                  가장 좋아요. AI가 사진을 골라 물놀이 장면부터 배치하고, 대본 3가지와
+                  목소리까지 만들어요.
+                </p>
+                <label
+                  className={`mt-3 inline-flex items-center gap-2 text-sm ${hasReplicate ? "text-[#2a2e38]" : "text-[#9aa0ad]"}`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[#0a7c86]"
+                    checked={sevenAnimate && hasReplicate}
+                    disabled={!hasReplicate || sevenBuilding !== null}
+                    onChange={(e) => setSevenAnimate(e.target.checked)}
+                  />
+                  사진을 움직이는 AI 영상으로 만들기
+                  <span className="text-xs text-[#5c6170]">
+                    {hasReplicate
+                      ? "· Replicate 요금이 장마다 나가요, 장당 1~2분"
+                      : "· 숏폼 홈 → 설정에서 Replicate 키를 넣으면 켤 수 있어요"}
+                  </span>
+                </label>
+              </div>
+              <input
+                ref={sevenInput}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                aria-label="숙소 사진 선택"
+                onChange={(e) => void buildFromPhotos(e.target.files)}
+              />
+              <Button
+                type="button"
+                disabled={building !== null || sevenBuilding !== null}
+                onClick={() => sevenInput.current?.click()}
+                className="h-12 shrink-0 rounded-xl bg-[#0a7c86] px-5 text-base font-bold text-white hover:bg-[#086a73]"
+              >
+                {sevenBuilding ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <ImagePlus className="mr-2 h-4 w-4" aria-hidden />
+                )}
+                {sevenBuilding ? "만드는 중" : "사진 골라서 만들기"}
+              </Button>
+            </div>
+            {sevenBuilding ? (
+              <StageList
+                stages={SEVEN_CUT_STAGES}
+                current={sevenBuilding.stage}
+                detail={sevenBuilding.detail}
+              />
+            ) : null}
+          </section>
 
           <ErrorNote message={error} />
 

@@ -14,24 +14,31 @@ const DEFAULT_ANGLES: TravelAngle[] = ["twist", "condition", "secret"]
 
 type ImportBody = { action: "import"; url?: string; openaiApiKey?: undefined }
 
+type AiKeys = { openai?: string; gemini?: string }
+
 type ClassifyBody = {
   action: "classify"
   openaiApiKey?: string
+  geminiApiKey?: string
   photos?: Array<{ id: string; dataUrl: string }>
 }
 
 type ScriptBody = {
   action: "script"
   openaiApiKey?: string
+  geminiApiKey?: string
   info?: TravelInfo
   photos?: Array<{ id: string; role: TravelPhotoRole; note?: string }>
   angles?: string[]
+  /** "seven" = 사진 7장 공식 흐름 */
+  formula?: string
 }
 
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
-역할: hero(수영장·바다뷰·야경 등 압도적인 장면), room(객실·욕실), unique(그 숙소만의 시설·공간), food(식사·카페), around(주변 풍경·관광지)
+역할: water(수영장·자쿠지·워터파크·유수풀·스파 등 물놀이), hero(바다뷰·전경·야경 등 압도적인 장면), room(객실·욕실), unique(그 숙소만의 시설·공간), food(식사·카페), around(주변 풍경·관광지)
+motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 넓은 전경은 "slow drone-like push-in toward ..." 처럼 카메라 이동을 쓴다. 사람·물건을 새로 넣지 않는다.
 JSON만 출력:
-{"photos":[{"id":"입력 id 그대로","role":"hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10}]}`
+{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"motion":"one English sentence"}]}`
 
 const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케터다. 사진 순서대로 장면마다 나레이션 한 마디를 쓴다.
 규칙:
@@ -52,7 +59,18 @@ const ANGLE_EXTRA: Partial<Record<TravelAngle, string>> = {
   proof: "실제 반응 기록의 숫자(조회수·릴스 수)를 1번 장면에 쓴다. 기록이 없으면 '요즘 릴스에서 자주 보이는 곳' 수준으로만 말한다.",
   price: "가격이 없으면 '생각보다 부담 없다' 수준으로만 말한다.",
   urgency: "날짜·마감·특가를 지어내지 않는다.",
+  anti: "보는 사람이 원래 하려던 선택(해외여행, 비행기표, 흔한 호캉스)을 멈추게 하는 명령형 한마디로 시작한다.",
+  sensory: "물소리·햇살·온도처럼 그 자리에 있는 감각으로 장면을 묘사한다.",
+  target: "누구에게 딱인지(친구·연인·아이 가족·부모님) 그 사람의 아쉬움을 짚고 여기서 풀린다고 말한다.",
 }
+
+/** 사진 7장 공식 대본 흐름 (물놀이 2컷 → 공간 → 객실 → 물놀이 마무리) */
+const SEVEN_CUT_RULES = `대본 흐름(사진 7장 공식):
+- 1번: 스크롤을 멈추는 한 방. 2번: 국내에 이런 곳이 있다는 놀라움.
+- 여기만의 공간 장면은 그 공간이 주는 감각을 묘사한다.
+- 물놀이 장면은 날씨·계절 상관없이 즐기는 이득을 말한다.
+- 객실 장면은 누구와 어떻게 쉬는지 말한다.
+- 마지막 장면 둘째 줄은 '방 다 차기 전에 저장해 두세요' 또는 '댓글 남겨주시면 조용히 알려드릴게요'처럼 행동을 부른다. 댓글 단어는 화면에 따로 나오니 쓰지 않는다.`
 
 function angleBrief(angle: TravelAngle): string {
   const a = TRAVEL_HOOK_ANGLES.find((x) => x.id === angle)!
@@ -77,6 +95,65 @@ const PUBLISH_SYSTEM = `너는 한국 인스타그램 릴스·유튜브 쇼츠 �
 사용자 메모에 없는 사실은 지어내지 않는다.
 JSON만 출력: {"titles":[],"caption":"","hashtags":[],"commentKeyword":""}`
 
+type ChatPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: string } }
+type ChatMessage = { role: "system" | "user"; content: string | ChatPart[] }
+
+/** OpenAI 를 먼저 쓰고, 키가 없거나 실패(만료 키 등)하면 Gemini 로 같은 요청을 보냄 */
+async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number) {
+  if (keys.openai) {
+    try {
+      return await callOpenAi(keys.openai, messages, maxTokens)
+    } catch (e) {
+      if (!keys.gemini) throw e
+    }
+  }
+  // Gemini 는 가끔 깨진 JSON 을 줘서 한 번 더 시도
+  try {
+    return await callGemini(keys.gemini!, messages, maxTokens)
+  } catch {
+    return callGemini(keys.gemini!, messages, maxTokens)
+  }
+}
+
+async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: number) {
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content as string).join("\n\n")
+  const parts = messages
+    .filter((m) => m.role === "user")
+    .flatMap((m) => (typeof m.content === "string" ? [{ type: "text", text: m.content } as ChatPart] : m.content))
+    .map((p) => {
+      if (p.type === "text") return { text: p.text }
+      const [, mimeType = "image/jpeg", data = ""] = p.image_url.url.match(/^data:([^;]+);base64,(.*)$/) ?? []
+      return { inlineData: { mimeType, data } }
+    })
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+    method: "POST",
+    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: maxTokens,
+        responseMimeType: "application/json",
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+    }),
+  })
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "")
+    throw Object.assign(new Error(`Gemini 오류 (${res.status}): ${errText.slice(0, 200)}`), { status: 502 })
+  }
+  const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
+  const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? ""
+  if (!text) return {}
+  try {
+    return JSON.parse(text) as Record<string, unknown>
+  } catch {
+    // 4자리 16진수가 아닌 \u 를 글자 그대로로 바꿔 다시 읽음
+    return JSON.parse(text.replace(/\\u(?![0-9a-fA-F]{4})/g, "\\\\u")) as Record<string, unknown>
+  }
+}
+
 async function callOpenAi(apiKey: string, messages: unknown[], maxTokens: number) {
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -100,21 +177,21 @@ async function callOpenAi(apiKey: string, messages: unknown[], maxTokens: number
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 
-async function classify(body: ClassifyBody, apiKey: string) {
+async function classify(body: ClassifyBody, apiKey: AiKeys) {
   const photos = (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS).filter((p) => p.id && p.dataUrl)
   if (!photos.length) return NextResponse.json({ error: "사진이 없습니다." }, { status: 400 })
-  const content: unknown[] = [{ type: "text", text: "아래 사진들을 분류해줘." }]
+  const content: ChatPart[] = [{ type: "text", text: "아래 사진들을 분류해줘." }]
   for (const p of photos) {
     content.push({ type: "text", text: `id: ${p.id}` })
     content.push({ type: "image_url", image_url: { url: p.dataUrl, detail: "low" } })
   }
-  const raw = await callOpenAi(
+  const raw = await callAi(
     apiKey,
     [
       { role: "system", content: CLASSIFY_SYSTEM },
       { role: "user", content },
     ],
-    900
+    1400
   )
   const known = new Set(photos.map((p) => p.id))
   const list = Array.isArray(raw.photos) ? raw.photos : []
@@ -124,7 +201,7 @@ async function classify(body: ClassifyBody, apiKey: string) {
       const id = str(o.id, 80)
       const role = ROLE_IDS.includes(o.role as TravelPhotoRole) ? (o.role as TravelPhotoRole) : "around"
       const hook = Math.min(10, Math.max(1, Number(o.hook) || 5))
-      return { id, role, note: str(o.note, 40), hook }
+      return { id, role, note: str(o.note, 40), hook, motion: str(o.motion, 200) }
     })
     .filter((p) => known.has(p.id))
   return NextResponse.json({ photos: result })
@@ -139,17 +216,17 @@ type ParsedVariant = { angle: TravelAngle; headline: [string, string]; lines: st
 
 /** 한 버전씩 따로 요청 — 장면이 빠지면 한 번 더 시도하고, 그래도 안 되면 그 버전만 빼고 반환 */
 async function writeVariant(
-  apiKey: string,
+  apiKey: AiKeys,
   angle: TravelAngle,
   brief: string,
   sceneCount: number
 ): Promise<ParsedVariant | null> {
-  const messages = [
+  const messages: ChatMessage[] = [
     { role: "system", content: SCRIPT_SYSTEM },
     { role: "user", content: `${brief}\n\n${angleBrief(angle)}\nscenes는 정확히 ${sceneCount}개.` },
   ]
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    const raw = await callOpenAi(apiKey, messages, 1200)
+    const raw = await callAi(apiKey, messages, 1200)
     const head = Array.isArray(raw.headline) ? raw.headline : []
     const scenes = Array.isArray(raw.scenes) ? raw.scenes : []
     const lines = Array.from({ length: sceneCount }, (_, i) => sceneLine(scenes[i]))
@@ -160,8 +237,8 @@ async function writeVariant(
   return null
 }
 
-async function writePublish(apiKey: string, brief: string): Promise<TravelPublishMeta> {
-  const pub = await callOpenAi(
+async function writePublish(apiKey: AiKeys, brief: string): Promise<TravelPublishMeta> {
+  const pub = await callAi(
     apiKey,
     [
       { role: "system", content: PUBLISH_SYSTEM },
@@ -180,7 +257,7 @@ async function writePublish(apiKey: string, brief: string): Promise<TravelPublis
   }
 }
 
-async function writeScript(body: ScriptBody, apiKey: string) {
+async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   const info = body.info
   const photos = (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS)
   if (!info || photos.length < 2) {
@@ -200,9 +277,11 @@ async function writeScript(body: ScriptBody, apiKey: string) {
     ...photos.map((p, i) => `${i + 1}. [${p.role}] ${p.note || "설명 없음"}`),
   ].join("\n")
 
+  // 7장 공식 흐름은 대본에만 (업로드 문구에 섞이지 않게)
+  const scriptBrief = body.formula === "seven" ? `${brief}\n\n${SEVEN_CUT_RULES}` : brief
   const [publish, ...drafts] = await Promise.all([
     writePublish(apiKey, brief),
-    ...pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, brief, photos.length)),
+    ...pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, scriptBrief, photos.length)),
   ])
   const variants = drafts.filter((v): v is ParsedVariant => v !== null)
   if (!variants.length) {
@@ -222,9 +301,9 @@ export async function POST(request: NextRequest) {
       }
       return NextResponse.json(await fetchGenericTravelProduct(url))
     }
-    const apiKey = body.openaiApiKey?.trim()
-    if (!apiKey) {
-      return NextResponse.json({ error: "OpenAI API 키가 필요합니다. (설정에서 입력)" }, { status: 400 })
+    const apiKey: AiKeys = { openai: body.openaiApiKey?.trim(), gemini: body.geminiApiKey?.trim() }
+    if (!apiKey.openai && !apiKey.gemini) {
+      return NextResponse.json({ error: "OpenAI 또는 Gemini API 키가 필요합니다. (설정에서 입력)" }, { status: 400 })
     }
     if (body.action === "classify") return await classify(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)

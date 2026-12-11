@@ -36,6 +36,7 @@ import {
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
 
 const ROLE_COLOR: Record<TravelPhotoRole, string> = {
+  water: "bg-cyan-100 text-cyan-800",
   hero: "bg-amber-100 text-amber-800",
   room: "bg-sky-100 text-sky-800",
   unique: "bg-violet-100 text-violet-800",
@@ -52,11 +53,11 @@ function compositionTips(photos: TravelPhoto[]): string[] {
     tips.push(
       `사진이 ${photos.length}장이에요. 5~8장이면 15~25초 영상이 됩니다.`,
     );
-  if (!count("hero"))
-    tips.push("첫 컷으로 쓸 '시선 강탈' 사진(수영장·뷰·야경)이 없어요.");
+  if (!count("water") && !count("hero"))
+    tips.push("첫 컷으로 쓸 물놀이(수영장·자쿠지)나 '시선 강탈' 사진이 없어요.");
   if (!count("room"))
     tips.push("객실 사진이 한 장은 있어야 예약 문의로 이어져요.");
-  if (count("hero") + count("unique") < 2)
+  if (count("water") + count("hero") + count("unique") < 2)
     tips.push("여기서만 볼 수 있는 장면이 2장 이상이면 저장·공유가 늘어요.");
   return tips;
 }

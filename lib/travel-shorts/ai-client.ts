@@ -2,6 +2,7 @@
 
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
+import { pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -13,9 +14,10 @@ import type {
   TravelScriptVariant,
 } from "@/lib/travel-shorts/types"
 
-const ROLE_ORDER: TravelPhotoRole[] = ["hero", "room", "unique", "food", "around"]
+const ROLE_ORDER: TravelPhotoRole[] = ["water", "hero", "room", "unique", "food", "around"]
 
 const ROLE_MOTION: Record<TravelPhotoRole, TravelMotion> = {
+  water: "push-in",
   hero: "push-in",
   room: "pan-right",
   unique: "rise",
@@ -41,18 +43,29 @@ export function motionsForPhotos(photos: Pick<TravelPhoto, "role">[]): TravelMot
  */
 export function recommendPhotoOrder(photos: TravelPhoto[], hookById: Map<string, number>): TravelPhoto[] {
   const score = (p: TravelPhoto) => hookById.get(p.id) ?? 5
-  const heroes = photos.filter((p) => p.role === "hero").sort((a, b) => score(b) - score(a))
+  const isHero = (p: TravelPhoto) => p.role === "hero" || p.role === "water"
+  const heroes = photos.filter(isHero).sort((a, b) => score(b) - score(a))
   const opener = heroes[0] ?? [...photos].sort((a, b) => score(b) - score(a))[0]
   if (!opener) return photos
   const rest = photos.filter((p) => p !== opener)
-  const closer = rest.filter((p) => p.role === "hero").sort((a, b) => score(b) - score(a))[0]
+  const closer = rest.filter(isHero).sort((a, b) => score(b) - score(a))[0]
   const middle = rest
     .filter((p) => p !== closer)
     .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || score(b) - score(a))
   return [opener, ...middle, ...(closer ? [closer] : [])]
 }
 
-export const OPENAI_KEY_MISSING = "OpenAI API 키가 없습니다. 숏폼 홈 → 설정에서 입력해 주세요."
+export const OPENAI_KEY_MISSING = "OpenAI 또는 Gemini API 키가 없습니다. 숏폼 홈 → 설정에서 입력해 주세요."
+
+function shotformGeminiKey(): string {
+  if (typeof window === "undefined") return ""
+  return (localStorage.getItem("shotform_gemini_api_key") || "").trim()
+}
+
+/** 대본·사진 분석에 쓸 키가 하나라도 있는지 (OpenAI 우선, 실패하면 Gemini) */
+export function hasTravelAiKey(): boolean {
+  return Boolean(shotformOpenAiKey() || shotformGeminiKey())
+}
 
 async function postJson<T>(body: Record<string, unknown>): Promise<T> {
   const res = await fetch("/api/shotform/travel-shorts", {
@@ -67,8 +80,9 @@ async function postJson<T>(body: Record<string, unknown>): Promise<T> {
 
 async function postTravelApi<T>(body: Record<string, unknown>): Promise<T> {
   const openaiApiKey = shotformOpenAiKey()
-  if (!openaiApiKey) throw new Error(OPENAI_KEY_MISSING)
-  return postJson<T>({ ...body, openaiApiKey })
+  const geminiApiKey = shotformGeminiKey()
+  if (!openaiApiKey && !geminiApiKey) throw new Error(OPENAI_KEY_MISSING)
+  return postJson<T>({ ...body, openaiApiKey, geminiApiKey })
 }
 
 /** 쿠팡 트래블 링크 → 숙소 정보 + 사진 Blob (사진은 이미지 프록시로 받아 브라우저에 저장) */
@@ -108,12 +122,12 @@ export async function importCoupangTravel(
   }
 }
 
-/** 사진 역할·설명을 AI로 채우고 추천 순서로 재배열 */
-export async function classifyTravelPhotos(photos: TravelPhoto[]): Promise<TravelPhoto[]> {
+/** 사진 역할·설명을 AI로 채우고 추천 순서로 재배열. sevenCut 이면 7장 공식으로 골라 담음 */
+export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenCut?: boolean } = {}): Promise<TravelPhoto[]> {
   const payload = await Promise.all(
     photos.map(async (p) => ({ id: p.id, dataUrl: await photoToSmallDataUrl(p.blob) }))
   )
-  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number }> }>(
+  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string }> }>(
     { action: "classify", photos: payload }
   )
   const byId = new Map(data.photos.map((p) => [p.id, p]))
@@ -122,9 +136,10 @@ export async function classifyTravelPhotos(photos: TravelPhoto[]): Promise<Trave
     if (!hit) return p
     // 쿠팡에서 받은 객실명 같은 사실 정보는 남기고, AI가 본 장면 설명을 덧붙임
     const note = p.note && hit.note && !p.note.includes(hit.note) ? `${p.note} · ${hit.note}` : hit.note || p.note
-    return { ...p, role: hit.role, note }
+    return { ...p, role: hit.role, note, motionPrompt: hit.motion || p.motionPrompt }
   })
-  return recommendPhotoOrder(updated, new Map(data.photos.map((p) => [p.id, p.hook])))
+  const hooks = new Map(data.photos.map((p) => [p.id, p.hook]))
+  return opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks)
 }
 
 export async function generateTravelScripts(
@@ -137,6 +152,7 @@ export async function generateTravelScripts(
   }>({
     action: "script",
     angles,
+    formula: project.formula,
     info: project.info,
     photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note })),
   })

@@ -62,6 +62,7 @@ function shortPlaceName(name: string): string {
 
 function roleForGroup(type: string, name: string): TravelPhotoRole {
   const key = `${type} ${name}`.toLowerCase()
+  if (/pool|spa|수영장|풀장|자쿠지|스파|워터파크|온천|노천탕/.test(key)) return "water"
   if (/view|전경|외관|외부|뷰|오션|야경/.test(key)) return "hero"
   if (/room|객실|침실|욕실/.test(key)) return "room"
   if (/dining|restaurant|food|식당|레스토랑|조식|다이닝|카페/.test(key)) return "food"

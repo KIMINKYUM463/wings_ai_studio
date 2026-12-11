@@ -37,7 +37,7 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number): 
   const subject = photo.note || TRAVEL_PHOTO_ROLES.find((r) => r.id === photo.role)?.hint || "travel scene"
   const url = await generateVideoWithSeedance(
     image,
-    `${subject}. Gentle, natural ambient motion.`,
+    photo.motionPrompt ? `${subject}. ${photo.motionPrompt}` : `${subject}. Gentle, natural ambient motion.`,
     sec,
     key,
     "seedance-1-pro-fast",

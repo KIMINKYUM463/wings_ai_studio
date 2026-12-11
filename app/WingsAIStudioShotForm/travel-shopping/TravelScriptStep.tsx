@@ -76,8 +76,11 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
   const urls = usePhotoUrls(project.photos);
   const variant = project.variants[project.selectedVariant] ?? null;
   const hasProof = STAY_PROOF_PATTERN.test(project.info.highlights);
+  // 이미 만든 대본이 있으면 그 훅들로 (다시 쓰기도 같은 훅으로)
   const [angles, setAngles] = useState<TravelAngle[]>(() =>
-    recommendHookAngles(project.info),
+    project.variants.length
+      ? project.variants.map((v) => v.angle)
+      : recommendHookAngles(project.info),
   );
   /** 최대 3개 — 넷째를 고르면 가장 먼저 고른 것을 뺌 */
   const toggleAngle = (id: TravelAngle) =>

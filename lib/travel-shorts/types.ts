@@ -29,10 +29,11 @@ export const TRAVEL_PLATFORMS: Array<{ id: TravelPlatform; label: string }> = [
   { id: "other", label: "기타" },
 ]
 
-export type TravelPhotoRole = "hero" | "room" | "unique" | "food" | "around"
+export type TravelPhotoRole = "water" | "hero" | "room" | "unique" | "food" | "around"
 
 export const TRAVEL_PHOTO_ROLES: Array<{ id: TravelPhotoRole; label: string; hint: string }> = [
-  { id: "hero", label: "시선 강탈", hint: "수영장·오션뷰·야경처럼 첫 컷에 쓸 장면" },
+  { id: "water", label: "물놀이", hint: "수영장·자쿠지·워터파크·스파처럼 첫 컷에 쓸 물놀이 장면" },
+  { id: "hero", label: "시선 강탈", hint: "오션뷰·전경·야경처럼 압도적인 장면" },
   { id: "room", label: "객실", hint: "침대·욕실·창밖 뷰" },
   { id: "unique", label: "여기만의 공간", hint: "루프탑·산책로·스파 등 차별 포인트" },
   { id: "food", label: "식사", hint: "조식·디너·라운지" },
@@ -51,6 +52,8 @@ export type TravelPhoto = {
   role: TravelPhotoRole
   /** AI가 본 장면 한 줄 설명 */
   note?: string
+  /** AI 영상화 때 이 사진에서 움직일 것 (영어 한 줄, 예: tubes drift slowly along the lazy river) */
+  motionPrompt?: string
 }
 
 export type TravelInfo = {
@@ -90,6 +93,7 @@ export type TravelAngle =
   | "sensory"
   | "target"
   | "reverse"
+  | "anti"
 
 /** 첫 3초 훅 접근 (maystudio 훅 라이브러리 + 반응 증명형). compare 는 예전 '비교형' 프로젝트 호환용 id */
 export const TRAVEL_HOOK_ANGLES: Array<{ id: TravelAngle; label: string; description: string; example: string }> = [
@@ -109,7 +113,41 @@ export const TRAVEL_HOOK_ANGLES: Array<{ id: TravelAngle; label: string; descrip
   { id: "sensory", label: "감각몰입형", description: "소리·온도·풍경으로 끌어들여요", example: "당장 물멍하러 떠나고 싶은 분들" },
   { id: "target", label: "타깃저격형", description: "딱 그 사람을 불러 세워요", example: "부모님 모시고 갈 곳 찾는다면" },
   { id: "reverse", label: "역설형", description: "가지 말라며 더 궁금하게", example: "여기 가지 마세요, 집에 오기 싫어져요" },
+  { id: "anti", label: "안티형", description: "원래 하려던 선택을 멈추게 해요", example: "해외여행 예약 잠깐 멈추세요" },
 ]
+
+/** 사진 7장 공식: 물놀이 3 · 여기만의 공간 2 · 객실 2 */
+export const SEVEN_CUT_SLOTS: Array<{ role: TravelPhotoRole; count: number }> = [
+  { role: "water", count: 3 },
+  { role: "unique", count: 2 },
+  { role: "room", count: 2 },
+]
+export const SEVEN_CUT_SIZE = 7
+/** 7장 공식 대본 3안: 안티형 · 감각몰입형 · 타깃저격형 */
+export const SEVEN_CUT_ANGLES: TravelAngle[] = ["anti", "sensory", "target"]
+
+/**
+ * 7장 공식으로 고르고 순서를 정함: 물놀이 2컷으로 시작 → 여기만의 공간 → 객실 → 남은 물놀이로 마무리.
+ * 물놀이 칸이 비면 시선 강탈 사진, 그래도 모자라면 남은 사진 중 점수 높은 것으로 채움.
+ */
+export function pickSevenCuts<T extends { id: string; role: TravelPhotoRole }>(photos: T[], hookById: Map<string, number>): T[] {
+  const score = (p: T) => hookById.get(p.id) ?? 5
+  const byScore = (list: T[]) => [...list].sort((a, b) => score(b) - score(a))
+  const used = new Set<string>()
+  const take = (list: T[], n: number) => {
+    const out = list.filter((p) => !used.has(p.id)).slice(0, n)
+    out.forEach((p) => used.add(p.id))
+    return out
+  }
+  const ofRole = (role: TravelPhotoRole) => byScore(photos.filter((p) => p.role === role))
+  const water = take(ofRole("water"), 3)
+  water.push(...take(ofRole("hero"), 3 - water.length))
+  const unique = take(ofRole("unique"), 2)
+  const room = take(ofRole("room"), 2)
+  const filler = take(byScore(photos), Math.max(0, SEVEN_CUT_SIZE - water.length - unique.length - room.length))
+  const [w0, w1, ...wRest] = water
+  return [w0, w1, ...unique, ...room, ...filler, ...wRest].filter((p): p is T => p !== undefined)
+}
 
 export const TRAVEL_ANGLE_LABELS = Object.fromEntries(TRAVEL_HOOK_ANGLES.map((a) => [a.id, a.label])) as Record<TravelAngle, string>
 
@@ -185,6 +223,8 @@ export type TravelProject = {
   adLabel: boolean
   /** 없으면 DEFAULT_TRAVEL_STYLE (예전 프로젝트) */
   style?: TravelStyle
+  /** "seven" = 사진 7장 공식으로 만든 프로젝트 (대본을 다시 써도 같은 흐름) */
+  formula?: "seven"
 }
 
 /** 채널 스타일 — 자막 글꼴·위치·전환·카메라 세기를 한 번에 정함 (maystudio 6종) */
