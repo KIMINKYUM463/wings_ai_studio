@@ -14,6 +14,8 @@ import {
 } from "@/lib/shotform-tts-providers";
 import { buildTravelAudio, revokeIfBlob } from "@/lib/travel-shorts/audio";
 import {
+  TRAVEL_LENGTH_PRESETS,
+  TRAVEL_NO_VOICE,
   selectedTravelScript,
   travelScriptKey,
   type TravelVoiceSettings,
@@ -58,6 +60,11 @@ const VOICE_GROUPS: Array<{
     label: "아담",
     note: "PC 로컬 · 서버 필요",
     voices: [{ id: "adam-adam", name: "아담" }],
+  },
+  {
+    label: "음성 없이",
+    note: "자막과 배경음만 (말 없는 릴스)",
+    voices: [{ id: TRAVEL_NO_VOICE, name: "배경음만" }],
   },
 ];
 
@@ -111,7 +118,8 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
     }
   };
 
-  const provider = ttsProviderFromVoiceId(voice.voiceId);
+  const noVoice = voice.voiceId === TRAVEL_NO_VOICE;
+  const provider = noVoice || ttsProviderFromVoiceId(voice.voiceId);
 
   return (
     <StepCard
@@ -143,6 +151,36 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
             </div>
           </div>
         ))}
+
+        {noVoice ? (
+          <div>
+            <p className={labelClass} id="voice-length">
+              영상 길이 (장면을 같은 길이로 나눠요)
+            </p>
+            <div
+              className="mt-2 flex flex-wrap gap-2"
+              role="group"
+              aria-labelledby="voice-length"
+            >
+              {TRAVEL_LENGTH_PRESETS.map((sec) => (
+                <button
+                  key={sec}
+                  type="button"
+                  onClick={() => patchVoice({ lengthSec: sec })}
+                  aria-pressed={(voice.lengthSec ?? 20) === sec}
+                  className={chipClass((voice.lengthSec ?? 20) === sec)}
+                >
+                  {sec}초
+                </button>
+              ))}
+            </div>
+            {!voice.bgmId ? (
+              <p className="mt-2 text-sm text-[#a86a00]">
+                배경음을 고르지 않으면 소리 없는 영상이 돼요.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="max-w-md">
           <Label htmlFor="voice-id" className={labelClass}>
@@ -176,6 +214,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
               min={0.8}
               max={1.5}
               step={0.05}
+              disabled={noVoice}
               value={voice.speed}
               onChange={(e) => patchVoice({ speed: Number(e.target.value) })}
               className={rangeClass}
@@ -212,7 +251,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
               min={0}
               max={100}
               step={5}
-              disabled={!voice.bgmId}
+              disabled={!voice.bgmId || noVoice}
               value={voice.bgmVolume}
               onChange={(e) =>
                 patchVoice({ bgmVolume: Number(e.target.value) })
@@ -227,7 +266,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
             type="button"
             variant="outline"
             className={btnGhost}
-            disabled={Boolean(busy) || !provider}
+            disabled={Boolean(busy) || !provider || noVoice}
             onClick={() => void preview()}
           >
             {busy === "preview" ? (
@@ -250,9 +289,11 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
             )}
             {busy && busy !== "preview"
               ? busy
-              : project.audio
-                ? "음성 다시 만들기"
-                : "전체 음성 만들기"}
+              : noVoice
+                ? "배경음으로 맞추기"
+                : project.audio
+                  ? "음성 다시 만들기"
+                  : "전체 음성 만들기"}
           </Button>
         </div>
       </div>

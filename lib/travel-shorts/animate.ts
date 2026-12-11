@@ -16,10 +16,15 @@ export function shotformReplicateKey(): string {
   return (localStorage.getItem("shotform_replicate_api_key") || "").trim()
 }
 
-const travelMotionContract = (sec: number) => `IMAGE-TO-VIDEO MOTION RULES — HIGHEST PRIORITY:
+const travelMotionContract = (sec: number, people = false) => `IMAGE-TO-VIDEO MOTION RULES — HIGHEST PRIORITY:
 Animate this exact travel / accommodation photo as a calm, real ${sec}-second camera recording.
 Keep the composition, architecture, furniture, room layout and every object exactly where they are. Straight lines stay straight.
-Do not add or remove people, objects, buildings, signs, text or logos.
+${
+  people
+    ? `You may add one or two natural-looking guests who fit the place: a couple or a small family seen from behind or from the side, or a first-person hand touching the water, a cup or the bed. Keep faces small or turned away, relaxed and realistic, never staring at the camera.
+Do not add or remove objects, buildings, signs, text or logos.`
+    : "Do not add or remove people, objects, buildings, signs, text or logos."
+}
 Use only natural ambient motion the scene already implies: water ripples and pool reflections, waves, drifting clouds, swaying trees and plants, curtains moving in a soft breeze, flickering lights, steam from food or drinks.
 For a still indoor room, use soft daylight shifting through the window.
 No cuts, no morphing, no warping, photorealistic.`
@@ -28,7 +33,7 @@ export function clipSecondsFor(sceneSec: number): number {
   return Math.min(MAX_CLIP_SEC, Math.max(MIN_CLIP_SEC, Math.ceil(sceneSec)))
 }
 
-export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number): Promise<Blob> {
+export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false): Promise<Blob> {
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
   const sec = clipSecondsFor(sceneSec)
@@ -41,7 +46,7 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number): 
     sec,
     key,
     "seedance-1-pro-fast",
-    travelMotionContract(sec)
+    travelMotionContract(sec, people)
   )
   // Replicate 결과 URL은 1시간 뒤 만료 → 받아서 프로젝트(IndexedDB)에 보관
   const res = await fetch(url)
@@ -56,7 +61,8 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number): 
 export async function animateTravelPhotos(
   photos: TravelPhoto[],
   sceneSecById: Map<string, number>,
-  onDone: (photoId: string, video: Blob) => void
+  onDone: (photoId: string, video: Blob) => void,
+  people = false
 ): Promise<{ done: number; failed: string[] }> {
   const queue = photos.filter((p) => !p.video)
   const failed: string[] = []
@@ -64,7 +70,7 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        onDone(photo.id, await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4))
+        onDone(photo.id, await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people))
         done += 1
       } catch (e) {
         failed.push(e instanceof Error ? e.message : String(e))

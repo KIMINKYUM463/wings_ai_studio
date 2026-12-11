@@ -160,6 +160,34 @@ export function TravelPreviewStep({
       style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), ...next },
     }));
   const cover = style.cover ?? "auto";
+  const [logoImg, setLogoImg] = useState<ImageBitmap | null>(null);
+  useEffect(() => {
+    let off = false;
+    if (!style.logo) return setLogoImg(null);
+    fetch(style.logo)
+      .then((r) => r.blob())
+      .then((b) => createImageBitmap(b))
+      .then((bmp) => void (off || setLogoImg(bmp)))
+      .catch(() => setLogoImg(null));
+    return () => {
+      off = true;
+    };
+  }, [style.logo]);
+  /** 로고는 긴 변 256px PNG 로 줄여 프로젝트에 저장 (투명 배경 유지) */
+  const pickLogo = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 256 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+      patchStyle({ logo: c.toDataURL("image/png") });
+    } catch {
+      setError("로고 이미지를 읽지 못했어요. PNG나 JPG로 넣어 주세요.");
+    }
+  };
   const [coverFontTick, setCoverFontTick] = useState(0);
   useEffect(() => {
     void ensureTravelCoverFonts().then(() => setCoverFontTick((n) => n + 1));
@@ -251,6 +279,7 @@ export function TravelPreviewStep({
             adLabel: project.adLabel,
             commentKeyword: project.publish?.commentKeyword ?? "",
             style,
+            logo: logoImg ?? undefined,
           }
         : null,
     [
@@ -262,6 +291,7 @@ export function TravelPreviewStep({
       project.adLabel,
       project.publish?.commentKeyword,
       style,
+      logoImg,
     ],
   );
 
@@ -390,6 +420,7 @@ export function TravelPreviewStep({
             ),
           }));
         },
+        Boolean(project.animatePeople),
       );
       if (failed.length)
         setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
@@ -675,6 +706,31 @@ export function TravelPreviewStep({
             placeholder="예: @trip.wings"
           />
 
+          <p className={`mt-5 ${labelClass}`}>채널 로고 (선택 · 왼쪽 위)</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <label className={`${chipClass(false)} cursor-pointer`}>
+              {style.logo ? "로고 바꾸기" : "로고 이미지 넣기"}
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                className="sr-only"
+                onChange={(e) => {
+                  void pickLogo(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </label>
+            {style.logo ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={style.logo} alt="채널 로고" className="h-9 w-9 rounded-md border border-[#e3e6ec] object-contain" />
+                <button type="button" className={chipClass(false)} onClick={() => patchStyle({ logo: undefined })}>
+                  로고 빼기
+                </button>
+              </>
+            ) : null}
+          </div>
+
           <label className="mt-5 flex cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]">
             <input
               type="checkbox"
@@ -729,6 +785,23 @@ export function TravelPreviewStep({
               분량) · 1장에 1~2분
             </span>
           </div>
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
+            <input
+              type="checkbox"
+              checked={Boolean(project.animatePeople)}
+              onChange={(e) =>
+                update((p) => ({ ...p, animatePeople: e.target.checked }))
+              }
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[#0a7c86]"
+            />
+            <span>
+              사람 등장 연출 (커플·가족 뒷모습, 물에 손 담그는 1인칭)
+              <span className="mt-0.5 block text-[13px] text-[#5c6170]">
+                다음에 만드는 영상부터 적용돼요. 인스타에 올릴 때 &apos;AI 정보&apos;
+                표시를 켜 주세요.
+              </span>
+            </span>
+          </label>
         </StepCard>
 
         <StepCard

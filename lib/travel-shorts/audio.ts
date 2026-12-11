@@ -5,6 +5,8 @@ import { voicePreviewBgmSrc } from "@/lib/shotform-factory-voice-preview-bgm"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
 import { TRAVEL_MIN_SCENE_SEC } from "@/lib/travel-shorts/render"
 import {
+  TRAVEL_NO_VOICE,
+  equalSceneTimes,
   travelScriptKey,
   type TravelAudio,
   type TravelScriptVariant,
@@ -15,11 +17,63 @@ export const revokeIfBlob = (url: string) => {
   if (url.startsWith("blob:")) URL.revokeObjectURL(url)
 }
 
+/** AudioBuffer → 16bit WAV */
+function encodeWav(buf: AudioBuffer): Blob {
+  const ch = buf.numberOfChannels
+  const n = buf.length
+  const rate = buf.sampleRate
+  const v = new DataView(new ArrayBuffer(44 + n * ch * 2))
+  const str = (o: number, s: string) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)))
+  str(0, "RIFF"); v.setUint32(4, 36 + n * ch * 2, true); str(8, "WAVE")
+  str(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true)
+  v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true)
+  str(36, "data"); v.setUint32(40, n * ch * 2, true)
+  const data = Array.from({ length: ch }, (_, c) => buf.getChannelData(c))
+  let o = 44
+  for (let i = 0; i < n; i += 1) {
+    for (let c = 0; c < ch; c += 1) {
+      const x = Math.max(-1, Math.min(1, data[c]![i]!))
+      v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true)
+      o += 2
+    }
+  }
+  return new Blob([v.buffer], { type: "audio/wav" })
+}
+
+/** 배경음을 정한 길이로 (짧으면 반복, 끝 1초 줄임). 배경음이 없으면 무음 */
+async function bgmTrack(bgmSrc: string | null, sec: number): Promise<Blob> {
+  const rate = 44100
+  const offline = new OfflineAudioContext(2, Math.max(1, Math.round(sec * rate)), rate)
+  if (bgmSrc) {
+    const res = await fetch(bgmSrc)
+    if (!res.ok) throw new Error("배경음을 불러오지 못했어요.")
+    const src = offline.createBufferSource()
+    src.buffer = await offline.decodeAudioData(await res.arrayBuffer())
+    src.loop = true
+    const gain = offline.createGain()
+    gain.gain.setValueAtTime(0.85, 0)
+    gain.gain.setValueAtTime(0.85, Math.max(0, sec - 1))
+    gain.gain.linearRampToValueAtTime(0, sec)
+    src.connect(gain).connect(offline.destination)
+    src.start(0)
+  }
+  return encodeWav(await offline.startRendering())
+}
+
+async function buildBgmOnlyAudio(variant: TravelScriptVariant, voice: TravelVoiceSettings, onStatus?: (label: string) => void): Promise<TravelAudio> {
+  const sceneTimes = equalSceneTimes(variant.scenes.length, voice.lengthSec ?? 20, TRAVEL_MIN_SCENE_SEC)
+  const durationSec = sceneTimes[sceneTimes.length - 1]?.[1] ?? 0
+  onStatus?.("배경음 맞추는 중")
+  const blob = await bgmTrack(voicePreviewBgmSrc(voice.bgmId), durationSec)
+  return { blob, sceneTimes, durationSec, scriptKey: travelScriptKey(variant) }
+}
+
 export async function buildTravelAudio(
   variant: TravelScriptVariant,
   voice: TravelVoiceSettings,
   onStatus?: (label: string) => void
 ): Promise<TravelAudio> {
+  if (voice.voiceId === TRAVEL_NO_VOICE) return buildBgmOnlyAudio(variant, voice, onStatus)
   const lineUrls: string[] = []
   try {
     for (let i = 0; i < variant.scenes.length; i += 1) {

@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { pickSevenCuts, type TravelPhotoRole } from "../../lib/travel-shorts/types.ts"
+import { equalSceneTimes, pickSevenCuts, type TravelPhotoRole } from "../../lib/travel-shorts/types.ts"
 
 const photo = (id: string, role: TravelPhotoRole) => ({ id, role })
 
@@ -22,4 +22,12 @@ test("물놀이가 없으면 시선 강탈 사진으로, 칸이 모자라면 남
   assert.equal(ids[0], "h1")
   assert.equal(ids.length, 5)
   assert.equal(new Set(ids).size, 5)
+})
+
+test("배경음만 모드: 장면을 목표 길이에 고르게 나누고 너무 짧게는 안 자름", () => {
+  const t = equalSceneTimes(4, 20, 2.3)
+  assert.deepEqual(t, [[0, 5], [5, 10], [10, 15], [15, 20]])
+  const short = equalSceneTimes(7, 12, 2.3)
+  assert.equal(short.length, 7)
+  assert.ok(Math.abs(short[6]![1] - 7 * 2.3) < 1e-9)
 })

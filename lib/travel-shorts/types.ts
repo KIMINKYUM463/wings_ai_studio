@@ -196,6 +196,18 @@ export type TravelVoiceSettings = {
   speed: number
   bgmId: string
   bgmVolume: number
+  /** voiceId 가 TRAVEL_NO_VOICE 일 때 영상 길이(초) */
+  lengthSec?: number
+}
+
+/** 나레이션 없이 배경음만 */
+export const TRAVEL_NO_VOICE = "none"
+export const TRAVEL_LENGTH_PRESETS = [12, 20, 40] as const
+
+/** 나레이션 없이 배경음만 — 장면을 목표 길이에 고르게 나눔 (장면이 많으면 minSec 만큼은 보여 줌) */
+export function equalSceneTimes(count: number, totalSec: number, minSec: number): Array<[number, number]> {
+  const len = Math.max(minSec, totalSec / Math.max(1, count))
+  return Array.from({ length: count }, (_, i) => [i * len, (i + 1) * len] as [number, number])
 }
 
 export type TravelAudio = {
@@ -225,12 +237,15 @@ export type TravelProject = {
   style?: TravelStyle
   /** "seven" = 사진 7장 공식으로 만든 프로젝트 (대본을 다시 써도 같은 흐름) */
   formula?: "seven"
+  /** AI 영상에 사람(커플·가족·손) 등장 연출 허용 */
+  animatePeople?: boolean
 }
 
 /** 채널 스타일 — 자막 글꼴·위치·전환·카메라 세기를 한 번에 정함 (maystudio 6종) */
-export type TravelLookId = "jinny" | "runbi" | "may" | "emotional" | "deal" | "luxury"
+export type TravelLookId = "clean" | "jinny" | "runbi" | "may" | "emotional" | "deal" | "luxury"
 
 export const TRAVEL_LOOKS: Array<{ id: TravelLookId; label: string; description: string }> = [
+  { id: "clean", label: "클린 릴스형", description: "굵은 고딕 · 부드러운 그림자 · 가격표·진행바 없이 깔끔" },
   { id: "deal", label: "가성비 특가", description: "굵은 고딕 · 외곽선 · 밀어내는 전환" },
   { id: "emotional", label: "감성 스테이", description: "명조체 · 페이드 · 느린 카메라" },
   { id: "luxury", label: "럭셔리 호캉스", description: "얇은 고딕 · 골드 · 와이프 전환" },
@@ -249,6 +264,8 @@ export type TravelStyle = {
   sfx: boolean
   /** 커버(썸네일) 디자인. 없으면 "auto" */
   cover?: TravelCoverId
+  /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
+  logo?: string
 }
 
 export type TravelCoverId = "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"

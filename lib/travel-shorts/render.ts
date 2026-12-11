@@ -53,15 +53,20 @@ type Look = {
   transition: "fade" | "cut" | "slide" | "wipe"
   /** 카메라 움직임 배율 */
   camera: number
+  /** true = 진행바·가격표·지역 칩·끝 댓글 카드 없이 자막만 (클린 릴스형) */
+  minimal?: boolean
+  /** true = '광고'를 오른쪽 위 작은 글씨로 */
+  adCorner?: boolean
 }
 
 /** maystudio remotion/theme.ts 수치를 캔버스로 옮김 */
 const LOOKS: Record<TravelLookId, Look> = {
+  clean: { font: FONT, weight: 800, size: 74, centerY: 0.5, stroke: 0, glow: 26, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 1, minimal: true, adCorner: true },
   deal: { font: DISPLAY, weight: 400, size: 74, centerY: 0.66, stroke: 14, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: true, transition: "slide", camera: 1.5 },
   emotional: { font: SERIF, weight: 800, size: 64, centerY: 0.66, stroke: 0, glow: 24, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: true, transition: "fade", camera: 0.8 },
   luxury: { font: FONT, weight: 600, size: 60, centerY: 0.68, stroke: 0, glow: 18, color: "#f6ebd9", letterSpacing: 2, accent: "#d8b46a", headline: true, transition: "wipe", camera: 0.8 },
   jinny: { font: SERIF, weight: 800, size: 84, centerY: 0.42, stroke: 4, glow: 14, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: false, transition: "cut", camera: 0.6 },
-  runbi: { font: DISPLAY, weight: 400, size: 92, centerY: 0.5, stroke: 16, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 1.4 },
+  runbi: { font: DISPLAY, weight: 400, size: 92, centerY: 0.5, stroke: 16, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 1.4, adCorner: true },
   may: { font: KONKON, weight: 700, size: 96, centerY: 561 / 1920, stroke: 28, glow: 16, color: "#ffffff", letterSpacing: 8, accent: ACCENT, headline: false, transition: "cut", camera: 1 },
 }
 
@@ -104,6 +109,8 @@ export type TravelFrameInput = {
   adLabel: boolean
   commentKeyword: string
   style?: TravelStyle
+  /** 채널 로고 (style.logo 를 불러 둔 것) */
+  logo?: CanvasImageSource
   /** 서버 렌더: 클립의 since 초 프레임 (있으면 videos 대신 씀) */
   clipFrame?: (photoId: string, since: number) => SceneSource | undefined
 }
@@ -437,11 +444,38 @@ function drawHandle(ctx: CanvasRenderingContext2D, handle: string, u: number) {
   ctx.restore()
 }
 
-function drawAdBadge(ctx: CanvasRenderingContext2D, u: number) {
+const LOGO_SIZE = 104
+
+function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: number) {
+  const s = LOGO_SIZE * u
+  const iw = Number((logo as { width?: number }).width) || s
+  const ih = Number((logo as { height?: number }).height) || s
+  const k = Math.min(s / iw, s / ih)
+  ctx.save()
+  ctx.shadowColor = "rgba(0,0,0,0.35)"
+  ctx.shadowBlur = 10 * u
+  ctx.drawImage(logo, 36 * u + (s - iw * k) / 2, 40 * u + (s - ih * k) / 2, iw * k, ih * k)
+  ctx.restore()
+}
+
+/** 오른쪽 위 작은 '광고' 글씨 (인스타 여행 계정들이 쓰는 방식) */
+function drawAdCorner(ctx: CanvasRenderingContext2D, u: number) {
+  ctx.save()
+  ctx.font = `700 ${28 * u}px ${FONT}`
+  ctx.textAlign = "right"
+  ctx.textBaseline = "top"
+  ctx.shadowColor = "rgba(0,0,0,0.7)"
+  ctx.shadowBlur = 8 * u
+  ctx.fillStyle = "rgba(255,255,255,0.92)"
+  ctx.fillText("광고", ctx.canvas.width - 40 * u, 52 * u)
+  ctx.restore()
+}
+
+function drawAdBadge(ctx: CanvasRenderingContext2D, u: number, left = 0) {
   ctx.font = `700 ${30 * u}px ${FONT}`
   const label = "광고"
   const w = ctx.measureText(label).width + 28 * u
-  const x = 36 * u
+  const x = 36 * u + left
   const y = 44 * u
   roundRect(ctx, x, y, w, 46 * u, 10 * u)
   ctx.fillStyle = "rgba(0,0,0,0.45)"
@@ -600,16 +634,23 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   }
 
   drawGradients(ctx)
-  drawProgress(ctx, t / Math.max(0.01, timeline.durationSec), u)
+  const full = !look.minimal
+  const chip = full && !info.hideName && info.region.trim()
+  if (full) drawProgress(ctx, t / Math.max(0.01, timeline.durationSec), u)
   if (look.headline) drawHeadline(ctx, variant.headline, u, false, look)
-  if (input.adLabel) drawAdBadge(ctx, u)
-  if (!info.hideName && info.region.trim()) drawLocationChip(ctx, info.region.trim(), u)
+  if (input.logo) drawLogo(ctx, input.logo, u)
+  if (input.adLabel) {
+    // 지역 칩이 오른쪽 위를 쓰면 예전처럼 왼쪽 배지
+    if (look.adCorner && !chip) drawAdCorner(ctx, u)
+    else drawAdBadge(ctx, u, input.logo ? (LOGO_SIZE + 16) * u : 0)
+  }
+  if (chip) drawLocationChip(ctx, info.region.trim(), u)
   drawCaption(ctx, scene.line, since, u, look)
   if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
   const isLast = i === variant.scenes.length - 1
-  if (info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent)
-  if (isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u)
+  if (full && info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent)
+  if (full && isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u)
 }
 
 /** 썸네일 — 첫 장면 사진 + 큰 헤드카피 */

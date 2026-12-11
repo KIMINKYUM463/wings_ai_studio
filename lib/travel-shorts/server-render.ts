@@ -23,6 +23,8 @@ const LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB"
 const MAX_SEC = 180
 const MAX_ASSET_BYTES = 300 * 1024 * 1024
 const PUBLIC = path.join(process.cwd(), "public")
+const LOGO_DATA_URL = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
+const MAX_LOGO_CHARS = 400_000
 
 export type TravelRenderJob = {
   variant: TravelScriptVariant
@@ -89,6 +91,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
       accent: /^#[0-9a-f]{6}$/i.test(b?.style?.accent) ? b.style.accent : "",
       handle: str(b?.style?.handle, 24),
       sfx: b?.style?.sfx !== false,
+      ...(typeof b?.style?.logo === "string" && b.style.logo.length <= MAX_LOGO_CHARS && LOGO_DATA_URL.test(b.style.logo) ? { logo: b.style.logo } : {}),
     },
     photos: outPhotos,
     ...(b?.audioUrl ? { audioUrl: httpUrl(b.audioUrl) } : {}),
@@ -172,6 +175,9 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     adLabel: job.adLabel,
     commentKeyword: job.commentKeyword,
     style: job.style,
+    ...(job.style.logo
+      ? { logo: (await loadImage(Buffer.from(job.style.logo.split(",")[1]!, "base64"))) as unknown as CanvasImageSource }
+      : {}),
     clipFrame: (id, since) =>
       clips.has(id) ? (frameCache.get(frameKey(id, since)) as unknown as ImageBitmap | undefined) : undefined,
   }
