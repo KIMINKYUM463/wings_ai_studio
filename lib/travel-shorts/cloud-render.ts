@@ -52,14 +52,14 @@ export async function renderTravelInCloud(args: {
   const { project, variant, timeline, onStatus, signal } = args
   const used = project.photos.filter((p) => variant.scenes.some((s) => s.photoId === p.id))
   const bitmaps = await loadTravelImages(used)
-  const photos: Array<{ id: string; url: string; videoUrl?: string }> = []
+  const photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number }> = []
   for (const [i, p] of used.entries()) {
     onStatus(`사진 올리는 중 ${i + 1}/${used.length}`, 0)
     const bmp = bitmaps.get(p.id)
     if (!bmp) throw new Error("사진을 읽지 못했어요")
     const url = await uploadToGcs(await bitmapToJpeg(bmp), `photo${i}`, "image/jpeg")
     const videoUrl = p.video ? await uploadToGcs(p.video, `clip${i}`, p.video.type || "video/mp4") : undefined
-    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}) })
+    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}), ...(typeof p.focusX === "number" ? { focusX: p.focusX } : {}) })
   }
   bitmaps.forEach((b) => b.close())
   onStatus("음성 올리는 중", 0)

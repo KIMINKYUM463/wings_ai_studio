@@ -9,6 +9,7 @@ import { assertPublicHttpUrl } from "@/lib/travel-shorts/generic-travel"
 import {
   TRAVEL_CANVAS_H,
   TRAVEL_CANVAS_W,
+  clipSinceFor,
   drawTravelFrame,
   sceneIndexAt,
   travelSfxPlan,
@@ -37,7 +38,7 @@ export type TravelRenderJob = {
   commentKeyword: string
   style: TravelStyle
   /** 단색 여백은 브라우저에서 이미 걷어낸 사진 */
-  photos: Array<{ id: string; url: string; videoUrl?: string }>
+  photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number }>
   audioUrl?: string
 }
 
@@ -58,7 +59,13 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
     const id = str(p?.id, 80)
     if (!id) throw new Error("사진 id 가 없습니다")
     ids.add(id)
-    return { id, url: httpUrl(p.url), ...(p.videoUrl ? { videoUrl: httpUrl(p.videoUrl) } : {}) }
+    const fx = Number(p?.focusX)
+    return {
+      id,
+      url: httpUrl(p.url),
+      ...(p.videoUrl ? { videoUrl: httpUrl(p.videoUrl) } : {}),
+      ...(Number.isFinite(fx) ? { focusX: Math.min(1, Math.max(0, fx)) } : {}),
+    }
   })
   const scenes = Array.isArray(b?.variant?.scenes) ? b.variant.scenes : []
   const spans = Array.isArray(b?.timeline?.scenes) ? b.timeline.scenes : []
@@ -154,11 +161,12 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     const i = sceneIndexAt(job.timeline, t)
     const wanted: Array<[string, number]> = []
     const cur = job.variant.scenes[i]!
-    if (clips.has(cur.photoId)) wanted.push([cur.photoId, t - job.timeline.scenes[i]![0]])
+    const [cs, ce] = job.timeline.scenes[i]!
+    if (clips.has(cur.photoId)) wanted.push([cur.photoId, clipSinceFor(input, cur.photoId, t - cs, ce - cs)])
     const prev = job.variant.scenes[i - 1]
     if (prev && clips.has(prev.photoId)) {
       const [s, e] = job.timeline.scenes[i - 1]!
-      wanted.push([prev.photoId, e - s])
+      wanted.push([prev.photoId, clipSinceFor(input, prev.photoId, e - s, e - s)])
     }
     const keys = new Set(wanted.map(([id, since]) => frameKey(id, since)))
     for (const k of frameCache.keys()) if (!keys.has(k)) frameCache.delete(k)
@@ -183,6 +191,8 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
       : {}),
     clipFrame: (id, since) =>
       clips.has(id) ? (frameCache.get(frameKey(id, since)) as unknown as ImageBitmap | undefined) : undefined,
+    clipDuration: (id) => (clips.has(id) ? clips.get(id)!.count / FPS : undefined),
+    focusX: new Map(job.photos.flatMap((p) => (typeof p.focusX === "number" ? [[p.id, p.focusX] as const] : []))),
   }
 
   // 오디오: 나레이션 + 효과음 (브라우저 녹화와 같은 시각·크기)

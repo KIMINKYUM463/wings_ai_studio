@@ -115,6 +115,20 @@ export type TravelFrameInput = {
   logo?: CanvasImageSource
   /** 서버 렌더: 클립의 since 초 프레임 (있으면 videos 대신 씀) */
   clipFrame?: (photoId: string, since: number) => SceneSource | undefined
+  /** 서버 렌더: 클립 길이(초). 브라우저는 video.duration 을 씀 */
+  clipDuration?: (photoId: string) => number | undefined
+  /** 사진 id → 세로로 자를 때 주인공의 가로 위치(0 왼쪽 ~ 1 오른쪽). 없으면 가운데 */
+  focusX?: Map<string, number>
+}
+
+/**
+ * AI 클립은 장면보다 길게 만들어짐 → 1~2배로 빨리 틀어 카메라 움직임이 장면 안에서 끝까지 보이게 (maystudio 방식).
+ * 장면 시작부터 since 초 지났을 때 클립의 몇 초를 보여 줄지
+ */
+export function clipSinceFor(input: TravelFrameInput, photoId: string, since: number, sceneSec: number): number {
+  const dur = input.clipDuration?.(photoId) ?? input.videos?.get(photoId)?.duration
+  if (!dur || !Number.isFinite(dur) || sceneSec <= 0) return since
+  return since * Math.min(2, Math.max(1, dur / sceneSec))
 }
 
 /** 음성이 없을 때 글자 수로 장면 길이를 추정 (말하는 속도 ≈ 초당 6.5자) */
@@ -264,6 +278,27 @@ export async function photoToSmallDataUrl(blob: Blob, maxSide = 640, quality = 0
   return canvas.toDataURL("image/jpeg", quality)
 }
 
+/**
+ * AI 영상화 입력용: 가로 사진을 주인공(focusX) 중심으로 9:16 세로로 잘라 JPEG data URL 로.
+ * 가로 사진을 그대로 보내면 가로 영상이 돌아와 화면에서 다시 잘리고 주인공이 빠짐 (maystudio crop916)
+ */
+export async function photoToVerticalDataUrl(blob: Blob, focusX = 0.5, maxSide = 960, quality = 0.85): Promise<string> {
+  const bmp = await loadPhotoBitmap(blob)
+  const ratio = 9 / 16
+  const wide = bmp.width / bmp.height > ratio + 0.02
+  const sw = wide ? Math.round(bmp.height * ratio) : bmp.width
+  const sh = wide ? bmp.height : Math.min(bmp.height, Math.round(bmp.width / ratio))
+  const sx = wide ? Math.round(Math.min(bmp.width - sw, Math.max(0, focusX * bmp.width - sw / 2))) : 0
+  const sy = Math.round((bmp.height - sh) / 2)
+  const scale = Math.min(1, maxSide / Math.max(sw, sh))
+  const canvas = document.createElement("canvas")
+  canvas.width = Math.round(sw * scale)
+  canvas.height = Math.round(sh * scale)
+  canvas.getContext("2d")!.drawImage(bmp, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height)
+  bmp.close()
+  return canvas.toDataURL("image/jpeg", quality)
+}
+
 const easeOut = (x: number) => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3)
 
 /** 진행률 p(0~1)에 따른 확대·이동 — 화면을 항상 꽉 채우도록 1.0 이상으로만 확대 */
@@ -304,12 +339,13 @@ function sceneSource(input: TravelFrameInput, photoId: string, since: number): S
  * 지금 장면의 클립만 장면 시각에 맞춰 둠. 재생 중엔 클립이 스스로 흘러가고 크게 어긋날 때만 맞추며,
  * 클립이 장면보다 짧으면 마지막 프레임에서 멈춘 채 카메라 움직임만 이어짐
  */
-function syncSceneVideos(input: TravelFrameInput, activeId: string, since: number, live: boolean) {
+function syncSceneVideos(input: TravelFrameInput, activeId: string, since: number, live: boolean, rate = 1) {
   input.videos?.forEach((video, id) => {
     if (id !== activeId) {
       if (!video.paused) video.pause()
       return
     }
+    if (video.playbackRate !== rate) video.playbackRate = rate
     const end = Math.max(0, (video.duration || 0) - 0.05)
     const target = Math.min(since, end)
     if (Math.abs(video.currentTime - target) > (live ? 0.3 : 0.04)) video.currentTime = target
@@ -324,7 +360,8 @@ function drawPhoto(
   motion: TravelMotion,
   p: number,
   alpha: number,
-  camera = 1
+  camera = 1,
+  focusX = 0.5
 ) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
@@ -343,7 +380,9 @@ function drawPhoto(
   const dh = ih * cover
   const maxX = (dw - W) / 2
   const maxY = (dh - H) / 2
-  const x = (W - dw) / 2 + Math.max(-maxX, Math.min(maxX, dx * W))
+  // 가로로 남는 사진은 주인공(focusX)이 가운데 오게 자르고, 카메라 이동은 그 안에서만
+  const baseX = Math.min(0, Math.max(W - dw, W / 2 - focusX * dw))
+  const x = Math.min(0, Math.max(W - dw, baseX + Math.max(-maxX, Math.min(maxX, dx * W))))
   const y = (H - dh) / 2 + Math.max(-maxY, Math.min(maxY, dy * H))
   ctx.save()
   ctx.globalAlpha = alpha
@@ -651,17 +690,22 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const scene = variant.scenes[i]!
   const p = (t - start) / Math.max(0.01, end - start)
   const since = t - start
-  syncSceneVideos(input, scene.photoId, since, live)
+  const sceneSec = end - start
+  const clipSince = clipSinceFor(input, scene.photoId, since, sceneSec)
+  syncSceneVideos(input, scene.photoId, clipSince, live, since > 0 ? clipSince / since : 1)
+  const fx = (id: string) => input.focusX?.get(id) ?? 0.5
   const look = lookOf(input.style)
   // AI 클립은 스스로 움직이니 카메라 확대는 절반만 (두 번 움직여 어지럽지 않게)
   const cam = (id: string, src: SceneSource | undefined) => (src && src !== input.images.get(id) ? look.camera * 0.5 : look.camera)
-  const curSrc = sceneSource(input, scene.photoId, since)
-  const cur = () => drawPhoto(ctx, curSrc, scene.motion, p, 1, cam(scene.photoId, curSrc))
+  const curSrc = sceneSource(input, scene.photoId, clipSince)
+  const cur = () => drawPhoto(ctx, curSrc, scene.motion, p, 1, cam(scene.photoId, curSrc), fx(scene.photoId))
 
   if (i > 0 && look.transition !== "cut" && since < FADE_SEC) {
     const prev = variant.scenes[i - 1]!
     const k = easeOut(since / FADE_SEC)
-    const drawPrev = () => drawPhoto(ctx, sceneSource(input, prev.photoId, timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]), prev.motion, 1, 1, look.camera)
+    const prevSec = timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]
+    const drawPrev = () =>
+      drawPhoto(ctx, sceneSource(input, prev.photoId, clipSinceFor(input, prev.photoId, prevSec, prevSec)), prev.motion, 1, 1, look.camera, fx(prev.photoId))
     ctx.save()
     if (look.transition === "slide") {
       ctx.translate(-k * W, 0)
@@ -676,7 +720,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
       cur()
     } else {
       drawPrev()
-      drawPhoto(ctx, sceneSource(input, scene.photoId, since), scene.motion, p, since / FADE_SEC, look.camera)
+      drawPhoto(ctx, curSrc, scene.motion, p, since / FADE_SEC, cam(scene.photoId, curSrc), fx(scene.photoId))
     }
     ctx.restore()
   } else {

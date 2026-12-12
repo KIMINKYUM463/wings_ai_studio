@@ -38,9 +38,10 @@ type ScriptBody = {
 
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
 역할: water(수영장·자쿠지·워터파크·유수풀·스파 등 물놀이), hero(바다뷰·전경·야경 등 압도적인 장면), room(객실·욕실), unique(그 숙소만의 시설·공간), food(식사·카페), around(주변 풍경·관광지)
+focus: 이 사진을 세로 9:16 화면(가로의 약 1/3)으로 자를 때 주인공(탕·수영장·침대·바다 등 note 의 대상)이 통째로 가운데 오는 가로 위치. 0=왼쪽 끝, 1=오른쪽 끝. 기둥·벽·빈 정원보다 주인공 우선.
 motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 넓은 전경은 "slow drone-like push-in toward ..." 처럼 카메라 이동을 쓴다. 사람·물건을 새로 넣지 않는다.
 JSON만 출력:
-{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"motion":"one English sentence"}]}`
+{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0.5,"motion":"one English sentence"}]}`
 
 const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케터다. 사진 순서대로 장면마다 나레이션 한 마디를 쓴다.
 규칙:
@@ -54,6 +55,11 @@ const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케
 - 같은 어미·같은 표현을 연달아 쓰지 않는다. 비슷한 객실 사진이 이어지면 각각 다른 포인트(뷰·크기·침구·채광)를 말한다.
 - 사진 설명·사용자 메모에 없는 시설·가격·혜택은 지어내지 않는다. 가격은 주어졌을 때만 쓴다.
 - 과장 표현(최저가 보장, 무조건, 100%) 금지.
+- 말투: 친구에게 추천하듯 편한 존댓말. 직접 다녀온 척(「다녀왔는데」「저는 ~했어요」) 금지. 듣는 사람을 높이는 「-시-」(쉬실 거예요·즐기실 수 있어요)와 안내문 말(이용할 수 있어요·제공됩니다) 금지 — 그 자리에서 하는 일로 말한다.
+- 시설 이름만 말하지 말고 그래서 얻는 것으로 바꿔 말한다(「사우나가 있어요」 → 「사우나에서 몸 녹이면 피로가 싹 풀려요」). 「감성·힐링·이국적인 분위기」처럼 장면 없는 말 금지.
+- 지명 금지: 도·시·군·동 이름, 관광지·해수욕장 이름, 숙소 상호를 쓰지 않는다. 「산속」「바닷가」「서울에서 2시간」처럼만.
+- 평점, 이용 안내(입실·퇴실 시간, 주차, 추가 요금, 운영 시간), 단점으로 들리는 체감(냄새·소리·좁음)은 쓰지 않는다. 「후기에 ~래요」처럼 남의 말을 전하지 않는다.
+- 「(유료)」인 것은 「포함·무료·챙겨 줘요」처럼 말하지 않는다. 「무료」는 영상 전체에서 두 번까지. 가격을 인원으로 나눠 1인 가격을 계산하지 않는다. 숫자는 아라비아 숫자(13만 원대).
 - headline: 영상 내내 화면 위에 떠 있는 두 줄, 각 14자 이내. 두 번째 줄이 핵심 한 방.
 JSON만 출력: {"headline":["",""],"scenes":[{"n":1,"line":""}, ...장면 수만큼]}`
 
@@ -105,8 +111,8 @@ const PUBLISH_SYSTEM = `너는 한국 인스타그램 릴스·유튜브 쇼츠 �
   4) 빈 줄 뒤 "숙소 정보가 궁금하시면 아무 댓글이나 남겨주세요. DM으로 바로 보내드려요"
   5) "팔로우가 안 되어 있으면 DM이 안 갈 수 있어요"
   6) "급하시면 프로필 링크에서 바로 확인하세요"
-- hashtags: # 없이 8~12개, 여행·숙소 관련 검색어 위주
-- commentKeyword: 댓글로 받을 2~4자 단어 (예: 지역 이름이나 '예약')
+- hashtags: # 없이 7개, 이 순서로: 계절+대상+여행, 핵심 시설, 대상+숙소, 둘째 시설, 셋째 시설, 도 단위 권역+여행(숙소 정보에 지역이 있을 때만, 없으면 국내여행), 계절+숙소 유형 (예: 겨울가족여행, 온수풀, 가족숙소, 노천탕, 키즈풀, 강원도여행, 겨울풀빌라). 시·군 이름과 숙소 이름은 태그로 쓰지 않는다. 「힐링·감성」 금지
+- commentKeyword: 댓글로 받을 2자 이내 단어 — 대본의 핵심 소구점에서 (예: 온천, 풀). 지명 금지. 맞는 말이 없으면 '예약'
 사용자 메모에 없는 사실은 지어내지 않는다.
 JSON만 출력: {"titles":[],"caption":"","hashtags":[],"commentKeyword":""}`
 
@@ -221,7 +227,15 @@ async function classify(body: ClassifyBody, apiKey: AiKeys) {
       const id = str(o.id, 80)
       const role = ROLE_IDS.includes(o.role as TravelPhotoRole) ? (o.role as TravelPhotoRole) : "around"
       const hook = Math.min(10, Math.max(1, Number(o.hook) || 5))
-      return { id, role, note: str(o.note, 40), hook, motion: str(o.motion, 200) }
+      const focus = Number(o.focus)
+      return {
+        id,
+        role,
+        note: str(o.note, 40),
+        hook,
+        motion: str(o.motion, 200),
+        ...(Number.isFinite(focus) ? { focus: Math.min(1, Math.max(0, focus)) } : {}),
+      }
     })
     .filter((p) => known.has(p.id))
   return NextResponse.json({ photos: result })
@@ -276,14 +290,27 @@ async function writePublish(apiKey: AiKeys, brief: string): Promise<TravelPublis
   )
   return {
     titles: (Array.isArray(pub.titles) ? pub.titles : []).map((t) => str(t, 60)).filter(Boolean).slice(0, 3),
-    caption: str(pub.caption, 900),
+    caption: cleanCaption(str(pub.caption, 900)),
     hashtags: (Array.isArray(pub.hashtags) ? pub.hashtags : [])
       .map((t) => str(t, 30).replace(/^#/, "").replace(/\s+/g, ""))
-      .filter(Boolean)
+      .filter((t) => t && !BANNED_TAG.test(t))
       .slice(0, 12),
     commentKeyword: str(pub.commentKeyword, 8) || "링크",
   }
 }
+
+/** maystudio 캡션 규칙: 「힐링」은 휴식으로, 「감성」은 빼기 (막연한 말 대신 장면) */
+function cleanCaption(text: string): string {
+  return text
+    .replace(/힐링하/g, "쉬")
+    .replace(/힐링/g, "휴식")
+    .replace(/\s*감성\s*/g, " ")
+    .replace(/[ 	]{2,}/g, " ")
+    .trim()
+}
+
+/** 막연한 해시태그 (지명·숙소명 태그는 프롬프트에서 막음) */
+const BANNED_TAG = /^(힐링|감성|감성숙소|힐링여행)$/
 
 async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   const info = body.info

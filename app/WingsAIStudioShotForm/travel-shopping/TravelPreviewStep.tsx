@@ -280,6 +280,9 @@ export function TravelPreviewStep({
             commentKeyword: project.publish?.commentKeyword ?? "",
             style,
             logo: logoImg ?? undefined,
+            focusX: new Map(
+              project.photos.flatMap((ph) => (typeof ph.focusX === "number" ? [[ph.id, ph.focusX] as const] : [])),
+            ),
           }
         : null,
     [
@@ -287,6 +290,7 @@ export function TravelPreviewStep({
       images,
       videos,
       timeline,
+      project.photos,
       project.info,
       project.adLabel,
       project.publish?.commentKeyword,

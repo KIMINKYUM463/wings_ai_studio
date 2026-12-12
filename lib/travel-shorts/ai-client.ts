@@ -127,7 +127,7 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   const payload = await Promise.all(
     photos.map(async (p) => ({ id: p.id, dataUrl: await photoToSmallDataUrl(p.blob) }))
   )
-  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string }> }>(
+  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number }> }>(
     { action: "classify", photos: payload }
   )
   const byId = new Map(data.photos.map((p) => [p.id, p]))
@@ -136,7 +136,7 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
     if (!hit) return p
     // 쿠팡에서 받은 객실명 같은 사실 정보는 남기고, AI가 본 장면 설명을 덧붙임
     const note = p.note && hit.note && !p.note.includes(hit.note) ? `${p.note} · ${hit.note}` : hit.note || p.note
-    return { ...p, role: hit.role, note, motionPrompt: hit.motion || p.motionPrompt }
+    return { ...p, role: hit.role, note, motionPrompt: hit.motion || p.motionPrompt, focusX: hit.focus ?? p.focusX }
   })
   const hooks = new Map(data.photos.map((p) => [p.id, p.hook]))
   return opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks)

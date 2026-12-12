@@ -54,6 +54,8 @@ export type TravelPhoto = {
   note?: string
   /** AI 영상화 때 이 사진에서 움직일 것 (영어 한 줄, 예: tubes drift slowly along the lazy river) */
   motionPrompt?: string
+  /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
+  focusX?: number
 }
 
 export type TravelInfo = {
