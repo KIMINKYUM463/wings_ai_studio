@@ -63,20 +63,36 @@ function Find-Py {
   }
   return $null
 }
+$KIT = if ($env:STYLE_LONGFORM_HOME) { $env:STYLE_LONGFORM_HOME } else { Join-Path $env:USERPROFILE '스타일롱폼' }
+function Get-Uv {
+  $u = Get-Command uv -ErrorAction SilentlyContinue
+  if ($u) { return $u.Source }
+  Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
+  $env:Path = "$env:Path;$BIN;$env:USERPROFILE\.cargo\bin"
+  return (Get-Command uv -ErrorAction SilentlyContinue).Source
+}
 $py = Find-Py
 if ($py) {
   $pyArgs = @($py | Select-Object -Skip 1) + @('-X', 'utf8', $BOOT, 'install')
   & $py[0] @pyArgs
 } else {
   Say '  파이썬이 없어서 uv 로 받아 씁니다' Gray
-  $uv = Get-Command uv -ErrorAction SilentlyContinue
-  if (-not $uv) {
-    Invoke-RestMethod https://astral.sh/uv/install.ps1 | Invoke-Expression
-    $env:Path = "$env:Path;$BIN;$env:USERPROFILE\.cargo\bin"
-  }
-  & uv run --no-project --python 3.12 -- python -X utf8 $BOOT install
+  & (Get-Uv) run --no-project --python 3.12 -- python -X utf8 $BOOT install
 }
-if ($LASTEXITCODE -ne 0) { Fail "키트 설치가 끝나지 않았어요 (코드 $LASTEXITCODE). 같은 명령을 다시 실행하면 받은 부분부터 이어서 해요." }
+$code = $LASTEXITCODE
+# 가상환경(.venv)을 못 만든 컴퓨터(백신·파이썬 설치 상태 등): uv 로 따로 만들고 키트 설치를 이어서 한다
+$VENV = Join-Path $KIT 'mg-pipeline\.venv'
+$VPY = Join-Path $VENV 'Scripts\python.exe'
+if ($code -ne 0 -and (Test-Path (Join-Path $KIT 'setup.py')) -and -not (Test-Path $VPY)) {
+  Say '  가상환경을 다른 방법(uv)으로 다시 만들어 볼게요' Yellow
+  $uv = Get-Uv
+  if ($uv) {
+    Remove-Item $VENV -Recurse -Force -ErrorAction SilentlyContinue
+    & $uv venv --python 3.12 --seed $VENV
+    if (Test-Path $VPY) { & $VPY -X utf8 (Join-Path $KIT 'setup.py'); $code = $LASTEXITCODE }
+  }
+}
+if ($code -ne 0) { Fail "키트 설치가 끝나지 않았어요 (코드 $code). 같은 명령을 다시 실행하면 받은 부분부터 이어서 해요." }
 
 # 4-2. Gemini 키 등록 — 갤러리 [API 키 설정]에서 받은 설치 파일이면 키가 이미 들어 있다(WINGS_GEMINI_KEY)
 Write-Host ''; Write-Host '[키] Gemini API 키 등록' -ForegroundColor Yellow
@@ -92,7 +108,6 @@ if (-not $global:WingsVoiceOk) { Say '  무료 목소리는 이번에 설치하�
 
 # 5. 작업 폴더에서 Claude 열기
 Step 5 '준비 끝 — Claude 열기'
-$KIT = if ($env:STYLE_LONGFORM_HOME) { $env:STYLE_LONGFORM_HOME } else { Join-Path $env:USERPROFILE '스타일롱폼' }
 Say ''
 Say '========================================================' Cyan
 Say ' 설치가 끝났어요! 이제 새 창에 Claude 가 열립니다.' Cyan
