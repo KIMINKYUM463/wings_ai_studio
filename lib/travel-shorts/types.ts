@@ -207,10 +207,17 @@ export type TravelVoiceSettings = {
 export const TRAVEL_NO_VOICE = "none"
 export const TRAVEL_LENGTH_PRESETS = [12, 20, 40] as const
 
-/** 나레이션 없이 배경음만 — 장면을 목표 길이에 고르게 나눔 (장면이 많으면 minSec 만큼은 보여 줌) */
+/**
+ * 나레이션 없이 배경음만 — 장면을 목표 길이에 나눔 (장면이 많으면 minSec 만큼은 보여 줌).
+ * 시간이 넉넉하면 첫 장면(훅)은 짧게, 마지막 장면(댓글 유도)은 길게
+ */
 export function equalSceneTimes(count: number, totalSec: number, minSec: number): Array<[number, number]> {
   const len = Math.max(minSec, totalSec / Math.max(1, count))
-  return Array.from({ length: count }, (_, i) => [i * len, (i + 1) * len] as [number, number])
+  const weights = Array.from({ length: count }, (_, i) => (count < 3 ? 1 : i === 0 ? 0.8 : i === count - 1 ? 1.3 : 1))
+  const unit = (len * count) / weights.reduce((a, b) => a + b, 0)
+  const lens = unit * 0.8 >= minSec * 0.95 ? weights.map((w) => w * unit) : weights.map(() => len)
+  let t = 0
+  return lens.map((l) => [t, (t += l)] as [number, number])
 }
 
 export type TravelAudio = {

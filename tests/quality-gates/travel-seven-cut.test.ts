@@ -26,7 +26,11 @@ test("물놀이가 없으면 시선 강탈 사진으로, 칸이 모자라면 남
 
 test("배경음만 모드: 장면을 목표 길이에 고르게 나누고 너무 짧게는 안 자름", () => {
   const t = equalSceneTimes(4, 20, 2.3)
-  assert.deepEqual(t, [[0, 5], [5, 10], [10, 15], [15, 20]])
+  assert.ok(Math.abs(t[3]![1] - 20) < 1e-9)
+  assert.ok(t[0]![1] - t[0]![0] < t[1]![1] - t[1]![0], "첫 장면(훅)이 더 짧음")
+  assert.ok(t[3]![1] - t[3]![0] > t[1]![1] - t[1]![0], "마지막 장면이 더 김")
+  const seven = equalSceneTimes(7, 20, 2.3)
+  assert.ok(Math.abs(seven[6]![1] - 20) < 1e-9)
   const short = equalSceneTimes(7, 12, 2.3)
   assert.equal(short.length, 7)
   assert.ok(Math.abs(short[6]![1] - 7 * 2.3) < 1e-9)
