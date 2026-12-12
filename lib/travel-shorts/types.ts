@@ -358,7 +358,7 @@ export function splitCaption(line: string): string[] {
   const merged: string[] = []
   for (const p of pieces) {
     const prev = merged[merged.length - 1]
-    if (prev !== undefined && (chars(p) <= CAPTION_CHUNK_TINY || chars(prev) <= CAPTION_CHUNK_TINY)) merged[merged.length - 1] = `${prev} ${p}`
+    if (prev !== undefined && (chars(p) <= CAPTION_CHUNK_TINY || chars(prev) <= CAPTION_CHUNK_TINY)) merged[merged.length - 1] = `${prev}\n${p}`
     else merged.push(p)
   }
   // 장면당 3조각까지 — 넘치면 가장 짧은 이웃끼리 합침

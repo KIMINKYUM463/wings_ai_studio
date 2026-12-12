@@ -37,7 +37,7 @@ test("말자막: 14자 넘으면 어절로 나누고 짧은 조각은 붙이고 
   const long = splitCaption("따뜻한 물에 몸 담그고\n피로를 녹여보세요\n방 다 차기 전에\n저장해 두세요")
   assert.ok(long.length <= 3, long.join("|"))
   assert.ok(splitCaption("바다와 하늘이 한눈에 들어오는 인피니티풀에서 하루 종일 놀아요").every((c) => c.replace(/\s/g, "").length <= 14))
-  assert.deepEqual(splitCaption("와\n여기 국내라고요?"), ["와 여기 국내라고요?"])
+  assert.deepEqual(splitCaption("와\n여기 국내라고요?"), ["와\n여기 국내라고요?"])
 })
 
 test("말자막 시간: 장면 안에 꽉 차고, 마지막 조각은 최소 시간 보장, 모자라면 합침", () => {
