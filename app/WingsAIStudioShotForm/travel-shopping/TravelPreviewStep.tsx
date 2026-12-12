@@ -343,13 +343,19 @@ export function TravelPreviewStep({
     abortRef.current = controller;
     setExporting(0);
     try {
-      const { blob, ext } = await recordTravelVideo({
+      const { blob, ext, fps } = await recordTravelVideo({
         input: frameInput,
         audioBlob: audio?.blob ?? null,
         onProgress: (r) => setExporting(Math.min(1, r)),
         signal: controller.signal,
       });
       downloadBlob(blob, `${project.name || "travel-shorts"}.${ext}`);
+      if (fps < 24)
+        setError(
+          fps === 0
+            ? "저장하는 동안 이 탭이 가려져서 영상이 끊겼을 수 있어요. 올릴 영상은 '고화질 저장'으로 받아 주세요."
+            : `이 PC에서는 초당 ${Math.round(fps)}장밖에 못 그려서 영상이 끊겨 보일 수 있어요. 올릴 영상은 '고화질 저장'으로 받아 주세요.`,
+        );
     } catch (e) {
       if ((e as Error).name !== "AbortError")
         setError(e instanceof Error ? e.message : "영상 저장 실패");
@@ -806,7 +812,7 @@ export function TravelPreviewStep({
 
         <StepCard
           title="내보내기"
-          description="고화질 저장은 클라우드 PC가 1080×1920 30fps로 다시 그려요(1~3분, 다른 탭을 봐도 돼요). 빠른 저장은 이 PC에서 실제 길이만큼 녹화해요."
+          description="고화질 저장은 클라우드 PC가 1080×1920 30fps로 다시 그려요(1~3분, 다른 탭을 봐도 돼요). 빠른 저장은 이 PC에서 실제 길이만큼 녹화해요(확인용 · 저장하는 동안 탭을 그대로 두세요)."
         >
           <div className="flex flex-wrap gap-2">
             {cloud === null ? (

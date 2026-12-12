@@ -846,7 +846,7 @@ export async function recordTravelVideo(args: {
   audioBlob: Blob | null
   onProgress?: (ratio: number) => void
   signal?: AbortSignal
-}): Promise<{ blob: Blob; ext: "mp4" | "webm" }> {
+}): Promise<{ blob: Blob; ext: "mp4" | "webm"; fps: number }> {
   const { input, audioBlob, onProgress, signal } = args
   const canvas = document.createElement("canvas")
   canvas.width = TRAVEL_CANVAS_W
@@ -887,9 +887,13 @@ export async function recordTravelVideo(args: {
   source?.start()
   const sfxNodes = sfxBuffers && dest ? scheduleSfx(audioCtx, dest, sfxBuffers, input.timeline, t0) : []
 
+  // 실제로 그린 장 수 — 이 PC가 느리거나 탭이 가려지면 30 보다 한참 낮아짐
+  let drawn = 0
+  let hidden = false
   await new Promise<void>((resolve) => {
     // setInterval·rAF는 창이 비활성이면 느려져 녹화가 끊김 → Worker 타이머
     const stop = startRenderTicker(() => {
+      if (document.visibilityState === "hidden") hidden = true
       const t = audioCtx.currentTime - t0
       if (signal?.aborted || t >= duration + 0.15) {
         stop()
@@ -897,6 +901,7 @@ export async function recordTravelVideo(args: {
         return
       }
       drawTravelFrame(ctx, input, Math.min(t, duration - 0.001), true)
+      drawn += 1
       onProgress?.(t / duration)
     }, 30)
   })
@@ -914,5 +919,6 @@ export async function recordTravelVideo(args: {
     recorderContainerMime(recorder, mime),
     duration
   )
-  return { blob, ext: extension }
+  // 탭이 가려지면 캔버스 캡처가 멈춰 그린 장 수와 달리 영상이 끊김
+  return { blob, ext: extension, fps: hidden ? 0 : drawn / Math.max(0.01, duration) }
 }
