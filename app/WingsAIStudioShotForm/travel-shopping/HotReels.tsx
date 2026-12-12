@@ -47,7 +47,11 @@ export function HotReels({ onPickStay }: { onPickStay?: (name: string) => void }
     try {
       const res = await fetch("/api/shotform/travel-shorts/reels", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        // 설정에 저장한 TikHub 키를 쇼핑 숏폼 v2 와 같은 헤더로 (서버 키가 없을 때 씀)
+        headers: {
+          "Content-Type": "application/json",
+          "x-wings-tikhub-key": localStorage.getItem("shotform_tikhub_api_key")?.trim() ?? "",
+        },
         body: JSON.stringify({ action: "collect" }),
       });
       const s = (await res.json().catch(() => ({}))) as { skipped?: boolean; lastError?: string | null; error?: string };
