@@ -18,8 +18,11 @@ import {
 import { TRAVEL_LOOKS, type TravelInfo, type TravelScriptVariant, type TravelStyle } from "@/lib/travel-shorts/types"
 
 const FPS = 30
-/** 쇼츠·릴스 기준 음량 — 음성 엔진마다 크기가 달라 마지막에 맞춤. asetpts: loudnorm 이 끝부분에 남기는 0.1초 빈틈 제거 */
-const LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,asetpts=N/SR/TB"
+/**
+ * 쇼츠·릴스 기준 음량 — 음성 엔진마다 크기가 달라 마지막에 맞춤. alimiter: 효과음이 배경음과 겹칠 때 생기는 찢어짐(클리핑) 방지.
+ * asetpts: loudnorm 이 끝부분에 남기는 0.1초 빈틈 제거
+ */
+const LOUDNESS = "loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000,alimiter=limit=0.8:level=0,asetpts=N/SR/TB"
 const MAX_SEC = 180
 const MAX_ASSET_BYTES = 300 * 1024 * 1024
 const PUBLIC = path.join(process.cwd(), "public")

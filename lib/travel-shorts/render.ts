@@ -63,7 +63,7 @@ type Look = {
 
 /** maystudio remotion/theme.ts 수치를 캔버스로 옮김 */
 const LOOKS: Record<TravelLookId, Look> = {
-  clean: { font: FONT, weight: 800, size: 74, centerY: 0.46, stroke: 0, glow: 14, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 0.7, minimal: true, adCorner: true },
+  clean: { font: FONT, weight: 800, size: 84, centerY: 0.46, stroke: 0, glow: 14, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 0.7, minimal: true, adCorner: true },
   deal: { font: DISPLAY, weight: 400, size: 74, centerY: 0.66, stroke: 14, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: true, transition: "slide", camera: 1.5 },
   emotional: { font: SERIF, weight: 800, size: 64, centerY: 0.66, stroke: 0, glow: 24, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: true, transition: "fade", camera: 0.8 },
   luxury: { font: FONT, weight: 600, size: 60, centerY: 0.68, stroke: 0, glow: 18, color: "#f6ebd9", letterSpacing: 2, accent: "#d8b46a", headline: true, transition: "wipe", camera: 0.8 },
@@ -382,6 +382,11 @@ function lookText(ctx: CanvasRenderingContext2D, text: string, x: number, y: num
     ctx.strokeText(text, x, y)
     ctx.fillStyle = fill
     ctx.fillText(text, x, y)
+    // 밝은 배경(흰 건물·흐린 하늘)에서도 글자 가장자리가 보이게 짧은 그림자를 한 번 더
+    ctx.shadowColor = "rgba(0,0,0,0.45)"
+    ctx.shadowBlur = 4 * u
+    ctx.shadowOffsetY = 2 * u
+    ctx.fillText(text, x, y)
     ctx.restore()
     return
   }
@@ -481,7 +486,7 @@ function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: num
 /** 오른쪽 위 작은 '광고' 글씨 (인스타 여행 계정들이 쓰는 방식) */
 function drawAdCorner(ctx: CanvasRenderingContext2D, u: number) {
   ctx.save()
-  ctx.font = `700 ${30 * u}px ${FONT}`
+  ctx.font = `700 ${32 * u}px ${FONT}`
   ctx.textAlign = "right"
   ctx.textBaseline = "top"
   ctx.shadowColor = "rgba(0,0,0,0.7)"
