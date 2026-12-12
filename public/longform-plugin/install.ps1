@@ -57,8 +57,8 @@ Step 4 '키트 받기·설치 (약 300MB, 10~20분)'
 function Find-Py {
   foreach ($c in @(@('py', '-3'), @('python'))) {
     $cmd = Get-Command $c[0] -ErrorAction SilentlyContinue
-    if (-not $cmd -or $cmd.Source -like '*WindowsApps*') { continue }   # 스토어 바로가기는 진짜 파이썬이 아님
-    $args2 = @($c | Select-Object -Skip 1) + @('-c', 'import sys;print(sys.version_info>=(3,8))')
+    if (-not $cmd -or $cmd.Source -like '*WindowsApps*') { continue }   # 스토어 바로가기는 진짜 파이썬이 아님 · 3.14 는 키트 명령 해석(argparse)이 깨져 uv 3.12 로
+    $args2 = @($c | Select-Object -Skip 1) + @('-c', 'import sys;print((3,8)<=sys.version_info[:2]<(3,14))')
     try { if ((& $c[0] @args2 2>$null) -eq 'True') { return , $c } } catch {}
   }
   return $null
