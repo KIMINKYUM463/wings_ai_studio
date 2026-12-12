@@ -1,5 +1,6 @@
 /** AI 여행쇼핑숏폼 — 숙소·여행상품 사진 몇 장으로 세로 숏폼을 만드는 프로젝트 데이터 */
 
+import { subtitleChunks } from "./may/script.ts"
 export type TravelStep = "info" | "photos" | "script" | "voice" | "preview"
 
 export const TRAVEL_STEPS: Array<{ id: TravelStep; label: string; description: string }> = [
@@ -73,6 +74,10 @@ export type TravelInfo = {
   highlights: string
   /** 영상·자막에서 숙소명·지역을 빼고 댓글로 유도 */
   hideName: boolean
+  /** 레퍼런스 대본: 이 숙소로 조회수가 가장 높았던 릴스의 받아쓰기 (maystudio refScript) */
+  refScript?: string
+  /** 직접 다녀온 숙소면 경험담 말투, 아니면 추천 말투 */
+  visited?: boolean
 }
 
 export type TravelScene = {
@@ -187,6 +192,8 @@ export function recommendHookAngles(info: Pick<TravelInfo, "priceText" | "highli
 
 export type TravelScriptVariant = {
   angle: TravelAngle
+  /** 목소리 영상: maystudio 대본 유형 (lib/travel-shorts/may/script SCRIPT_FRAMES) */
+  frame?: string
   /** 화면 상단 고정 두 줄 */
   headline: [string, string]
   scenes: TravelScene[]
@@ -358,15 +365,9 @@ const chars = (s: string) => s.replace(/\s/g, "").length
 export function splitCaption(line: string): string[] {
   const pieces: string[] = []
   for (const row of line.split("\n").map((r) => r.trim()).filter(Boolean)) {
-    let cur = ""
-    for (const word of row.split(/\s+/)) {
-      const next = cur ? `${cur} ${word}` : word
-      if (cur && chars(next) > CAPTION_CHUNK_MAX) {
-        pieces.push(cur)
-        cur = word
-      } else cur = next
-    }
-    if (cur) pieces.push(cur)
+    // 긴 줄은 maystudio 자막 끊기(조사·어미 뒤에서 끊고 「먹을 / 수」「딱 / 좋은」은 안 끊음)
+    if (chars(row) > CAPTION_CHUNK_MAX) pieces.push(...subtitleChunks(row, CAPTION_CHUNK_MAX))
+    else pieces.push(row)
   }
   const merged: string[] = []
   for (const p of pieces) {

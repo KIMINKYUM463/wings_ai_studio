@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server"
+import type { TravelScene } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -7,6 +8,27 @@ import type {
 } from "@/lib/travel-shorts/types"
 import { STAY_PROOF_PATTERN, TRAVEL_HOOK_ANGLES, TRAVEL_MAX_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
 import { fetchCoupangTravelProduct } from "@/lib/travel-shorts/coupang-travel"
+import {
+  MAY_POLISH_PROMPT,
+  CLAUDE_STYLE_SYSTEM_PROMPT,
+  MAY_CAPTION_SYSTEM,
+  MAY_COVER_SYSTEM,
+  MAY_MAX_CHARS,
+  MAY_SHORTEN_PROMPT,
+  SCRIPT_FRAMES,
+  buildMayUserPrompt,
+  cleanCoverText,
+  cleanScript,
+  commentLines,
+  distributeScript,
+  fillScenes,
+  pickKeyword,
+  scriptChars,
+  tidyMayText,
+  type ScriptFrame,
+} from "@/lib/travel-shorts/may/script"
+import { SHOT_MATCH_PROMPT, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
+import { PHOTO_PROMPTS_PROMPT, parsePhotoPrompts, photoPromptLines, reelPhotos } from "@/lib/travel-shorts/may/photo-prompts"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
 const ROLE_IDS = TRAVEL_PHOTO_ROLES.map((r) => r.id)
@@ -15,6 +37,15 @@ const DEFAULT_ANGLES: TravelAngle[] = ["twist", "condition", "secret"]
 type ImportBody = { action: "import"; url?: string; openaiApiKey?: undefined }
 
 type AiKeys = { openai?: string; gemini?: string }
+
+/** maystudio shot-match(문장↔사진) · photo-prompts(사진별 영상 움직임) — 사진을 보고 고름 */
+type MediaBody = {
+  action: "shotmatch" | "photoprompts"
+  openaiApiKey?: string
+  geminiApiKey?: string
+  photos?: Array<{ id: string; dataUrl: string; role: TravelPhotoRole; note?: string }>
+  scenes?: TravelScene[]
+}
 
 /** 검수 메모(한국어) → 영상 AI 에 붙일 영어 지시 한 줄 */
 type TranslateBody = { action: "translate"; openaiApiKey?: string; geminiApiKey?: string; text?: string }
@@ -37,12 +68,14 @@ type ScriptBody = {
   formula?: string
   /** 나레이션 없이 배경음만 — 자막으로만 읽히니 더 짧게 */
   bgmOnly?: boolean
+  /** 목소리 영상: maystudio 대본 유형(SCRIPT_FRAMES) — 버전마다 하나 */
+  frames?: string[]
 }
 
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
 역할: water(수영장·자쿠지·워터파크·유수풀·스파 등 물놀이), hero(바다뷰·전경·야경 등 압도적인 장면), room(객실·욕실), unique(그 숙소만의 시설·공간), food(식사·카페), around(주변 풍경·관광지)
 focus: 이 사진을 세로 9:16 화면(가로의 약 1/3)으로 자를 때 주인공(탕·수영장·침대·바다 등 note 의 대상)이 통째로 가운데 오는 가로 위치. 0=왼쪽 끝, 1=오른쪽 끝. 기둥·벽·빈 정원보다 주인공 우선.
-motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 넓은 전경은 "slow drone-like push-in toward ..." 처럼 카메라 이동을 쓴다. 사람·물건을 새로 넣지 않는다.
+motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 스스로 움직이는 것(김·물·불·파도)이 없으면 카메라가 천천히, 눈에 보이게 움직인다(slow push-in, slow truck sideways, slow orbit, slow rise up, slow pull-back, slow tilt down, slow pan 중 하나). 커튼은 움직이지 않는다. 드론·낙엽·떠다니는 입자 금지. 사람·물건을 새로 넣지 않는다.
 JSON만 출력:
 {"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0.5,"motion":"one English sentence"}]}`
 
@@ -123,7 +156,15 @@ type ChatPart = { type: "text"; text: string } | { type: "image_url"; image_url:
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ChatPart[] }
 
 /** OpenAI 를 먼저 쓰고, 키가 없거나 실패(만료 키 등)하면 Gemini 로 같은 요청을 보냄 */
-async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number) {
+async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number, opts: { pro?: boolean } = {}) {
+  // 대본은 상위 모델 먼저 (maystudio 방식), 안 되면 평소 모델
+  if (opts.pro && keys.gemini) {
+    try {
+      return await callGemini(keys.gemini, messages, maxTokens + 2048, "gemini-2.5-pro")
+    } catch {
+      // 아래 평소 경로로
+    }
+  }
   if (keys.openai) {
     try {
       return await callOpenAi(keys.openai, messages, maxTokens)
@@ -139,7 +180,7 @@ async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number) 
   }
 }
 
-async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: number) {
+async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: number, model = "gemini-2.5-flash") {
   const system = messages.filter((m) => m.role === "system").map((m) => m.content as string).join("\n\n")
   const parts = messages
     .filter((m) => m.role !== "system")
@@ -154,7 +195,7 @@ async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: nu
       const [, mimeType = "image/jpeg", data = ""] = p.image_url.url.match(/^data:([^;]+);base64,(.*)$/) ?? []
       return { inlineData: { mimeType, data } }
     })
-  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent", {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -164,7 +205,8 @@ async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: nu
         temperature: 0.7,
         maxOutputTokens: maxTokens,
         responseMimeType: "application/json",
-        thinkingConfig: { thinkingBudget: 0 },
+        // pro 는 생각을 끌 수 없음
+        thinkingConfig: { thinkingBudget: model.includes("pro") ? 2048 : 0 },
       },
     }),
   })
@@ -249,7 +291,7 @@ function sceneLine(item: unknown): string {
   return str(value, 60).replace(/\\n/g, "\n")
 }
 
-type ParsedVariant = { angle: TravelAngle; headline: [string, string]; lines: string[] }
+type ParsedVariant = { angle: TravelAngle; frame?: ScriptFrame; headline: [string, string]; lines: string[] }
 
 /** 한 버전씩 따로 요청 — 장면이 빠지면 한 번 더 시도하고, 그래도 안 되면 그 버전만 빼고 반환 */
 async function writeVariant(
@@ -315,6 +357,160 @@ function cleanCaption(text: string): string {
 /** 막연한 해시태그 (지명·숙소명 태그는 프롬프트에서 막음) */
 const BANNED_TAG = /^(힐링|감성|감성숙소|힐링여행)$/
 
+/** 대본 유형 → 화면에 보일 훅 접근 (예전 프로젝트와 같은 칸에 저장) */
+const FRAME_ANGLE: Record<ScriptFrame, TravelAngle> = {
+  auto: "proof",
+  E: "condition",
+  A: "price",
+  B: "price",
+  C: "empathy",
+  D: "secret",
+  O: "compare",
+  G: "numbers",
+  K: "story",
+  S: "story",
+}
+
+function pickFrames(raw: unknown, hasRef: boolean): ScriptFrame[] {
+  const known = new Set<string>(SCRIPT_FRAMES)
+  const picked = [...new Set((Array.isArray(raw) ? raw : []).filter((f): f is ScriptFrame => known.has(f as string)))].slice(0, 3)
+  if (picked.length) return picked
+  return hasRef ? ["auto", "E", "D"] : ["auto", "E", "O"]
+}
+
+async function askScript(apiKey: AiKeys, user: string): Promise<string> {
+  const raw = await callAi(
+    apiKey,
+    [
+      { role: "system", content: CLAUDE_STYLE_SYSTEM_PROMPT },
+      { role: "user", content: `${user}\n\nJSON만 출력: {"script":"대본"}` },
+    ],
+    900,
+    { pro: true }
+  )
+  return cleanScript(str(raw.script, 600))
+}
+
+/**
+ * maystudio 목소리 대본 (writeMayScript): 한 덩어리 대본 → 소리 내어 다듬기 → 125자 넘으면 줄이기 →
+ * 문장 단위로 장면에 나눔. 장면보다 문장이 적으면 남는 장면은 자막 없이 사진만.
+ */
+async function writeMayVariant(
+  apiKey: AiKeys,
+  frame: ScriptFrame,
+  info: TravelInfo,
+  photos: Array<{ note?: string }>
+): Promise<ParsedVariant | null> {
+  let script = await askScript(
+    apiKey,
+    buildMayUserPrompt(
+      { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes: photos.map((p) => p.note ?? "") },
+      frame
+    )
+  )
+  if (!script) return null
+  const polished = await askScript(apiKey, `${MAY_POLISH_PROMPT}\n\n${script}`).catch(() => "")
+  if (polished) script = polished
+  if (scriptChars(script) > MAY_MAX_CHARS) {
+    const shorter = await askScript(apiKey, `${MAY_SHORTEN_PROMPT}\n\n${script}`).catch(() => "")
+    if (shorter) script = shorter
+  }
+  script = tidyMayText(script)
+  const name = info.placeName.trim()
+  if (info.hideName && name.length >= 2 && script.includes(name)) script = script.split(name).join("여기")
+  const ids = photos.map((_, i) => String(i))
+  const { lines: byId } = distributeScript(script, ids)
+  const lines = fillScenes(ids.map((id) => byId[id] ?? ""), ids.length)
+  const cover = await writeCover(apiKey, info.refScript ?? "", script, info.highlights)
+  const [h1 = "", h2 = ""] = (cover ?? "").split("\n")
+  return { angle: FRAME_ANGLE[frame], frame, headline: [h1, h2], lines }
+}
+
+/** 썸네일 문구 2줄 (maystudio writeCoverText) — 3번까지 다시 */
+async function writeCover(apiKey: AiKeys, ref: string, script: string, features: string): Promise<string | null> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const raw = await callAi(
+      apiKey,
+      [
+        { role: "system", content: MAY_COVER_SYSTEM },
+        {
+          role: "user",
+          content: `${ref.trim() ? `[레퍼런스 대본(조회 1등 릴스)]\n${ref.trim().slice(0, 600)}\n\n` : ""}[우리 대본]\n${script}\n\n[숙소 정보]\n${features.replace(/\n+/g, ", ")}\n\nJSON만 출력: {"lines":["1줄","2줄"]}`,
+        },
+      ],
+      200
+    ).catch(() => ({}) as Record<string, unknown>)
+    // 모델이 한 줄에 「1줄 / 2줄」을 넣기도 함 → 빗금도 줄바꿈으로
+    const lines = (Array.isArray(raw.lines) ? raw.lines.map((l) => str(l, 30)) : []).flatMap((l) => l.split(/\s*\/\s*/))
+    const text = cleanCoverText(lines.join("\n"))
+    if (text) return text
+  }
+  return null
+}
+
+/** 릴스 캡션 (maystudio writeCaption): 💙 훅 / 요약 / ✔ 3줄 / 마무리 / 📌⚠️ 고정 줄 + 해시태그 7개 */
+async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo): Promise<{ caption: string; hashtags: string[] } | null> {
+  const user = [
+    `[대본]\n${script}`,
+    `[숙소 정보]\n지역: ${info.region || "(없음 — 권역 태그 대신 「국내여행」)"}\n특징: ${info.highlights.replace(/\n+/g, ", ")}\n판매가: ${info.priceText}`,
+    `직접 다녀온 숙소: ${info.visited ? "예" : "아니오"}`,
+  ].join("\n\n")
+  const paid = info.highlights.split(/\n+|,/).filter((f) => /\(유료\)/.test(f)).map((f) => f.replace(/\(유료\)/, "").trim()).filter(Boolean)
+  type Ans = { hook: string; summary: string; checks: string[]; closing: string[]; hashtags: string[] }
+  let a: Ans | null = null
+  for (let attempt = 0; attempt < 3 && !a; attempt += 1) {
+    const raw = await callAi(apiKey, [{ role: "system", content: MAY_CAPTION_SYSTEM }, { role: "user", content: user }], 900).catch(
+      () => ({}) as Record<string, unknown>
+    )
+    const arr = (v: unknown, max: number) => (Array.isArray(v) ? v.map((x) => str(x, max)).filter(Boolean) : [])
+    const c: Ans = { hook: str(raw.hook, 80), summary: str(raw.summary, 400), checks: arr(raw.checks, 60), closing: arr(raw.closing, 60), hashtags: arr(raw.hashtags, 30) }
+    if (!c.hook || !c.summary || c.checks.length < 2) continue
+    const body = [c.hook, c.summary, ...c.checks, ...c.closing].join(" ")
+    const sellsPaid = paid.some((w) => new RegExp(`${w}[^.]{0,8}(까지|포함|무료|챙겨|제공)`).test(body))
+    if ((!sellsPaid && !/힐링|감성|느낌|완벽/.test(body)) || attempt === 2) a = c
+  }
+  if (!a) return null
+  const lines = [
+    `💙 ${tidyMayText(a.hook).replace(/^💙\s*/, "")}`,
+    tidyMayText(a.summary),
+    "",
+    ...a.checks.slice(0, 3).map((c) => `✔ ${tidyMayText(c).replace(/^✔\s*/, "")}`),
+    "",
+    ...a.closing.slice(0, 2).map(tidyMayText),
+    "",
+    ...commentLines(),
+  ]
+  const hashtags = a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter((t) => t && !BANNED_TAG.test(t)).slice(0, 7)
+  return { caption: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), hashtags }
+}
+
+const visionParts = (photos: Array<{ dataUrl: string }>): ChatPart[] =>
+  photos.flatMap((p, i) => [
+    { type: "text", text: `index ${i}` } as ChatPart,
+    { type: "image_url", image_url: { url: p.dataUrl, detail: "low" } } as ChatPart,
+  ])
+
+async function shotMatch(body: MediaBody, keys: AiKeys) {
+  const photos = (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS).filter((p) => p.id && p.dataUrl)
+  const scenes = body.scenes ?? []
+  if (photos.length < 2 || !scenes.length) return NextResponse.json({ picks: {} })
+  const { lines, names } = shotMatchInputs(scenes, photos)
+  // 첫 장면 사진도 AI가 고름 (첫 문장 소구점을 가장 잘 보여 주는 사진이 커버)
+  const raw = await callAi(keys, [{ role: "user", content: [{ type: "text", text: `${SHOT_MATCH_PROMPT(lines, names, -1)}` }, ...visionParts(photos)] }], 800)
+  return NextResponse.json({ picks: parseShotPicks(raw) })
+}
+
+async function photoPrompts(body: MediaBody, keys: AiKeys) {
+  const used = reelPhotos(body.scenes ?? [], (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS).filter((p) => p.id && p.dataUrl))
+  if (!used.length) return NextResponse.json({ prompts: {} })
+  const raw = await callAi(
+    keys,
+    [{ role: "user", content: [{ type: "text", text: PHOTO_PROMPTS_PROMPT(photoPromptLines(used)) }, ...visionParts(used.map((u) => u.photo))] }],
+    1400
+  )
+  return NextResponse.json({ prompts: Object.fromEntries(parsePhotoPrompts(raw, used)) })
+}
+
 async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   const info = body.info
   const photos = (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS)
@@ -338,20 +534,32 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   // 7장 공식 흐름은 대본에만 (업로드 문구에 섞이지 않게)
   const scriptBrief = [brief, body.formula === "seven" ? SEVEN_CUT_RULES : "", body.bgmOnly ? BGM_ONLY_RULES : ""].filter(Boolean).join("\n\n")
   const maxSceneChars = body.bgmOnly ? 22 : 34
+  // 목소리 영상은 maystudio 대본(한 덩어리 → 장면 나눔), 배경음만 영상은 장면별 짧은 자막
+  const voice = !body.bgmOnly
   const [publish, ...drafts] = await Promise.all([
     writePublish(apiKey, brief),
-    ...pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, scriptBrief, photos.length, maxSceneChars)),
+    ...(voice
+      ? pickFrames(body.frames, Boolean(info.refScript?.trim())).map((frame) => writeMayVariant(apiKey, frame, info, photos).catch(() => null))
+      : pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, scriptBrief, photos.length, maxSceneChars))),
   ])
   const variants = drafts.filter((v): v is ParsedVariant => v !== null)
   if (!variants.length) {
     return NextResponse.json({ error: "대본을 만들지 못했습니다. 다시 시도해 주세요." }, { status: 422 })
+  }
+  if (voice) {
+    // 캡션은 첫 대본으로 (maystudio: 대본을 보고 캡션을 씀), 댓글 키워드는 대본의 핵심 소구점 단어
+    const script = variants[0]!.lines.filter(Boolean).join(" ")
+    const may = await writeMayCaption(apiKey, script, info).catch(() => null)
+    if (may) Object.assign(publish, may)
+    const kw = pickKeyword(script)
+    if (kw) publish.commentKeyword = kw
   }
   return NextResponse.json({ variants, publish })
 }
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -366,6 +574,8 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "classify") return await classify(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)
+    if (body.action === "shotmatch") return await shotMatch(body, apiKey)
+    if (body.action === "photoprompts") return await photoPrompts(body, apiKey)
     if (body.action === "translate") {
       const text = str(body.text, 300)
       if (!text) return NextResponse.json({ text: "" })

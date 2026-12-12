@@ -16,7 +16,7 @@ import {
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TRAVEL_AFFILIATE_DISCLOSURE, translateReviewNote } from "@/lib/travel-shorts/ai-client";
+import { TRAVEL_AFFILIATE_DISCLOSURE, translateReviewNote, writeTravelMotionPrompts } from "@/lib/travel-shorts/ai-client";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { TravelClipReview } from "./TravelClipReview";
 import { renderTravelInCloud } from "@/lib/travel-shorts/cloud-render";
@@ -419,7 +419,19 @@ export function TravelPreviewStep({
         extraById.set(p.id, [travelFixText(p.review?.fixes), note].filter(Boolean).join(" "));
       }
     }
-    const targets = redo ? redoPhotos.map((ph) => ({ ...ph, video: undefined })) : usedPhotos;
+    let targets = redo ? redoPhotos.map((ph) => ({ ...ph, video: undefined })) : usedPhotos;
+    if (!redo) {
+      // maystudio: 대본 줄과 사진을 같이 보고 사진마다 움직임 한 줄 (카메라 이동을 영상 전체에 섞음)
+      setAnimating("움직임 정하는 중");
+      const prompts = await writeTravelMotionPrompts(usedPhotos.filter((p) => !p.video), variant);
+      if (prompts.size) {
+        targets = targets.map((ph) => (prompts.has(ph.id) ? { ...ph, motionPrompt: prompts.get(ph.id) } : ph));
+        update((p) => ({
+          ...p,
+          photos: p.photos.map((ph) => (prompts.has(ph.id) ? { ...ph, motionPrompt: prompts.get(ph.id) } : ph)),
+        }));
+      }
+    }
     const total = targets.filter((p) => !p.video).length;
     let finished = 0;
     setAnimating(`0/${total}`);

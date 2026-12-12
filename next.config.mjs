@@ -61,6 +61,8 @@ const nextConfig = {
             { source: "/api/ai-shopping/render-pro", destination: `${V2_ENGINE_URL}/api/ai-shopping/render-pro` },
             // Gemini 장면 TTS 는 ffmpeg 로 앞뒤 무음을 자르는데 Vercel 함수에는 ffmpeg 가 없다
             { source: "/api/ai-shopping/gemini-tts", destination: `${V2_ENGINE_URL}/api/ai-shopping/gemini-tts` },
+            // 오늘 터진 여행 릴스: 수집 기록을 파일로 쌓아야 해서 파일이 남는 클라우드 PC 에서 실행
+            { source: "/api/shotform/travel-shorts/reels", destination: `${V2_ENGINE_URL}/api/shotform/travel-shorts/reels` },
           ]
         : [],
     }

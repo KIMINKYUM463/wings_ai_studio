@@ -3,6 +3,7 @@
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
 import { voicePreviewBgmSrc } from "@/lib/shotform-factory-voice-preview-bgm"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
+import { trimAudioBuffer } from "@/lib/travel-shorts/may/audio-trim"
 import { TRAVEL_MIN_SCENE_SEC } from "@/lib/travel-shorts/render"
 import {
   TRAVEL_NO_VOICE,
@@ -68,6 +69,19 @@ async function buildBgmOnlyAudio(variant: TravelScriptVariant, voice: TravelVoic
   return { blob, sceneTimes, durationSec, scriptKey: travelScriptKey(variant) }
 }
 
+/** maystudio audio-trim: 줄마다 앞뒤 무음을 자르고 문장 안 0.25초 넘는 쉼은 0.12초로 (실패하면 원본) */
+async function trimLineUrl(url: string): Promise<string> {
+  try {
+    const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch(url)).arrayBuffer())
+    const out = trimAudioBuffer(buf)
+    if (out === buf) return url
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url)
+    return URL.createObjectURL(encodeWav(out))
+  } catch {
+    return url
+  }
+}
+
 export async function buildTravelAudio(
   variant: TravelScriptVariant,
   voice: TravelVoiceSettings,
@@ -79,11 +93,13 @@ export async function buildTravelAudio(
     for (let i = 0; i < variant.scenes.length; i += 1) {
       onStatus?.(`장면 ${i + 1}/${variant.scenes.length} 음성 만드는 중`)
       const text = variant.scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim()
-      lineUrls.push(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, text, speed: voice.speed }))
+      lineUrls.push(await trimLineUrl(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, text, speed: voice.speed })))
     }
     onStatus?.("하나로 합치는 중")
+    // 앞뒤 무음·문장 안 긴 쉼은 trimLineUrl 에서 이미 잘랐으니 다시 자르지 않음. 장면 사이는 짧은 숨만
     const merged = await mergeAudioUrlsToWavBlobUrl(lineUrls, {
-      interClipPadSec: 0.12,
+      trimSilence: false,
+      interClipPadSec: 0.05,
       minClipSec: TRAVEL_MIN_SCENE_SEC,
     })
     let blob = merged.wavBlob

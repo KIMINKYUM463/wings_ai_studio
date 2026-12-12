@@ -13,6 +13,7 @@ import {
 } from "@/lib/travel-shorts/stay-map";
 import type { TravelInfo } from "@/lib/travel-shorts/types";
 import { StayAtlas3D } from "./StayAtlas3D";
+import { HotReels } from "./HotReels";
 
 /**
  * 숙소 지도 — 실제 시도 경계 지도 위에 반응(누적 조회수)이 큰 지역일수록 진한 청록으로 칠하고,
@@ -54,6 +55,15 @@ export function StayAtlas({
     void Promise.all([loadStayMap(), loadKoreaGeo()]).then(([s, g]) => {
       setStays(s);
       setGeo(g);
+      // 묶어 둔 사본을 먼저 보여 주고, 오늘 지도(있으면)로 바꿈 — 좌표 g 는 이름으로 이어 붙임
+      void fetch("/api/shotform/travel-shorts/reels?view=stays")
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d: { stays?: MapStay[] | null } | null) => {
+          if (!d?.stays?.length) return;
+          const coords = new Map(s.map((x) => [x.name, x.g]));
+          setStays(d.stays.map((x) => ({ ...x, g: x.g ?? coords.get(x.name) })));
+        })
+        .catch(() => undefined);
     });
   }, [open, stays]);
 
@@ -343,6 +353,12 @@ export function StayAtlas({
                 ) : null}
               </div>
             </div>
+            <HotReels
+              onPickStay={(name) => {
+                const s = stays?.find((x) => x.name === name);
+                if (s) pick(s);
+              }}
+            />
           </div>
         )
       ) : null}

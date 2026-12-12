@@ -195,7 +195,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
       </div>
 
       <div className="mt-6">
-        <Label className={labelClass}>이 숙소의 장점 (한 줄에 하나)</Label>
+        <Label className={labelClass}>이 숙소의 장점 (한 줄에 하나 · 따로 돈 내는 건 뒤에 (유료))</Label>
         <Textarea
           value={info.highlights}
           onChange={(e) => patch({ highlights: e.target.value })}
@@ -204,6 +204,27 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
           placeholder={"예:\n전 객실 개별 온수풀\n조식 포함\n공항에서 20분"}
         />
       </div>
+
+      <div className="mt-6">
+        <Label className={labelClass}>레퍼런스 대본 (선택)</Label>
+        <Textarea
+          value={info.refScript ?? ""}
+          onChange={(e) => patch({ refScript: e.target.value })}
+          className={textareaClass}
+          rows={3}
+          placeholder="이 숙소로 조회수가 가장 높았던 릴스의 나레이션을 붙여 넣으세요. 그 릴스가 앞세운 소구점 순서대로, 문장은 새로 써요."
+        />
+      </div>
+
+      <label className="mt-4 flex cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]">
+        <input
+          type="checkbox"
+          checked={Boolean(info.visited)}
+          onChange={(e) => patch({ visited: e.target.checked })}
+          className="h-5 w-5 shrink-0 accent-[#0a7c86]"
+        />
+        직접 다녀온 숙소예요 (경험담 말투로 써요. 끄면 추천하는 말투)
+      </label>
 
       <label
         className={`mt-6 flex cursor-pointer items-start gap-3 ${panelClass} has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-[#0a7c86]/25`}

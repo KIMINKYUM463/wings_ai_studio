@@ -9,10 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   TRAVEL_AFFILIATE_DISCLOSURE,
   generateTravelScripts,
+  matchTravelShots,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
+import { FEATURED_FRAMES, SCRIPT_FRAMES, SCRIPT_FRAME_INFO, type ScriptFrame } from "@/lib/travel-shorts/may/script";
 import {
   STAY_PROOF_PATTERN,
+  TRAVEL_NO_VOICE,
   TRAVEL_ANGLE_LABELS,
   TRAVEL_HOOK_ANGLES,
   recommendHookAngles,
@@ -82,6 +85,18 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
       ? project.variants.map((v) => v.angle)
       : recommendHookAngles(project.info),
   );
+  // 목소리 영상은 maystudio 대본 유형으로 (배경음만 영상은 짧은 자막이라 훅 접근 그대로)
+  const voiceMode = project.voice.voiceId !== TRAVEL_NO_VOICE;
+  const hasRef = Boolean(project.info.refScript?.trim());
+  const [frames, setFrames] = useState<ScriptFrame[]>(() => {
+    const saved = project.variants.map((v) => v.frame).filter((f): f is ScriptFrame => SCRIPT_FRAMES.includes(f as ScriptFrame));
+    return saved.length ? saved : hasRef ? ["auto", "E", "D"] : ["auto", "E", "O"];
+  });
+  const [moreFrames, setMoreFrames] = useState(false);
+  const toggleFrame = (id: ScriptFrame) =>
+    setFrames((cur) =>
+      cur.includes(id) ? (cur.length > 1 ? cur.filter((f) => f !== id) : cur) : [...cur, id].slice(-3),
+    );
   /** 최대 3개 — 넷째를 고르면 가장 먼저 고른 것을 뺌 */
   const toggleAngle = (id: TravelAngle) =>
     setAngles((cur) =>
@@ -96,7 +111,12 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     setBusy(true);
     setError("");
     try {
-      const { variants, publish } = await generateTravelScripts(project, angles);
+      const generated = await generateTravelScripts(project, angles, voiceMode ? frames : undefined);
+      const { publish } = generated;
+      // 목소리 대본은 문장 순서로 써서 사진과 안 맞을 수 있음 → AI가 사진을 보고 문장마다 맞는 사진을 고름
+      const variants = voiceMode
+        ? await Promise.all(generated.variants.map((v) => matchTravelShots(project.photos, v)))
+        : generated.variants;
       update((p) => ({ ...p, variants, publish, selectedVariant: 0 }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "대본 생성에 실패했습니다.");
@@ -171,14 +191,59 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
               <Sparkles className="mr-2 h-4 w-4" />
             )}
             {project.variants.length
-              ? `${angles.length}가지 다시 쓰기`
-              : `AI 대본 ${angles.length}가지 만들기`}
+              ? `${voiceMode ? frames.length : angles.length}가지 다시 쓰기`
+              : `AI 대본 ${voiceMode ? frames.length : angles.length}가지 만들기`}
           </Button>
         </>
       }
     >
       <ErrorNote message={error} />
 
+      {voiceMode ? (
+        <div className={`mb-7 ${panelClass}`}>
+          <p className={labelClass} id="script-frames">
+            대본 유형 고르기 (3개까지 · 고른 유형마다 대본 1개)
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="script-frames">
+            {(moreFrames ? SCRIPT_FRAMES : FEATURED_FRAMES).map((id) => {
+              const f = SCRIPT_FRAME_INFO[id];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  title={`${f.description} · 예: ${f.example}`}
+                  onClick={() => toggleFrame(id)}
+                  aria-pressed={frames.includes(id)}
+                  className={chipClass(frames.includes(id))}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+            {!moreFrames ? (
+              <button type="button" onClick={() => setMoreFrames(true)} className={chipClass(false)}>
+                더보기
+              </button>
+            ) : null}
+          </div>
+          <ul className="mt-3 space-y-1 text-sm text-[#5c6170]">
+            {frames.map((id) => {
+              const f = SCRIPT_FRAME_INFO[id];
+              return (
+                <li key={id}>
+                  <span className="font-semibold text-[#0e1016]">{f.label}</span> {f.description} — 예: &ldquo;{f.example}&rdquo;
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-xs text-[#5c6170]">
+            {hasRef
+              ? "레퍼런스 대본(조회수 1등 릴스)의 소구점 순서를 따라 새 문장으로 써요."
+              : "1단계에 레퍼런스 대본을 붙여 넣으면 「레퍼런스형」이 그 릴스의 첫 문장 방식을 따라가요."}{" "}
+            한 덩어리 대본(약 22~25초)을 써서 문장마다 장면에 나눠요.
+          </p>
+        </div>
+      ) : (
       <div className={`mb-7 ${panelClass}`}>
         <p className={labelClass} id="hook-angles">
           첫 3초 훅 고르기 (3개까지 · 고른 훅마다 대본 1개)
@@ -220,6 +285,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
           </p>
         ) : null}
       </div>
+      )}
 
       {!variant ? (
         busy ? (
@@ -262,7 +328,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
             >
               {project.variants.map((v, i) => (
                 <button
-                  key={v.angle}
+                  key={i}
                   type="button"
                   onClick={() => update((p) => ({ ...p, selectedVariant: i }))}
                   aria-pressed={i === project.selectedVariant}
@@ -274,7 +340,9 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                 >
                   <span className="block text-xs font-bold tracking-[0.04em] text-[#0a7c86]">
                     {String.fromCharCode(65 + i)}안 ·{" "}
-                    {TRAVEL_ANGLE_LABELS[v.angle]}
+                    {v.frame && v.frame in SCRIPT_FRAME_INFO
+                      ? SCRIPT_FRAME_INFO[v.frame as ScriptFrame].label
+                      : TRAVEL_ANGLE_LABELS[v.angle]}
                   </span>
                   <span className="mt-1 line-clamp-2 block text-[15px] font-semibold leading-snug text-[#0e1016]">
                     {v.scenes[0]?.line.replace(/\n/g, " ") || "(첫 줄 없음)"}
@@ -311,7 +379,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
 
           <div className="mt-7 space-y-3">
             {variant.scenes.map((scene, i) => {
-              const over = longestRow(scene.line) > LINE_LIMIT;
+              const over = !voiceMode && longestRow(scene.line) > LINE_LIMIT;
               return (
                 <div
                   key={scene.photoId}
@@ -355,8 +423,9 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                     <p
                       className={`mt-1.5 text-xs ${over ? "font-semibold text-[#a86a00]" : "text-[#7c818f]"}`}
                     >
-                      줄바꿈 = 자막 한 줄 · 한 줄 {LINE_LIMIT}자 이내 권장
-                      {over ? " (조금 길어요)" : ""}
+                      {voiceMode
+                        ? "읽는 문장 · 화면 자막은 말 끊는 자리에서 자동으로 나눠요"
+                        : `줄바꿈 = 자막 한 줄 · 한 줄 ${LINE_LIMIT}자 이내 권장${over ? " (조금 길어요)" : ""}`}
                     </p>
                   </div>
                 </div>

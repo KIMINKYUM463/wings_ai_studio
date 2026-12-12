@@ -1,5 +1,6 @@
 /** 여행쇼핑숏폼 AI 호출 + 사진 순서·카메라 움직임 규칙 (브라우저 전용) */
 
+import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { TRAVEL_NO_VOICE, pickSevenCuts } from "@/lib/travel-shorts/types"
@@ -142,6 +143,45 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   return opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks)
 }
 
+/** 사진 → AI 에 보낼 작은 사진 묶음 */
+async function photoPayload(photos: TravelPhoto[]) {
+  return Promise.all(photos.map(async (p) => ({ id: p.id, role: p.role, note: p.note, dataUrl: await photoToSmallDataUrl(p.blob, 512, 0.7) })))
+}
+
+/**
+ * maystudio shot-match: 문장마다 그 내용을 보여 주는 사진을 AI 가 보고 고름 (첫 장면 = 첫 문장 소구점 사진).
+ * 실패하면 대본 그대로
+ */
+export async function matchTravelShots(photos: TravelPhoto[], variant: TravelScriptVariant): Promise<TravelScriptVariant> {
+  try {
+    const { picks } = await postTravelApi<{ picks: Record<string, number[]> }>({
+      action: "shotmatch",
+      photos: await photoPayload(photos),
+      scenes: variant.scenes,
+    })
+    const matched = applyTravelPicks(variant.scenes, picks, photos.map((p) => p.id), true)
+    const byId = new Map(photos.map((p) => [p.id, p]))
+    const motions = motionsForPhotos(matched.map((s) => byId.get(s.photoId)!))
+    return { ...variant, scenes: matched.map((s, i) => ({ ...s, motion: motions[i]! })) }
+  } catch {
+    return variant
+  }
+}
+
+/** maystudio photo-prompts: 대본 줄과 사진을 같이 보고 사진마다 영상 움직임 한 줄 (영상 전체에 카메라 이동을 섞음) */
+export async function writeTravelMotionPrompts(photos: TravelPhoto[], variant: TravelScriptVariant): Promise<Map<string, string>> {
+  try {
+    const { prompts } = await postTravelApi<{ prompts: Record<string, string> }>({
+      action: "photoprompts",
+      photos: await photoPayload(photos),
+      scenes: variant.scenes,
+    })
+    return new Map(Object.entries(prompts))
+  } catch {
+    return new Map()
+  }
+}
+
 /** 검수 메모(한국어) → 영어 지시 (실패하면 원문 그대로) */
 export async function translateReviewNote(text: string): Promise<string> {
   if (!text.trim()) return ""
@@ -154,14 +194,16 @@ export async function translateReviewNote(text: string): Promise<string> {
 
 export async function generateTravelScripts(
   project: TravelProject,
-  angles?: TravelAngle[]
+  angles?: TravelAngle[],
+  frames?: string[]
 ): Promise<{ variants: TravelScriptVariant[]; publish: TravelPublishMeta }> {
   const data = await postTravelApi<{
-    variants: Array<{ angle: TravelAngle; headline: [string, string]; lines: string[] }>
+    variants: Array<{ angle: TravelAngle; frame?: string; headline: [string, string]; lines: string[] }>
     publish: TravelPublishMeta
   }>({
     action: "script",
     angles,
+    frames,
     formula: project.formula,
     bgmOnly: project.voice.voiceId === TRAVEL_NO_VOICE,
     info: project.info,
@@ -170,6 +212,7 @@ export async function generateTravelScripts(
   const motions = motionsForPhotos(project.photos)
   const variants = data.variants.map((v) => ({
     angle: v.angle,
+    ...(v.frame ? { frame: v.frame } : {}),
     headline: v.headline,
     scenes: project.photos.map((p, i) => ({ photoId: p.id, line: v.lines[i] ?? "", motion: motions[i]! })),
   }))

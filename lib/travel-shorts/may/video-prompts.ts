@@ -1,0 +1,142 @@
+// maystudio 8cb9f02 src/lib/script/video-prompts.ts 에서 가져옴
+// 사진 → 영상(image-to-video) 프롬프트. 영어 문장은 원문 그대로. 아래쪽 travel* 함수만 우리 TravelPhoto 에 맞춘 것.
+// 테스트가 import 하므로 @/ 경로를 쓰지 않는다.
+
+import type { TravelPhoto, TravelPhotoRole } from "../types.ts"
+
+/**
+ * Shape lock (2026-11-19, user: "사물·건물 형태는 보존"). Big camera moves are what make rooms and buildings
+ * bend, so the camera stays almost still and only soft natural elements are allowed to move.
+ */
+export const KEEP_SCENE = [
+  "Single continuous shot from the very first frame, no cuts, no scene change.",
+  "Preserve the exact shape, size, position and perspective of every building, wall, roof, window, door, furniture, bed, bathtub and object.",
+  "Rigid structures never bend, warp, melt, stretch, wobble or morph; straight lines stay perfectly straight; nothing appears or disappears.",
+  "Only the soft natural elements named above move, subtly and slowly. Photorealistic, same lighting and colours as the photo.",
+].join(" ")
+export const NO_PEOPLE = "No people appear."
+export const SAME_PEOPLE =
+  "Same people throughout the clip, do not change face, hair, age or clothing; no new people appear; everyone stays the same Korean (East Asian) person as in the image, never a foreigner."
+
+export const PROMPT_TYPES = [
+  {
+    id: "hotspring",
+    label: "온천·노천탕",
+    pattern: /온천|노천|탕|스파|자쿠지|히노끼|욕조/,
+    motion: "Locked-off tripod shot, camera does not move; soft steam rises slowly from the hot water and the water surface ripples gently.",
+  },
+  {
+    id: "pool",
+    label: "수영장",
+    pattern: /수영장|풀|pool|워터파크/i,
+    motion: "Locked-off tripod shot, camera does not move; the pool water ripples gently and sunlight sparkles softly on the surface.",
+  },
+  {
+    id: "night",
+    label: "야경",
+    pattern: /야경|밤|night|조명|루프탑/i,
+    motion: "Locked-off tripod shot, camera does not move; the lights twinkle softly and a few clouds drift slowly across the night sky.",
+  },
+  {
+    id: "fire",
+    label: "숯불·바비큐",
+    pattern: /바비큐|바베큐|bbq|그릴|숯불|화로|불멍|캠프파이어|벽난로/i,
+    motion: "Static close shot; the charcoal glows and pulses red, small flames flicker and light smoke rises.",
+  },
+  {
+    id: "kiln",
+    label: "참숯가마·찜질",
+    pattern: /참숯|가마|찜질|사우나/,
+    motion: "Static close shot; the charcoal pile glows and pulses red, small flames flicker across the top.",
+  },
+  {
+    id: "food",
+    label: "음식·조식",
+    pattern: /조식|음식|식사|레스토랑|요리|디저트|food|breakfast/i,
+    motion: "Static close shot; light steam rises from the hot food, the sauce glistens and the cold drink bubbles softly.",
+  },
+  {
+    id: "interior",
+    label: "실내·객실",
+    pattern: /객실|침실|방|실내|거실|욕실|room|bed|침대|온돌|다다미/i,
+    motion: "Almost static camera with an extremely slow, barely noticeable push-in; the sheer curtain sways very gently and daylight shifts softly on the floor.",
+  },
+  {
+    id: "view",
+    label: "전경·외관",
+    pattern: /전경|외관|건물|입구|마당|정원|한옥|exterior/i,
+    motion: "Almost static camera with an extremely slow, barely noticeable push-in; leaves on the trees sway gently in the breeze and clouds drift slowly.",
+  },
+  {
+    id: "nature",
+    label: "자연 풍경",
+    pattern: /풍경|바다|오션|뷰|산|숲|설경|계곡|노을|해변|view/i,
+    motion: "Almost static camera with an extremely slow, barely noticeable push-in; the trees sway gently in the breeze and the clouds drift slowly across the sky.",
+  },
+  {
+    id: "still",
+    label: "거의 정지 (기타)",
+    pattern: /$^/,
+    motion: "Locked-off tripod shot, camera does not move; only the light and shadows shift very slightly, like a living photograph.",
+  },
+] as const
+
+export type PromptTypeId = (typeof PROMPT_TYPES)[number]["id"]
+
+const PEOPLE_PATTERN = /사람|인물|가족|커플|아이|부모|친구|모델/
+
+/** 원본: { water: "hotspring", room: "interior" }. 우리 역할에 맞춤 — water 는 수영장·자쿠지가 많아 김 나는 온천 문장 대신 pool */
+const ROLE_TYPE: Partial<Record<TravelPhotoRole, PromptTypeId>> = {
+  water: "pool",
+  hero: "view",
+  room: "interior",
+  food: "food",
+  around: "nature",
+}
+
+/**
+ * 원본 detectPromptType(label, group) — 이름(우리는 note)이 먼저, 없으면 역할, 그래도 없으면 거의 정지.
+ * 원본과 다른 점: still 의 /$^/ 가 빈 문자열에 맞아 note 가 비면 역할을 못 봐서, 빈 note 는 패턴 검사를 건너뜀
+ */
+export function detectPromptType(label: string, role?: TravelPhotoRole): PromptTypeId {
+  const hit = label.trim() ? PROMPT_TYPES.find((t) => t.pattern.test(label))?.id : undefined
+  return hit ?? (role ? ROLE_TYPE[role] : undefined) ?? "still"
+}
+
+/** For models that take one (Kling): what must never happen. */
+export const NEGATIVE_PROMPT =
+  "morphing, warping, melting, bending walls, distorted buildings, distorted furniture, wobbling lines, new objects, extra people, face change, text, watermark, blur, flicker"
+
+export function labelHasPeople(label: string): boolean {
+  return PEOPLE_PATTERN.test(label)
+}
+
+export function buildVideoPrompt(type: PromptTypeId, withPeople: boolean): string {
+  const motion = PROMPT_TYPES.find((t) => t.id === type)?.motion ?? PROMPT_TYPES[0].motion
+  return [motion, withPeople ? SAME_PEOPLE : NO_PEOPLE, KEEP_SCENE].join(" ")
+}
+
+export const PHOTO_GUARD =
+  // 메이 12/10 「왜 이렇게 흔들려」: smooth gimbal-like camera, never a walking bob or handheld wobble.
+  "One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble. Indoors no snow or rain falls inside; weather only outside the windows. Keep the photo exactly as it is: same layout, shapes and colours; straight lines stay straight; no added people, buildings, objects or text."
+
+/** The prompt sent to Flow / Replicate for a photo with an AI-written motion line (asset.videoPrompt) + 메이's guard line. */
+export function finalVideoPrompt(motion: string, withPeople = false): string {
+  return [motion.trim().replace(/\s+/g, " "), PHOTO_GUARD, withPeople ? SAME_PEOPLE : NO_PEOPLE].join(" ")
+}
+
+/**
+ * 우리 사진 한 장의 최종 영상 프롬프트 (animate-asset.ts 의 base 고르기와 같은 순서):
+ * AI가 쓴 움직임 한 줄(motionPrompt)이 있으면 그것 + 가드, 없으면 note·역할로 고른 고정 문장.
+ * @param fix 검수 고칠 점(영어) — 원본처럼 " Fix from review: ..." 로 붙임
+ */
+export function travelVideoPrompt(
+  photo: Pick<TravelPhoto, "note" | "role" | "motionPrompt">,
+  withPeople = labelHasPeople(photo.note ?? ""),
+  fix = ""
+): string {
+  const base = photo.motionPrompt?.trim()
+    ? finalVideoPrompt(photo.motionPrompt, withPeople)
+    : buildVideoPrompt(detectPromptType(photo.note ?? "", photo.role), withPeople)
+  return fix.trim() ? `${base} Fix from review: ${fix.trim()}` : base
+}
