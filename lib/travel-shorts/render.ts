@@ -8,6 +8,8 @@ import {
 import { startRenderTicker } from "@/lib/shotform-render-ticker"
 import {
   DEFAULT_TRAVEL_STYLE,
+  captionChunkTimes,
+  splitCaption,
   type TravelCoverId,
   type TravelInfo,
   type TravelLookId,
@@ -61,7 +63,7 @@ type Look = {
 
 /** maystudio remotion/theme.ts 수치를 캔버스로 옮김 */
 const LOOKS: Record<TravelLookId, Look> = {
-  clean: { font: FONT, weight: 800, size: 74, centerY: 0.5, stroke: 0, glow: 26, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 1, minimal: true, adCorner: true },
+  clean: { font: FONT, weight: 800, size: 74, centerY: 0.46, stroke: 0, glow: 14, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 0.7, minimal: true, adCorner: true },
   deal: { font: DISPLAY, weight: 400, size: 74, centerY: 0.66, stroke: 14, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: true, transition: "slide", camera: 1.5 },
   emotional: { font: SERIF, weight: 800, size: 64, centerY: 0.66, stroke: 0, glow: 24, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: true, transition: "fade", camera: 0.8 },
   luxury: { font: FONT, weight: 600, size: 60, centerY: 0.68, stroke: 0, glow: 18, color: "#f6ebd9", letterSpacing: 2, accent: "#d8b46a", headline: true, transition: "wipe", camera: 0.8 },
@@ -369,6 +371,20 @@ function fitFont(
 /** 스타일대로 외곽선·번짐을 입힌 글자 (ctx.font·letterSpacing 은 미리 정해 둠) */
 function lookText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fill: string, look: Look, u: number) {
   ctx.save()
+  if (look.minimal) {
+    // 클린 릴스형: 아래로 살짝 떨어진 부드러운 그림자 + 아주 얇은 테두리 (밝은 배경에 회색 띠가 안 생기게)
+    ctx.shadowColor = "rgba(0,0,0,0.55)"
+    ctx.shadowBlur = look.glow * u
+    ctx.shadowOffsetY = 3 * u
+    ctx.lineJoin = "round"
+    ctx.strokeStyle = "rgba(0,0,0,0.35)"
+    ctx.lineWidth = 3 * u
+    ctx.strokeText(text, x, y)
+    ctx.fillStyle = fill
+    ctx.fillText(text, x, y)
+    ctx.restore()
+    return
+  }
   if (look.glow) {
     ctx.shadowColor = "rgba(0,0,0,0.75)"
     ctx.shadowBlur = look.glow * u
@@ -397,19 +413,21 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.roundRect(x, y, w, h, r)
 }
 
-function drawGradients(ctx: CanvasRenderingContext2D) {
+function drawGradients(ctx: CanvasRenderingContext2D, light = false) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
-  const top = ctx.createLinearGradient(0, 0, 0, H * 0.34)
-  top.addColorStop(0, "rgba(0,0,0,0.62)")
+  // light: 클린 릴스형 — 하늘·바다가 탁해지지 않게 위아래만 살짝
+  const [topH, topA, botY, botA] = light ? [0.18, 0.35, 0.72, 0.3] : [0.34, 0.62, 0.55, 0.6]
+  const top = ctx.createLinearGradient(0, 0, 0, H * topH)
+  top.addColorStop(0, `rgba(0,0,0,${topA})`)
   top.addColorStop(1, "rgba(0,0,0,0)")
   ctx.fillStyle = top
-  ctx.fillRect(0, 0, W, H * 0.34)
-  const bottom = ctx.createLinearGradient(0, H * 0.55, 0, H)
+  ctx.fillRect(0, 0, W, H * topH)
+  const bottom = ctx.createLinearGradient(0, H * botY, 0, H)
   bottom.addColorStop(0, "rgba(0,0,0,0)")
-  bottom.addColorStop(1, "rgba(0,0,0,0.6)")
+  bottom.addColorStop(1, `rgba(0,0,0,${botA})`)
   ctx.fillStyle = bottom
-  ctx.fillRect(0, H * 0.55, W, H * 0.45)
+  ctx.fillRect(0, H * botY, W, H * (1 - botY))
 }
 
 function drawHeadline(ctx: CanvasRenderingContext2D, headline: [string, string], u: number, big: boolean, look: Look) {
@@ -444,9 +462,11 @@ function drawHandle(ctx: CanvasRenderingContext2D, handle: string, u: number) {
   ctx.restore()
 }
 
-const LOGO_SIZE = 104
+const LOGO_SIZE = 96
+/** 인스타 릴스 위쪽 UI(약 8%) 아래로 — 상단 고정 문구가 없는 스타일만 */
+const SAFE_TOP = 170
 
-function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: number) {
+function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: number, top = 40) {
   const s = LOGO_SIZE * u
   const iw = Number((logo as { width?: number }).width) || s
   const ih = Number((logo as { height?: number }).height) || s
@@ -454,29 +474,29 @@ function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: num
   ctx.save()
   ctx.shadowColor = "rgba(0,0,0,0.35)"
   ctx.shadowBlur = 10 * u
-  ctx.drawImage(logo, 36 * u + (s - iw * k) / 2, 40 * u + (s - ih * k) / 2, iw * k, ih * k)
+  ctx.drawImage(logo, 40 * u + (s - iw * k) / 2, top * u + (s - ih * k) / 2, iw * k, ih * k)
   ctx.restore()
 }
 
 /** 오른쪽 위 작은 '광고' 글씨 (인스타 여행 계정들이 쓰는 방식) */
 function drawAdCorner(ctx: CanvasRenderingContext2D, u: number) {
   ctx.save()
-  ctx.font = `700 ${28 * u}px ${FONT}`
+  ctx.font = `700 ${30 * u}px ${FONT}`
   ctx.textAlign = "right"
   ctx.textBaseline = "top"
   ctx.shadowColor = "rgba(0,0,0,0.7)"
   ctx.shadowBlur = 8 * u
   ctx.fillStyle = "rgba(255,255,255,0.92)"
-  ctx.fillText("광고", ctx.canvas.width - 40 * u, 52 * u)
+  ctx.fillText("[광고]", ctx.canvas.width - 40 * u, (SAFE_TOP + 6) * u)
   ctx.restore()
 }
 
-function drawAdBadge(ctx: CanvasRenderingContext2D, u: number, left = 0) {
+function drawAdBadge(ctx: CanvasRenderingContext2D, u: number, left = 0, top = 44) {
   ctx.font = `700 ${30 * u}px ${FONT}`
   const label = "광고"
   const w = ctx.measureText(label).width + 28 * u
   const x = 36 * u + left
-  const y = 44 * u
+  const y = top * u
   roundRect(ctx, x, y, w, 46 * u, 10 * u)
   ctx.fillStyle = "rgba(0,0,0,0.45)"
   ctx.fill()
@@ -514,17 +534,39 @@ function drawLocationChip(ctx: CanvasRenderingContext2D, text: string, u: number
   ctx.fillText(text, x + 16 * u + pin + 6 * u, y + 24 * u)
 }
 
-function drawCaption(ctx: CanvasRenderingContext2D, line: string, sinceStart: number, u: number, look: Look) {
+/** 말자막 스타일(상단 고정 문구 없음)은 장면 대본을 짧은 조각으로 나눠 차례로 띄움 */
+function speechChunks(line: string, sceneSec: number, isLast: boolean) {
+  return captionChunkTimes(splitCaption(line), sceneSec, { minSec: 0.8, lastMinSec: isLast ? 1.6 : 0.8 })
+}
+
+function drawCaption(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  sinceStart: number,
+  u: number,
+  look: Look,
+  sceneSec: number,
+  isLast: boolean
+) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
-  const rows = line.split("\n").map((r) => r.trim()).filter(Boolean)
+  let rows = line.split("\n").map((r) => r.trim()).filter(Boolean)
+  let since = sinceStart
+  if (!look.headline) {
+    const chunks = speechChunks(line, sceneSec, isLast)
+    const cur = chunks.find((c) => sinceStart < c.end) ?? chunks[chunks.length - 1]!
+    rows = cur.text.split("\n").filter(Boolean)
+    since = sinceStart - cur.start
+  }
   if (!rows.length) return
-  const k = easeOut(sinceStart / CAPTION_POP_SEC)
-  const scale = 0.86 + 0.14 * k
+  const k = easeOut(since / (look.minimal ? 0.15 : CAPTION_POP_SEC))
+  const scale = look.minimal ? 0.94 + 0.06 * k : 0.86 + 0.14 * k
   ctx.save()
   ctx.letterSpacing = `${look.letterSpacing * u}px`
-  const size = Math.min(...rows.map((r) => fitFont(ctx, r, look.weight, look.size * u, W * 0.86, look.font)))
-  const lineH = size * 1.28
+  // 클린 릴스형은 오른쪽 좋아요·댓글 버튼 열을 피해 폭을 좁힘
+  const maxW = W * (look.minimal ? 0.8 : 0.86)
+  const size = Math.min(...rows.map((r) => fitFont(ctx, r, look.weight, look.size * u, maxW, look.font)))
+  const lineH = size * (look.minimal ? 1.2 : 1.28)
   ctx.globalAlpha = k
   ctx.translate(W / 2, H * look.centerY)
   ctx.scale(scale, scale)
@@ -606,7 +648,10 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const since = t - start
   syncSceneVideos(input, scene.photoId, since, live)
   const look = lookOf(input.style)
-  const cur = () => drawPhoto(ctx, sceneSource(input, scene.photoId, since), scene.motion, p, 1, look.camera)
+  // AI 클립은 스스로 움직이니 카메라 확대는 절반만 (두 번 움직여 어지럽지 않게)
+  const cam = (id: string, src: SceneSource | undefined) => (src && src !== input.images.get(id) ? look.camera * 0.5 : look.camera)
+  const curSrc = sceneSource(input, scene.photoId, since)
+  const cur = () => drawPhoto(ctx, curSrc, scene.motion, p, 1, cam(scene.photoId, curSrc))
 
   if (i > 0 && look.transition !== "cut" && since < FADE_SEC) {
     const prev = variant.scenes[i - 1]!
@@ -633,22 +678,23 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     cur()
   }
 
-  drawGradients(ctx)
+  drawGradients(ctx, look.minimal)
   const full = !look.minimal
   const chip = full && !info.hideName && info.region.trim()
   if (full) drawProgress(ctx, t / Math.max(0.01, timeline.durationSec), u)
   if (look.headline) drawHeadline(ctx, variant.headline, u, false, look)
-  if (input.logo) drawLogo(ctx, input.logo, u)
+  const logoTop = look.headline ? 40 : SAFE_TOP
+  if (input.logo) drawLogo(ctx, input.logo, u, logoTop)
   if (input.adLabel) {
     // 지역 칩이 오른쪽 위를 쓰면 예전처럼 왼쪽 배지
     if (look.adCorner && !chip) drawAdCorner(ctx, u)
-    else drawAdBadge(ctx, u, input.logo ? (LOGO_SIZE + 16) * u : 0)
+    else drawAdBadge(ctx, u, input.logo ? (LOGO_SIZE + 16) * u : 0, logoTop + 4)
   }
   if (chip) drawLocationChip(ctx, info.region.trim(), u)
-  drawCaption(ctx, scene.line, since, u, look)
+  const isLast = i === variant.scenes.length - 1
+  drawCaption(ctx, scene.line, since, u, look, end - start, isLast)
   if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
-  const isLast = i === variant.scenes.length - 1
   if (full && info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent)
   if (full && isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u)
 }
@@ -780,13 +826,15 @@ const srtTime = (sec: number) => {
   return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)},${pad(ms % 1000, 3)}`
 }
 
-export function buildTravelSrt(variant: TravelScriptVariant, timeline: TravelTimeline): string {
-  return variant.scenes
-    .map((scene, i) => {
-      const [s, e] = timeline.scenes[i] ?? [0, 0]
-      return `${i + 1}\n${srtTime(s)} --> ${srtTime(e)}\n${scene.line.trim()}\n`
-    })
-    .join("\n")
+export function buildTravelSrt(variant: TravelScriptVariant, timeline: TravelTimeline, style?: TravelStyle): string {
+  const speech = !lookOf(style).headline
+  const cues = variant.scenes.flatMap((scene, i) => {
+    const [s, e] = timeline.scenes[i] ?? [0, 0]
+    if (!speech) return [{ s, e, text: scene.line.trim() }]
+    // 화면과 같은 조각으로
+    return speechChunks(scene.line, e - s, i === variant.scenes.length - 1).map((c) => ({ s: s + c.start, e: s + c.end, text: c.text }))
+  })
+  return cues.map((c, n) => `${n + 1}\n${srtTime(c.s)} --> ${srtTime(c.e)}\n${c.text}\n`).join("\n")
 }
 
 type SfxName = "impact" | "whoosh" | "ding"

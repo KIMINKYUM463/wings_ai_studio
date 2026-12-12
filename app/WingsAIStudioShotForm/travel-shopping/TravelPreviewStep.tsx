@@ -885,7 +885,7 @@ export function TravelPreviewStep({
               className={btnGhost}
               onClick={() =>
                 downloadBlob(
-                  new Blob([buildTravelSrt(variant, timeline)], {
+                  new Blob([buildTravelSrt(variant, timeline, style)], {
                     type: "text/plain;charset=utf-8",
                   }),
                   `${project.name || "travel"}.srt`,

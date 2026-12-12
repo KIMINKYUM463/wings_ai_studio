@@ -2,7 +2,7 @@
 
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
-import { pickSevenCuts } from "@/lib/travel-shorts/types"
+import { TRAVEL_NO_VOICE, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -153,6 +153,7 @@ export async function generateTravelScripts(
     action: "script",
     angles,
     formula: project.formula,
+    bgmOnly: project.voice.voiceId === TRAVEL_NO_VOICE,
     info: project.info,
     photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note })),
   })

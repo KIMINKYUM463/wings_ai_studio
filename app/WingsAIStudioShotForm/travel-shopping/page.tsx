@@ -176,6 +176,7 @@ export default function TravelShoppingPage() {
     detail?: string;
   } | null>(null);
   const [sevenAnimate, setSevenAnimate] = useState(true);
+  const [sevenVoice, setSevenVoice] = useState(false);
   const [hasReplicate, setHasReplicate] = useState(false);
   const sevenInput = useRef<HTMLInputElement>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
@@ -272,7 +273,7 @@ export default function TravelShoppingPage() {
       const result = await autoBuildFromPhotos(
         newTravelProject("사진 7장 숏폼"),
         files,
-        { animate: sevenAnimate && hasReplicate },
+        { animate: sevenAnimate && hasReplicate, voice: sevenVoice },
         {
           onStage: (stage, detail) => setSevenBuilding({ stage, detail }),
           onProject: (p) => void saveTravelProject(p),
@@ -280,7 +281,7 @@ export default function TravelShoppingPage() {
       );
       await saveTravelProject(result.project);
       dirtyRef.current = false;
-      setNotice(result.error ?? "");
+      setNotice(result.error ?? result.note ?? "");
       setProject(result.project);
     } catch (e) {
       setError(e instanceof Error ? e.message : "사진으로 만들지 못했습니다.");
@@ -500,8 +501,8 @@ export default function TravelShoppingPage() {
                 </h2>
                 <p className="mt-1 text-sm leading-relaxed text-[#5c6170]">
                   물놀이 3장 · 여기만의 공간 2장 · 객실 2장, 이렇게 {SEVEN_CUT_SIZE}장이면
-                  가장 좋아요. AI가 사진을 골라 물놀이 장면부터 배치하고, 대본 3가지와
-                  목소리까지 만들어요.
+                  가장 좋아요. AI가 사진을 골라 물놀이 장면부터 배치하고, 짧게 끊기는
+                  자막 대본 3가지와 배경음까지 넣어 20초 영상으로 만들어요.
                 </p>
                 <label
                   className={`mt-3 inline-flex items-center gap-2 text-sm ${hasReplicate ? "text-[#2a2e38]" : "text-[#9aa0ad]"}`}
@@ -518,6 +519,19 @@ export default function TravelShoppingPage() {
                     {hasReplicate
                       ? "· Replicate 요금이 장마다 나가요, 장당 1~2분"
                       : "· 숏폼 홈 → 설정에서 Replicate 키를 넣으면 켤 수 있어요"}
+                  </span>
+                </label>
+                <label className="mt-2 flex items-center gap-2 text-sm text-[#2a2e38]">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-[#0a7c86]"
+                    checked={sevenVoice}
+                    disabled={sevenBuilding !== null}
+                    onChange={(e) => setSevenVoice(e.target.checked)}
+                  />
+                  AI 목소리 넣기
+                  <span className="text-xs text-[#5c6170]">
+                    · 끄면 인스타 여행 릴스 대부분처럼 배경음과 자막만
                   </span>
                 </label>
               </div>

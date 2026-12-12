@@ -32,6 +32,8 @@ type ScriptBody = {
   angles?: string[]
   /** "seven" = 사진 7장 공식 흐름 */
   formula?: string
+  /** 나레이션 없이 배경음만 — 자막으로만 읽히니 더 짧게 */
+  bgmOnly?: boolean
 }
 
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
@@ -70,7 +72,14 @@ const SEVEN_CUT_RULES = `대본 흐름(사진 7장 공식):
 - 여기만의 공간 장면은 그 공간이 주는 감각을 묘사한다.
 - 물놀이 장면은 날씨·계절 상관없이 즐기는 이득을 말한다.
 - 객실 장면은 누구와 어떻게 쉬는지 말한다.
-- 마지막 장면 둘째 줄은 '방 다 차기 전에 저장해 두세요' 또는 '댓글 남겨주시면 조용히 알려드릴게요'처럼 행동을 부른다. 댓글 단어는 화면에 따로 나오니 쓰지 않는다.`
+- 마지막 장면 둘째 줄은 '댓글 남기면 DM 드려요'. 댓글 단어는 쓰지 않는다.`
+
+/** 배경음만 영상 — 소리 없이 자막만 읽으니 인스타 상위 릴스처럼 짧게 (조각 6~12자) */
+const BGM_ONLY_RULES = `이 영상은 나레이션 없이 배경음과 자막만 나온다. line 은 읽는 자막이다:
+- 장면마다 1~2줄, 한 줄 6~12자, 장면 합계 20자 이내. 명사로 끝나는 짧은 문장도 좋다(예: "창밖이 전부 바다").
+- 줄마다 한 화면에 따로 뜬다. 각 줄은 혼자 읽어도 말이 되는 덩어리로 쓴다(나쁜 예: "자쿠지에서 피로" / "창밖 보며 즐기는").
+- 마지막 장면 둘째 줄은 정확히 "댓글 남기면 DM 드려요".
+- 해요체가 아니어도 된다. 말 늘이기("~할 수 있어요", "~하실 수 있는") 금지.`
 
 function angleBrief(angle: TravelAngle): string {
   const a = TRAVEL_HOOK_ANGLES.find((x) => x.id === angle)!
@@ -90,17 +99,19 @@ function pickAngles(raw: unknown, highlights: string): TravelAngle[] {
 const PUBLISH_SYSTEM = `너는 한국 인스타그램 릴스·유튜브 쇼츠 여행 계정 운영자다. 업로드용 문구를 쓴다.
 - titles: 클릭하고 싶은 제목 3개(각 30자 이내, 서로 다른 접근)
 - caption: 게시글 본문, 해요체, 줄바꿈으로 구분. 순서:
-  1) 숙소 매력 1~2줄 (사용자 메모의 사실만)
-  2) "숙소 정보가 궁금하시면 아무 댓글이나 남겨주세요. DM으로 바로 보내드려요"
-  3) "팔로우가 안 되어 있으면 DM이 안 갈 수 있어요"
-  4) "급하시면 프로필 링크에서 바로 확인하세요"
+  1) 훅 한 줄 (스크롤을 멈추는 말)
+  2) 숙소 소개 2~3문장 (사진 설명·사용자 메모의 사실만. 직접 다녀온 척 하지 않는다)
+  3) 빈 줄 뒤 체크리스트 3~5줄, 각 줄 "✔️ " 로 시작 (시설·뷰·추천 대상 등 사실만, 없는 요금·혜택 금지)
+  4) 빈 줄 뒤 "숙소 정보가 궁금하시면 아무 댓글이나 남겨주세요. DM으로 바로 보내드려요"
+  5) "팔로우가 안 되어 있으면 DM이 안 갈 수 있어요"
+  6) "급하시면 프로필 링크에서 바로 확인하세요"
 - hashtags: # 없이 8~12개, 여행·숙소 관련 검색어 위주
 - commentKeyword: 댓글로 받을 2~4자 단어 (예: 지역 이름이나 '예약')
 사용자 메모에 없는 사실은 지어내지 않는다.
 JSON만 출력: {"titles":[],"caption":"","hashtags":[],"commentKeyword":""}`
 
 type ChatPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: string } }
-type ChatMessage = { role: "system" | "user"; content: string | ChatPart[] }
+type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ChatPart[] }
 
 /** OpenAI 를 먼저 쓰고, 키가 없거나 실패(만료 키 등)하면 Gemini 로 같은 요청을 보냄 */
 async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number) {
@@ -122,8 +133,13 @@ async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number) 
 async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: number) {
   const system = messages.filter((m) => m.role === "system").map((m) => m.content as string).join("\n\n")
   const parts = messages
-    .filter((m) => m.role === "user")
-    .flatMap((m) => (typeof m.content === "string" ? [{ type: "text", text: m.content } as ChatPart] : m.content))
+    .filter((m) => m.role !== "system")
+    // Gemini 는 한 번에 user 하나로 보냄 — 앞선 답은 글로 붙여 재요청이 이어지게
+    .flatMap((m) =>
+      typeof m.content === "string"
+        ? [{ type: "text", text: m.role === "assistant" ? `(앞서 쓴 답) ${m.content}` : m.content } as ChatPart]
+        : m.content
+    )
     .map((p) => {
       if (p.type === "text") return { text: p.text }
       const [, mimeType = "image/jpeg", data = ""] = p.image_url.url.match(/^data:([^;]+);base64,(.*)$/) ?? []
@@ -223,8 +239,10 @@ async function writeVariant(
   apiKey: AiKeys,
   angle: TravelAngle,
   brief: string,
-  sceneCount: number
+  sceneCount: number,
+  maxSceneChars = 34
 ): Promise<ParsedVariant | null> {
+  let fallback: ParsedVariant | null = null
   const messages: ChatMessage[] = [
     { role: "system", content: SCRIPT_SYSTEM },
     { role: "user", content: `${brief}\n\n${angleBrief(angle)}\nscenes는 정확히 ${sceneCount}개.` },
@@ -235,10 +253,16 @@ async function writeVariant(
     const scenes = Array.isArray(raw.scenes) ? raw.scenes : []
     const lines = Array.from({ length: sceneCount }, (_, i) => sceneLine(scenes[i]))
     if (lines.every(Boolean)) {
-      return { angle, headline: [str(head[0], 20), str(head[1], 20)], lines }
+      const parsed: ParsedVariant = { angle, headline: [str(head[0], 20), str(head[1], 20)], lines }
+      // 장면 자막이 너무 길면(화면을 가림) 한 번 더 써 보고, 그래도 길면 그대로 씀
+      const tooLong = lines.filter((l) => l.replace(/\s/g, "").length > maxSceneChars).length
+      if (!tooLong) return parsed
+      fallback ??= parsed
+      messages.push({ role: "assistant", content: JSON.stringify(raw) })
+      messages.push({ role: "user", content: `장면 자막이 길어요. 모든 장면을 공백 빼고 ${maxSceneChars}자 이내로 다시 써 주세요.` })
     }
   }
-  return null
+  return fallback
 }
 
 async function writePublish(apiKey: AiKeys, brief: string): Promise<TravelPublishMeta> {
@@ -248,11 +272,11 @@ async function writePublish(apiKey: AiKeys, brief: string): Promise<TravelPublis
       { role: "system", content: PUBLISH_SYSTEM },
       { role: "user", content: brief },
     ],
-    700
+    1000
   )
   return {
     titles: (Array.isArray(pub.titles) ? pub.titles : []).map((t) => str(t, 60)).filter(Boolean).slice(0, 3),
-    caption: str(pub.caption, 500),
+    caption: str(pub.caption, 900),
     hashtags: (Array.isArray(pub.hashtags) ? pub.hashtags : [])
       .map((t) => str(t, 30).replace(/^#/, "").replace(/\s+/g, ""))
       .filter(Boolean)
@@ -282,10 +306,11 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   ].join("\n")
 
   // 7장 공식 흐름은 대본에만 (업로드 문구에 섞이지 않게)
-  const scriptBrief = body.formula === "seven" ? `${brief}\n\n${SEVEN_CUT_RULES}` : brief
+  const scriptBrief = [brief, body.formula === "seven" ? SEVEN_CUT_RULES : "", body.bgmOnly ? BGM_ONLY_RULES : ""].filter(Boolean).join("\n\n")
+  const maxSceneChars = body.bgmOnly ? 22 : 34
   const [publish, ...drafts] = await Promise.all([
     writePublish(apiKey, brief),
-    ...pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, scriptBrief, photos.length)),
+    ...pickAngles(body.angles, info.highlights).map((angle) => writeVariant(apiKey, angle, scriptBrief, photos.length, maxSceneChars)),
   ])
   const variants = drafts.filter((v): v is ParsedVariant => v !== null)
   if (!variants.length) {

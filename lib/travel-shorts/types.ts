@@ -124,7 +124,10 @@ export const SEVEN_CUT_SLOTS: Array<{ role: TravelPhotoRole; count: number }> = 
 ]
 export const SEVEN_CUT_SIZE = 7
 /** 7장 공식 대본 3안: 안티형 · 감각몰입형 · 타깃저격형 */
-export const SEVEN_CUT_ANGLES: TravelAngle[] = ["anti", "sensory", "target"]
+/** 인스타 여행 릴스에서 많이 쓰는 훅 순서 (해외비교·공감·안티). 가격을 넣었으면 첫 안은 가격형 */
+export function sevenCutAngles(info: { priceText: string }): TravelAngle[] {
+  return info.priceText.trim() ? ["price", "compare", "empathy"] : ["compare", "empathy", "anti"]
+}
 
 /**
  * 7장 공식으로 고르고 순서를 정함: 물놀이 2컷으로 시작 → 여기만의 공간 → 객실 → 남은 물놀이로 마무리.
@@ -330,4 +333,83 @@ export function selectedTravelScript(project: TravelProject): TravelScriptVarian
 export function travelScriptKey(variant: TravelScriptVariant | null): string {
   if (!variant) return ""
   return variant.scenes.map((s) => `${s.photoId}:${s.line}`).join("|")
+}
+
+/** 말자막 한 조각 최대 글자 수(공백 제외) — 인스타 여행 릴스는 6~14자씩 끊어 보여 줌 */
+export const CAPTION_CHUNK_MAX = 14
+const CAPTION_CHUNK_TINY = 4
+const CAPTION_CHUNKS_PER_SCENE = 3
+const chars = (s: string) => s.replace(/\s/g, "").length
+
+/** 장면 대본 → 한 화면에 띄울 조각들 (줄바꿈마다, 길면 어절 단위로, 너무 짧은 조각은 앞에 붙임). 합친 조각은 \n 으로 두 줄 */
+export function splitCaption(line: string): string[] {
+  const pieces: string[] = []
+  for (const row of line.split("\n").map((r) => r.trim()).filter(Boolean)) {
+    let cur = ""
+    for (const word of row.split(/\s+/)) {
+      const next = cur ? `${cur} ${word}` : word
+      if (cur && chars(next) > CAPTION_CHUNK_MAX) {
+        pieces.push(cur)
+        cur = word
+      } else cur = next
+    }
+    if (cur) pieces.push(cur)
+  }
+  const merged: string[] = []
+  for (const p of pieces) {
+    const prev = merged[merged.length - 1]
+    if (prev !== undefined && (chars(p) <= CAPTION_CHUNK_TINY || chars(prev) <= CAPTION_CHUNK_TINY)) merged[merged.length - 1] = `${prev} ${p}`
+    else merged.push(p)
+  }
+  // 장면당 3조각까지 — 넘치면 가장 짧은 이웃끼리 합침
+  while (merged.length > CAPTION_CHUNKS_PER_SCENE) {
+    let best = 0
+    for (let i = 1; i < merged.length - 1; i += 1) {
+      if (chars(merged[i]!) + chars(merged[i + 1]!) < chars(merged[best]!) + chars(merged[best + 1]!)) best = i
+    }
+    merged.splice(best, 2, `${merged[best]}\n${merged[best + 1]}`)
+  }
+  return merged
+}
+
+/**
+ * 조각마다 [시작, 끝] (장면 안 상대 초). 글자 수에 비례해 나누되 조각당 minSec 이상,
+ * 마지막 장면의 마지막 조각(행동 유도)은 lastMinSec 이상 보이게. 시간이 모자라면 조각을 합침
+ */
+export function captionChunkTimes(
+  chunks: string[],
+  sceneSec: number,
+  opts: { minSec?: number; lastMinSec?: number } = {}
+): Array<{ text: string; start: number; end: number }> {
+  const minSec = opts.minSec ?? 0.8
+  const lastMin = opts.lastMinSec ?? minSec
+  let list = chunks.length ? [...chunks] : [""]
+  while (list.length > 1 && minSec * (list.length - 1) + lastMin > sceneSec) {
+    // 마지막 조각(행동 유도)은 따로 두고 그 앞 둘을 두 줄로 합침. 둘뿐이면 둘을 합침
+    const k = list.length > 2 ? list.length - 3 : 0
+    list = [...list.slice(0, k), `${list[k]}\n${list[k + 1]}`, ...list.slice(k + 2)]
+  }
+  const total = Math.max(1, list.reduce((n, c) => n + chars(c), 0))
+  const lastLen =
+    list.length > 1
+      ? Math.min(sceneSec - minSec * (list.length - 1), Math.max(lastMin, (sceneSec * chars(list[list.length - 1]!)) / total))
+      : sceneSec
+  const head = list.slice(0, -1)
+  const headSec = sceneSec - (list.length > 1 ? lastLen : 0)
+  const headChars = Math.max(1, head.reduce((n, c) => n + chars(c), 0))
+  let t = 0
+  const out = head.map((text) => {
+    const len = Math.max(minSec, (headSec * chars(text)) / headChars)
+    const span = { text, start: t, end: t + len }
+    t += len
+    return span
+  })
+  // 최소 시간 때문에 넘친 만큼은 비율대로 다시 줄여 장면 안에 맞춤
+  if (head.length && t > headSec) {
+    const k = headSec / t
+    out.forEach((s) => ((s.start *= k), (s.end *= k)))
+    t = headSec
+  }
+  out.push({ text: list[list.length - 1]!, start: list.length > 1 ? t : 0, end: sceneSec })
+  return out
 }
