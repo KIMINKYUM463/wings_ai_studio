@@ -35,7 +35,8 @@ export function clipSecondsFor(sceneSec: number): number {
   return Math.min(MAX_CLIP_SEC, Math.max(MIN_CLIP_SEC, Math.ceil(sceneSec)))
 }
 
-export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false): Promise<Blob> {
+/** @param extra 검수에서 고른 고칠 점(영어) — 프롬프트 끝에 붙임 */
+export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false, extra = ""): Promise<Blob> {
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
   const sec = clipSecondsFor(sceneSec)
@@ -44,7 +45,7 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, p
   const subject = photo.note || TRAVEL_PHOTO_ROLES.find((r) => r.id === photo.role)?.hint || "travel scene"
   const url = await generateVideoWithSeedance(
     image,
-    photo.motionPrompt ? `${subject}. ${photo.motionPrompt}` : `${subject}. Gentle, natural ambient motion.`,
+    [photo.motionPrompt ? `${subject}. ${photo.motionPrompt}` : `${subject}. Gentle, natural ambient motion.`, extra].filter(Boolean).join(" "),
     sec,
     key,
     "seedance-1-pro-fast",
@@ -64,7 +65,8 @@ export async function animateTravelPhotos(
   photos: TravelPhoto[],
   sceneSecById: Map<string, number>,
   onDone: (photoId: string, video: Blob) => void,
-  people = false
+  people = false,
+  extraById?: Map<string, string>
 ): Promise<{ done: number; failed: string[] }> {
   const queue = photos.filter((p) => !p.video)
   const failed: string[] = []
@@ -72,7 +74,7 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        onDone(photo.id, await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people))
+        onDone(photo.id, await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id)))
         done += 1
       } catch (e) {
         failed.push(e instanceof Error ? e.message : String(e))

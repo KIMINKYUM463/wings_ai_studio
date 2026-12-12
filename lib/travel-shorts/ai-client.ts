@@ -142,6 +142,16 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   return opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks)
 }
 
+/** 검수 메모(한국어) → 영어 지시 (실패하면 원문 그대로) */
+export async function translateReviewNote(text: string): Promise<string> {
+  if (!text.trim()) return ""
+  try {
+    return (await postTravelApi<{ text: string }>({ action: "translate", text })).text || text
+  } catch {
+    return text
+  }
+}
+
 export async function generateTravelScripts(
   project: TravelProject,
   angles?: TravelAngle[]

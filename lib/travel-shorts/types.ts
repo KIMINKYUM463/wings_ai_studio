@@ -56,6 +56,10 @@ export type TravelPhoto = {
   motionPrompt?: string
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
+  /** AI 영상 검수: 다시 만들 표시와 고칠 점(review-fixes id)·메모 */
+  review?: { redo?: boolean; fixes?: string[]; note?: string }
+  /** AI 영상을 몇 번째로 만들었는지 (다시 만들면 2, 3…) */
+  clipVersion?: number
 }
 
 export type TravelInfo = {

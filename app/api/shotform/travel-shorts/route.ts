@@ -16,6 +16,9 @@ type ImportBody = { action: "import"; url?: string; openaiApiKey?: undefined }
 
 type AiKeys = { openai?: string; gemini?: string }
 
+/** 검수 메모(한국어) → 영상 AI 에 붙일 영어 지시 한 줄 */
+type TranslateBody = { action: "translate"; openaiApiKey?: string; geminiApiKey?: string; text?: string }
+
 type ClassifyBody = {
   action: "classify"
   openaiApiKey?: string
@@ -348,7 +351,7 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -363,6 +366,23 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "classify") return await classify(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)
+    if (body.action === "translate") {
+      const text = str(body.text, 300)
+      if (!text) return NextResponse.json({ text: "" })
+      const out = await callAi(
+        apiKey,
+        [
+          {
+            role: "system",
+            content:
+              'Turn the Korean note about an AI travel video into one short English instruction for an image-to-video model. Keep the meaning only; no extra ideas. JSON only: {"text":""}',
+          },
+          { role: "user", content: text },
+        ],
+        200
+      )
+      return NextResponse.json({ text: str(out.text, 300) })
+    }
     return NextResponse.json({ error: "알 수 없는 요청입니다." }, { status: 400 })
   } catch (e) {
     const status = (e as { status?: number }).status ?? 500

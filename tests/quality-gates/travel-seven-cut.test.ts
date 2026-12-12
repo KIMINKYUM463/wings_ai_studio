@@ -62,3 +62,9 @@ test("말자막 시간: 장면 안에 꽉 차고, 마지막 조각은 최소 시
   const min = captionChunkTimes(["가나다", "가나다라마바사아자차카타파하"], 2.86, { minSec: 0.8 })
   assert.ok(min[0]!.end - min[0]!.start >= 0.8 - 1e-9)
 })
+
+test("검수 고칠 점 버튼 → 영어 지시", async () => {
+  const { travelFixText } = await import("../../lib/travel-shorts/review-fixes.ts")
+  assert.match(travelFixText(["steady", "no-people"]), /steady.*No people/)
+  assert.equal(travelFixText([]), "")
+})

@@ -16,7 +16,9 @@ import {
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TRAVEL_AFFILIATE_DISCLOSURE } from "@/lib/travel-shorts/ai-client";
+import { TRAVEL_AFFILIATE_DISCLOSURE, translateReviewNote } from "@/lib/travel-shorts/ai-client";
+import { travelFixText } from "@/lib/travel-shorts/review-fixes";
+import { TravelClipReview } from "./TravelClipReview";
 import { renderTravelInCloud } from "@/lib/travel-shorts/cloud-render";
 import {
   REPLICATE_KEY_MISSING,
@@ -402,12 +404,23 @@ export function TravelPreviewStep({
     : [];
   const clipCount = usedPhotos.filter((p) => p.video).length;
 
-  const animatePhotos = async () => {
+  /** @param redo 검수에서 「다시 만들기」 표시한 클립만 고칠 점을 붙여 다시 만듦 */
+  const animatePhotos = async (redo = false) => {
     if (!variant || !timeline) return;
     if (!shotformReplicateKey()) return setError(REPLICATE_KEY_MISSING);
     setError("");
     setPlaying(false);
-    const total = usedPhotos.filter((p) => !p.video).length;
+    const redoPhotos = usedPhotos.filter((p) => p.video && p.review?.redo);
+    const extraById = new Map<string, string>();
+    if (redo) {
+      setAnimating("고칠 점 정리 중");
+      for (const p of redoPhotos) {
+        const note = await translateReviewNote(p.review?.note ?? "");
+        extraById.set(p.id, [travelFixText(p.review?.fixes), note].filter(Boolean).join(" "));
+      }
+    }
+    const targets = redo ? redoPhotos.map((ph) => ({ ...ph, video: undefined })) : usedPhotos;
+    const total = targets.filter((p) => !p.video).length;
     let finished = 0;
     setAnimating(`0/${total}`);
     const sceneSec = new Map(
@@ -418,7 +431,7 @@ export function TravelPreviewStep({
     );
     try {
       const { failed } = await animateTravelPhotos(
-        usedPhotos,
+        targets,
         sceneSec,
         (photoId, video) => {
           finished += 1;
@@ -426,11 +439,19 @@ export function TravelPreviewStep({
           update((p) => ({
             ...p,
             photos: p.photos.map((ph) =>
-              ph.id === photoId ? { ...ph, video } : ph,
+              ph.id === photoId
+                ? {
+                    ...ph,
+                    video,
+                    clipVersion: (ph.clipVersion ?? 1) + (redo ? 1 : 0),
+                    review: redo ? undefined : ph.review,
+                  }
+                : ph,
             ),
           }));
         },
         Boolean(project.animatePeople),
+        extraById,
       );
       if (failed.length)
         setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
@@ -812,6 +833,25 @@ export function TravelPreviewStep({
               </span>
             </span>
           </label>
+          <TravelClipReview
+            photos={usedPhotos}
+            busy={!!animating || exporting !== null}
+            onReview={(photoId, review) =>
+              update((p) => ({
+                ...p,
+                photos: p.photos.map((ph) => (ph.id === photoId ? { ...ph, review } : ph)),
+              }))
+            }
+            onDrop={(photoId) =>
+              update((p) => ({
+                ...p,
+                photos: p.photos.map((ph) =>
+                  ph.id === photoId ? { ...ph, video: undefined, review: undefined } : ph,
+                ),
+              }))
+            }
+            onRedo={() => void animatePhotos(true)}
+          />
         </StepCard>
 
         <StepCard
