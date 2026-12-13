@@ -4,7 +4,8 @@ import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
-import { TRAVEL_NO_VOICE, pickSevenCuts } from "@/lib/travel-shorts/types"
+import { parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
+import { TRAVEL_MAX_PHOTOS, TRAVEL_NO_VOICE, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -87,6 +88,43 @@ async function postTravelApi<T>(body: Record<string, unknown>): Promise<T> {
   return postJson<T>({ ...body, openaiApiKey, geminiApiKey })
 }
 
+/** 사진이 많으면 작은 그림을 번호 붙여 한 장에 모아 AI 가 고름. AI 키가 없거나 실패하면 고르게 뽑음 */
+async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<T[]> {
+  if (all.length <= TRAVEL_MAX_PHOTOS) return all
+  const list = spreadIndexes(all.length, 60).map((i) => all[i]!)
+  const spread = () => spreadIndexes(all.length, TRAVEL_MAX_PHOTOS).map((i) => all[i]!)
+  if (!hasTravelAiKey()) return spread()
+  try {
+    const COLS = 8, W = 220, H = 165
+    const canvas = document.createElement("canvas")
+    canvas.width = COLS * W
+    canvas.height = Math.ceil(list.length / COLS) * H
+    const ctx = canvas.getContext("2d")!
+    await Promise.all(
+      list.map(async (p, i) => {
+        const small = p.url.replace(/([?&]width=)\d+/, (_, key: string) => `${key}320`)
+        const res = await fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(small)}`).catch(() => null)
+        const bmp = res?.ok ? await createImageBitmap(await res.blob()).catch(() => null) : null
+        if (!bmp) return
+        const x = (i % COLS) * W
+        const y = Math.floor(i / COLS) * H
+        const k = Math.min(W / bmp.width, H / bmp.height)
+        ctx.drawImage(bmp, x, y, bmp.width * k, bmp.height * k)
+        bmp.close()
+        ctx.fillStyle = "#000"
+        ctx.fillRect(x, y, 40, 26)
+        ctx.fillStyle = "#ffe14d"
+        ctx.font = "bold 20px sans-serif"
+        ctx.fillText(String(i + 1), x + 6, y + 20)
+      })
+    )
+    const { picks } = await postTravelApi<{ picks: number[] }>({ action: "pickphotos", sheet: canvas.toDataURL("image/jpeg", 0.8), n: list.length })
+    return parsePhotoPicks({ picks }, list.length, TRAVEL_MAX_PHOTOS).map((i) => list[i]!)
+  } catch {
+    return spread()
+  }
+}
+
 /** 쿠팡 트래블 링크 → 숙소 정보 + 사진 Blob (사진은 이미지 프록시로 받아 브라우저에 저장) */
 export async function importCoupangTravel(
   url: string
@@ -100,9 +138,10 @@ export async function importCoupangTravel(
     priceText?: string
   }>({ action: "import", url: url.trim() })
 
+  const chosen = await chooseImportPhotos(data.photos)
   const stamp = Date.now().toString(36)
   const downloaded = await Promise.all(
-    data.photos.map(async (p, i): Promise<TravelPhoto | null> => {
+    chosen.map(async (p, i): Promise<TravelPhoto | null> => {
       const res = await fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(p.url)}`).catch(() => null)
       if (!res?.ok) return null
       return { id: `cp-${stamp}-${i}`, blob: await res.blob(), role: p.role, note: p.note || undefined }

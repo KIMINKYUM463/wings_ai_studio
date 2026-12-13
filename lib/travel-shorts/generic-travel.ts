@@ -2,7 +2,6 @@
 
 import { parseStayPage } from "@/lib/travel-shorts/stay-page"
 import type { TravelPhotoRole, TravelPlatform } from "@/lib/travel-shorts/types"
-import { TRAVEL_MAX_PHOTOS } from "@/lib/travel-shorts/types"
 import { regionFromAddress, type CoupangTravelImport } from "@/lib/travel-shorts/coupang-travel"
 
 export type TravelImport = CoupangTravelImport & { platform: TravelPlatform; priceText: string }
@@ -125,7 +124,8 @@ export function parseGenericTravelHtml(html: string, pageUrl: string): TravelImp
   const photoKey = (u: string) => (/\.(jpe?g|png|webp|avif)\?/i.test(u) ? u.split("?")[0] : u)
   const photos = urls
     .filter((u, i) => urls.findIndex((v) => photoKey(v) === photoKey(u)) === i)
-    .slice(0, TRAVEL_MAX_PHOTOS)
+    // 10장보다 많으면 화면에서 AI 가 골고루 고름 (importCoupangTravel)
+    .slice(0, 120)
     .map((url, i) => ({ url, role: ROLE_CYCLE[i % ROLE_CYCLE.length], note: "" }))
 
   return {

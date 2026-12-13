@@ -28,6 +28,7 @@ import {
   tidyMayText,
   type ScriptFrame,
 } from "@/lib/travel-shorts/may/script"
+import { PHOTO_PICK_PROMPT } from "@/lib/travel-shorts/photo-pick"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_MATCH_PROMPT, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { PHOTO_PROMPTS_PROMPT, parsePhotoPrompts, photoPromptLines, reelPhotos } from "@/lib/travel-shorts/may/photo-prompts"
@@ -48,6 +49,9 @@ type MediaBody = {
   photos?: Array<{ id: string; dataUrl: string; role: TravelPhotoRole; note?: string }>
   scenes?: TravelScene[]
 }
+
+/** 번호 붙인 사진 모음 한 장 → 쓸 사진 번호(1부터) */
+type PickPhotosBody = { action: "pickphotos"; openaiApiKey?: string; geminiApiKey?: string; sheet?: string; n?: number }
 
 /** 검수 메모(한국어) → 영상 AI 에 붙일 영어 지시 한 줄 */
 type TranslateBody = { action: "translate"; openaiApiKey?: string; geminiApiKey?: string; text?: string }
@@ -534,6 +538,17 @@ const visionParts = (photos: Array<{ dataUrl: string }>): ChatPart[] =>
     { type: "image_url", image_url: { url: p.dataUrl, detail: "low" } } as ChatPart,
   ])
 
+async function pickPhotos(body: PickPhotosBody, keys: AiKeys) {
+  const n = Math.min(120, Math.floor(Number(body.n) || 0))
+  if (n < 2 || !body.sheet?.startsWith("data:image/")) return NextResponse.json({ error: "사진이 없습니다." }, { status: 400 })
+  const raw = await callAi(
+    keys,
+    [{ role: "user", content: [{ type: "text", text: PHOTO_PICK_PROMPT(n, TRAVEL_MAX_PHOTOS) }, { type: "image_url", image_url: { url: body.sheet, detail: "high" } }] }],
+    400
+  )
+  return NextResponse.json({ picks: Array.isArray(raw.picks) ? raw.picks : [] })
+}
+
 async function shotMatch(body: MediaBody, keys: AiKeys) {
   const photos = (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS).filter((p) => p.id && p.dataUrl)
   const scenes = body.scenes ?? []
@@ -603,7 +618,7 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | CoverIdeasBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | CoverIdeasBody | PickPhotosBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -617,6 +632,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "OpenAI 또는 Gemini API 키가 필요합니다. (설정에서 입력)" }, { status: 400 })
     }
     if (body.action === "classify") return await classify(body, apiKey)
+    if (body.action === "pickphotos") return await pickPhotos(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)
     if (body.action === "coverideas") return await coverIdeas(body, apiKey)
     if (body.action === "shotmatch") return await shotMatch(body, apiKey)
