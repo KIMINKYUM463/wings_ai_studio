@@ -8,8 +8,8 @@
 export type TravelDepth = { w: number; h: number; data: Uint8Array }
 
 /** 화면을 나눈 칸 수 (칸마다 사진의 어디를 보여 줄지 정하고 그 사이는 이어 그림) */
-export const GRID_W = 90
-export const GRID_H = 160
+export const GRID_W = 46
+export const GRID_H = 80
 
 export type DepthView = {
   /** 화면에 꽉 찼을 때 사진에서 보이는 크기와 왼쪽 위 (사진 크기를 1 로 본 값) */
@@ -26,7 +26,7 @@ export type DepthView = {
 /** 가장 먼 것은 카메라 움직임의 0.25배, 가장 가까운 것은 1.75배 */
 const FAR = 0.25
 const NEAR = 1.75
-const STEPS = 20
+const STEPS = 10
 
 function depthAt(d: TravelDepth, u: number, v: number): number {
   const x = Math.min(d.w - 1.001, Math.max(0, u * d.w - 0.5))

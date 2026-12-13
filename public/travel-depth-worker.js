@@ -3,30 +3,50 @@
 import { env, pipeline, RawImage } from "/travel-lib/transformers-2.17.2.min.js"
 
 env.allowLocalModels = false
-const OUT = 384
+const OUT = 192
 let model
 
-/** 앞 물건의 가장자리가 휘지 않게 가까운 쪽을 조금 넓힌 뒤, 계단이 지지 않게 다듬음 */
+/**
+ * 사진 전체의 큰 기울기(평면)에 물건별 차이를 조금만 더함.
+ * 읽은 깊이를 그대로 쓰면 얇은 창틀과 그 너머 바다의 깊이가 갈려 창틀이 구불구불해짐. 평면은 직선을 곧게 둠
+ */
+const OBJECTS = 0.2
+const BLUR = 3
 function tidy(src, w, h) {
-  const pass = (from, r, pick) => {
+  const blur = (from) => {
     const out = new Float32Array(w * h)
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        let max = 0
         let sum = 0
         let n = 0
-        for (let j = Math.max(0, y - r); j <= Math.min(h - 1, y + r); j++)
-          for (let i = Math.max(0, x - r); i <= Math.min(w - 1, x + r); i++) {
-            const v = from[j * w + i]
-            if (v > max) max = v
-            sum += v
+        for (let j = Math.max(0, y - BLUR); j <= Math.min(h - 1, y + BLUR); j++)
+          for (let i = Math.max(0, x - BLUR); i <= Math.min(w - 1, x + BLUR); i++) {
+            sum += from[j * w + i]
             n++
           }
-        out[y * w + x] = pick === "max" ? max : sum / n
+        out[y * w + x] = sum / n
       }
     return out
   }
-  return Uint8Array.from(pass(pass(pass(src, 2, "max"), 1, "mean"), 1, "mean"), Math.round)
+  const soft = blur(blur(blur(src)))
+  let mean = 0
+  let sx = 0
+  let sy = 0
+  let xx = 0
+  let yy = 0
+  soft.forEach((v, i) => {
+    const x = (i % w) - (w - 1) / 2
+    const y = Math.floor(i / w) - (h - 1) / 2
+    mean += v / (w * h)
+    sx += v * x
+    sy += v * y
+    xx += x * x
+    yy += y * y
+  })
+  return Uint8Array.from(soft, (v, i) => {
+    const plane = mean + (sx / xx) * ((i % w) - (w - 1) / 2) + (sy / yy) * (Math.floor(i / w) - (h - 1) / 2)
+    return Math.round(Math.min(255, Math.max(0, plane + OBJECTS * (v - plane))))
+  })
 }
 
 self.onmessage = async ({ data: { id, bitmap } }) => {
