@@ -1,5 +1,6 @@
 /** 여행쇼핑숏폼 프레임 — 미리보기·MP4·썸네일이 모두 이 그리기 함수 하나를 씁니다 */
 
+import { EXTRA_COVERS, isExtraCover } from "@/lib/travel-shorts/covers"
 import {
   finalizeRecordedVideo,
   pickVideoRecorderMime,
@@ -162,7 +163,7 @@ export function estimateTravelTimeline(variant: TravelScriptVariant): TravelTime
   let t = 0
   const scenes = variant.scenes.map((scene) => {
     const chars = scene.line.replace(/\s/g, "").length
-    const len = Math.max(TRAVEL_MIN_SCENE_SEC, chars / 6.5 + 0.4)
+    const len = scene.sec ?? Math.max(TRAVEL_MIN_SCENE_SEC, chars / 6.5 + 0.4)
     const span: [number, number] = [t, t + len]
     t += len
     return span
@@ -791,8 +792,27 @@ export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: Travel
   if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u, look.accent)
 }
 
-/** 커버 8종 (maystudio covers.tsx 구성). auto 는 채널 스타일을 따르는 기본 썸네일 */
-export function drawTravelCover(ctx: CanvasRenderingContext2D, input: TravelFrameInput, cover: TravelCoverId = "auto") {
+/** 썸네일용으로 고른 문구·사진·글꼴을 끼운 입력 (고른 사진이 첫 장면 자리로) */
+function coverInput(input: TravelFrameInput): TravelFrameInput {
+  const s = input.style
+  if (!s) return input
+  const { scenes, headline } = input.variant
+  const picked = scenes.find((x) => x.photoId === s.coverPhotoId)
+  return {
+    ...input,
+    style: { ...s, font: s.coverFont ?? s.font },
+    variant: {
+      ...input.variant,
+      headline: [s.coverText?.[0].trim() || headline[0], s.coverText?.[1].trim() || headline[1]],
+      scenes: picked ? [picked, ...scenes.filter((x) => x !== picked)] : scenes,
+    },
+  }
+}
+
+/** 커버 16종 — 앞 8종은 maystudio covers.tsx 구성, 나머지는 covers.ts. auto 는 채널 스타일을 따르는 기본 썸네일 */
+export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFrameInput, cover: TravelCoverId = "auto") {
+  const input = coverInput(source)
+  const coverFont = source.style?.coverFont ? FONT_CHOICES[source.style.coverFont] : undefined
   const first = input.variant.scenes[0]
   const price = input.info.priceText.trim()
   if (!first || cover === "auto" || (cover === "price" && !price)) return drawTravelThumbnail(ctx, input)
@@ -825,8 +845,8 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, input: TravelFram
     if (!str) return
     ctx.textAlign = o.align ?? "center"
     ctx.textBaseline = "alphabetic"
-    fitFont(ctx, str, o.weight ?? 900, size * u, (o.maxW ?? 0.88) * W, o.font ?? FONT)
-    lookText(ctx, str, x, y, o.color ?? "#ffffff", { ...look, stroke: o.stroke ?? 0, glow: o.glow ?? 0 }, u)
+    fitFont(ctx, str, coverFont?.weight ?? o.weight ?? 900, size * u, (o.maxW ?? 0.88) * W, coverFont?.font ?? o.font ?? FONT)
+    lookText(ctx, str, x, y, o.color ?? "#ffffff", { ...look, minimal: false, stroke: o.stroke ?? 0, glow: o.glow ?? 0 }, u)
   }
   ctx.clearRect(0, 0, W, H)
 
@@ -877,6 +897,15 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, input: TravelFram
     text(h1, 80 * u, H * 0.74, 72, { weight: 800, align: "left", maxW: 0.84 })
     text(h2, 80 * u, H * 0.82, 104, { color: look.accent, align: "left", maxW: 0.84 })
     text(price, 80 * u, H * 0.875, 44, { weight: 700, color: "#c9ced8", align: "left" })
+  } else if (isExtraCover(cover)) {
+    const pics = input.variant.scenes.flatMap((s) => {
+      const img = input.images.get(s.photoId)
+      return img ? [{ img, focusX: input.focusX?.get(s.photoId) ?? 0.5 }] : []
+    })
+    EXTRA_COVERS[cover]({
+      ctx, W, H, u, h1, h2, price, accent: look.accent, pics, text,
+      region: input.info.hideName ? "" : input.info.region.trim(),
+    })
   } else {
     // may: 콘콘체 + 두꺼운 검정 외곽선
     photo(0, 0, W, H)
@@ -888,10 +917,13 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, input: TravelFram
 }
 
 /** 커버에 쓰는 글꼴을 모두 불러 둠 (커버는 스타일과 다른 글꼴도 씀) */
-export function ensureTravelCoverFonts(): Promise<void> {
+export function ensureTravelCoverFonts(style?: TravelStyle): Promise<void> {
   if (typeof FontFace === "undefined") return Promise.resolve()
   return Promise.all(
-    (["jinny", "runbi", "may"] as const).map((look) => ensureTravelFonts({ ...DEFAULT_TRAVEL_STYLE, look }))
+    [
+      ...(["jinny", "runbi", "may"] as const).map((look) => ({ ...DEFAULT_TRAVEL_STYLE, look })),
+      ...(style ? [style, { ...style, font: style.coverFont ?? style.font }] : []),
+    ].map(ensureTravelFonts)
   ).then(() => undefined)
 }
 

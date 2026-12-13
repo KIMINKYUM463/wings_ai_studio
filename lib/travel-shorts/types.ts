@@ -44,6 +44,17 @@ export const TRAVEL_PHOTO_ROLES: Array<{ id: TravelPhotoRole; label: string; hin
 /** 장면마다 다른 카메라 움직임 — 정지 사진을 영상처럼 */
 export type TravelMotion = "push-in" | "pull-out" | "pan-left" | "pan-right" | "rise"
 
+/** 이름은 보는 사람 기준 — pan-left 는 사진이 왼쪽으로 밀려 화면은 오른쪽을 훑음 */
+export const TRAVEL_MOTIONS: Array<{ id: TravelMotion; label: string }> = [
+  { id: "push-in", label: "다가가기" },
+  { id: "pull-out", label: "멀어지기" },
+  { id: "pan-left", label: "오른쪽으로" },
+  { id: "pan-right", label: "왼쪽으로" },
+  { id: "rise", label: "아래로" },
+]
+
+export const TRAVEL_SCENE_SECS = [1.5, 2, 2.5, 3, 4, 5, 6] as const
+
 export type TravelPhoto = {
   id: string
   /** 정지 이미지 — 영상 클립이 있으면 그 첫 프레임 (AI 분류·썸네일용) */
@@ -85,6 +96,8 @@ export type TravelScene = {
   /** 나레이션 겸 자막 — 줄바꿈 = 자막 한 줄 */
   line: string
   motion: TravelMotion
+  /** 직접 고른 장면 길이(초). 없으면 자동. 목소리가 더 길면 목소리 길이만큼 */
+  sec?: number
 }
 
 export type TravelAngle =
@@ -233,6 +246,12 @@ export function equalSceneTimes(count: number, totalSec: number, minSec: number)
   return lens.map((l) => [t, (t += l)] as [number, number])
 }
 
+/** 길이를 직접 고른 장면만 바꾸고 시간표를 다시 이어 붙임 */
+export function withSceneSecs(times: Array<[number, number]>, scenes: TravelScene[]): Array<[number, number]> {
+  let t = 0
+  return times.map(([a, b], i) => [t, (t += scenes[i]?.sec ?? b - a)] as [number, number])
+}
+
 export type TravelAudio = {
   blob: Blob
   /** 장면별 [시작, 끝] 초 */
@@ -309,6 +328,10 @@ export type TravelStyle = {
   sfx: boolean
   /** 커버(썸네일) 디자인. 없으면 "auto" */
   cover?: TravelCoverId
+  /** 썸네일만 따로: 문구 두 줄(빈 줄이면 상단 문구)·사진·글꼴 */
+  coverText?: [string, string]
+  coverPhotoId?: string
+  coverFont?: TravelFontId
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
   logo?: string
 }
@@ -325,7 +348,9 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
   }
 }
 
-export type TravelCoverId = "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"
+export type TravelCoverId =
+  | "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"
+  | "band" | "highlight" | "bubble" | "polaroid" | "duo" | "grid" | "ticket" | "memo"
 
 export const TRAVEL_COVERS: Array<{ id: TravelCoverId; label: string }> = [
   { id: "auto", label: "스타일 따라" },
@@ -336,6 +361,14 @@ export const TRAVEL_COVERS: Array<{ id: TravelCoverId; label: string }> = [
   { id: "frame", label: "액자" },
   { id: "split", label: "반반" },
   { id: "may", label: "메이형" },
+  { id: "band", label: "색 띠" },
+  { id: "highlight", label: "형광 상자" },
+  { id: "bubble", label: "말풍선" },
+  { id: "polaroid", label: "폴라로이드" },
+  { id: "duo", label: "사진 두 장" },
+  { id: "grid", label: "사진 네 장" },
+  { id: "ticket", label: "탑승권" },
+  { id: "memo", label: "메모지" },
 ]
 
 export const DEFAULT_TRAVEL_STYLE: TravelStyle = { look: "deal", accent: "", handle: "", sfx: true }
@@ -386,7 +419,21 @@ export function selectedTravelScript(project: TravelProject): TravelScriptVarian
 /** 음성이 지금 대본으로 만들어졌는지 판별용 키 */
 export function travelScriptKey(variant: TravelScriptVariant | null): string {
   if (!variant) return ""
-  return variant.scenes.map((s) => `${s.photoId}:${s.line}`).join("|")
+  return variant.scenes.map((s) => `${sceneKeyHead(s)}:${s.line}`).join("|")
+}
+
+const sceneKeyHead = (s: TravelScene) => (s.sec ? `${s.photoId}@${s.sec}` : s.photoId)
+
+/** 음성을 만든 뒤 자막 글만 고쳤는지 (사진 순서·길이는 그대로) — 그러면 목소리를 그대로 쓸 수 있음 */
+export function onlyCaptionsChanged(audio: TravelAudio | null, variant: TravelScriptVariant | null): boolean {
+  if (!audio || !variant || audio.sceneTimes.length !== variant.scenes.length) return false
+  let from = 0
+  return variant.scenes.every((s, i) => {
+    const head = `${i ? "|" : ""}${sceneKeyHead(s)}:`
+    const at = audio.scriptKey.indexOf(head, from)
+    from = at + head.length
+    return i ? at >= 0 : at === 0
+  })
 }
 
 /** 말자막 한 조각 최대 글자 수(공백 제외) — 인스타 여행 릴스는 6~14자씩 끊어 보여 줌 */

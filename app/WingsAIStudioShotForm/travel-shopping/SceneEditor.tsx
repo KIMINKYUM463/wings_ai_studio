@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, Loader2, Plus, Trash2, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { buildTravelAudio } from "@/lib/travel-shorts/audio";
+import { drawTravelFrame, type TravelFrameInput } from "@/lib/travel-shorts/render";
+import {
+  addScene,
+  moveScene,
+  patchScene,
+  removeScene,
+  restoreScenes,
+  sortPhotosByScenes,
+} from "@/lib/travel-shorts/scene-edit";
+import {
+  TRAVEL_MOTIONS,
+  TRAVEL_NO_VOICE,
+  TRAVEL_SCENE_SECS,
+  onlyCaptionsChanged,
+  travelScriptKey,
+  type TravelMotion,
+  type TravelProject,
+  type TravelScriptVariant,
+} from "@/lib/travel-shorts/types";
+import {
+  ErrorNote,
+  StepCard,
+  btnGhost,
+  btnInk,
+  labelClass,
+  selectClass,
+  textareaClass,
+  usePhotoUrls,
+  type TravelStepProps,
+} from "./travel-ui";
+
+/** 영상의 한 순간을 작은 그림으로. 영상 클립은 빼고 사진으로 그림 (큰 미리보기의 재생 위치를 건드리지 않게) */
+export function FrameThumb({
+  input,
+  at,
+  fontTick,
+  label,
+  className,
+}: {
+  input: TravelFrameInput;
+  at: number;
+  fontTick: number;
+  label: string;
+  className: string;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (ctx) drawTravelFrame(ctx, { ...input, videos: undefined }, at);
+  }, [input, at, fontTick]);
+  return (
+    <canvas ref={ref} width={270} height={480} role="img" aria-label={label} className={className} />
+  );
+}
+
+const iconBtn =
+  "flex h-11 w-11 items-center justify-center rounded-xl border border-[#e3e6ec] bg-white text-[#0e1016] hover:border-[#c9ced8] disabled:opacity-30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25";
+
+/** 완성 단계의 간단 편집: 자막·순서·길이·카메라·좌우 위치·빼기·넣기 */
+export function SceneEditor({
+  project,
+  variant,
+  frameInput,
+  fontTick,
+  disabled,
+  update,
+  onSeek,
+}: {
+  project: TravelProject;
+  variant: TravelScriptVariant;
+  frameInput: TravelFrameInput;
+  fontTick: number;
+  disabled: boolean;
+  update: TravelStepProps["update"];
+  /** 큰 미리보기를 이 시각으로 */
+  onSeek: (sec: number) => void;
+}) {
+  const [undo, setUndo] = useState<TravelScriptVariant[]>([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const urls = usePhotoUrls(project.photos);
+  const { scenes } = frameInput.timeline;
+  const needsAudio = project.audio?.scriptKey !== travelScriptKey(variant);
+  const noVoice = project.voice.voiceId === TRAVEL_NO_VOICE;
+  const unused = project.photos.filter((p) => !variant.scenes.some((s) => s.photoId === p.id));
+  const locked = disabled || Boolean(busy);
+
+  const write = (fn: (v: TravelScriptVariant) => TravelScriptVariant) =>
+    update((p) => {
+      const at = p.variants[p.selectedVariant] ? p.selectedVariant : 0;
+      const next = fn(p.variants[at]!);
+      return {
+        ...p,
+        variants: p.variants.map((v, i) => (i === at ? next : v)),
+        photos: sortPhotosByScenes(p.photos, next.scenes),
+      };
+    });
+  const edit = (fn: (v: TravelScriptVariant) => TravelScriptVariant) => {
+    setUndo((u) => [...u.slice(-19), variant]);
+    write(fn);
+  };
+  // 대본 안을 바꾸고 오면 예전 안의 기록으로 되돌아가지 않게
+  useEffect(() => setUndo([]), [project.selectedVariant]);
+
+  const rebuildAudio = async () => {
+    setError("");
+    setBusy("준비 중");
+    try {
+      const audio = await buildTravelAudio(variant, project.voice, setBusy);
+      update((p) => ({ ...p, audio }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "소리를 다시 만들지 못했어요.");
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <StepCard
+      title="장면 편집"
+      description="자막을 고치고, 순서와 길이를 바꾸고, 필요 없는 장면은 빼세요. 그림을 누르면 미리보기가 그 장면으로 가요."
+      actions={
+        <Button
+          type="button"
+          variant="outline"
+          className={btnGhost}
+          disabled={!undo.length || locked}
+          onClick={() => {
+            const before = undo[undo.length - 1]!;
+            setUndo((u) => u.slice(0, -1));
+            write((now) => restoreScenes(now, before));
+          }}
+        >
+          <Undo2 className="mr-2 h-4 w-4" />
+          되돌리기
+        </Button>
+      }
+    >
+      {needsAudio ? (
+        <div className="mb-5 rounded-xl border border-[#f0dcae] bg-[#fdf8ec] px-4 py-3" role="status">
+          <p className="text-sm text-[#7a5410]">
+            {project.audio
+              ? "편집한 내용과 소리가 어긋나 있어요. 저장하기 전에 맞춰 주세요."
+              : "아직 소리가 없어요. 편집을 마친 뒤 만들어 주세요."}
+            {noVoice ? "" : " 유료 목소리를 골랐다면 만들 때마다 사용량이 들어요."}
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button type="button" className={btnInk} disabled={locked} onClick={() => void rebuildAudio()}>
+              {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}
+              {busy || `${noVoice ? "배경음" : "목소리"} ${project.audio ? "다시 " : ""}만들기`}
+            </Button>
+            {onlyCaptionsChanged(project.audio, variant) ? (
+              <Button
+                type="button"
+                variant="outline"
+                className={btnGhost}
+                disabled={locked}
+                onClick={() =>
+                  update((p) => (p.audio ? { ...p, audio: { ...p.audio, scriptKey: travelScriptKey(variant) } } : p))
+                }
+              >
+                소리는 그대로, 자막만 바꾸기
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+      <ErrorNote message={error} />
+
+      <ol className="space-y-3">
+        {variant.scenes.map((scene, i) => {
+          const [start, end] = scenes[i] ?? [0, 0];
+          const photo = project.photos.find((p) => p.id === scene.photoId);
+          const bmp = frameInput.images.get(scene.photoId);
+          const at = start + Math.min(0.5, (end - start) * 0.6);
+          const n = i + 1;
+          return (
+            <li key={scene.photoId} className="rounded-2xl border border-[#e3e6ec] p-3 focus-within:border-[#0a7c86] sm:p-4">
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={() => onSeek(at)}
+                  className="relative w-[84px] shrink-0 self-start overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+                  aria-label={`${n}번 장면을 미리보기에서 보기`}
+                >
+                  <FrameThumb input={frameInput} at={at} fontTick={fontTick} label="" className="block w-full" />
+                  <span className="absolute left-1 top-1 rounded-md bg-[#0e1016]/75 px-1.5 text-xs font-bold text-white">
+                    {n}
+                  </span>
+                </button>
+                <div className="min-w-0 flex-1">
+                  <Textarea
+                    value={scene.line}
+                    rows={2}
+                    disabled={locked}
+                    onChange={(e) => write((v) => patchScene(v, i, { line: e.target.value }))}
+                    aria-label={`${n}번 장면 자막`}
+                    placeholder="자막을 적어 주세요"
+                    className={`${textareaClass} mt-0 resize-none`}
+                  />
+                  <div className="mt-2 flex gap-2">
+                    <button type="button" className={iconBtn} disabled={locked || i === 0} aria-label={`${n}번 장면 앞으로`} onClick={() => edit((v) => moveScene(v, i, -1))}>
+                      <ArrowUp className="h-4 w-4" />
+                    </button>
+                    <button type="button" className={iconBtn} disabled={locked || i === variant.scenes.length - 1} aria-label={`${n}번 장면 뒤로`} onClick={() => edit((v) => moveScene(v, i, 1))}>
+                      <ArrowDown className="h-4 w-4" />
+                    </button>
+                    <button type="button" className={`${iconBtn} ml-auto text-[#a3271c]`} disabled={locked || variant.scenes.length < 2} aria-label={`${n}번 장면 빼기`} onClick={() => edit((v) => removeScene(v, i))}>
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3">
+                <label className={labelClass}>
+                  길이 (지금 {(end - start).toFixed(1)}초)
+                  <select
+                    className={selectClass}
+                    disabled={locked}
+                    value={scene.sec ?? ""}
+                    onChange={(e) => edit((v) => patchScene(v, i, { sec: Number(e.target.value) || undefined }))}
+                  >
+                    <option value="">자동</option>
+                    {TRAVEL_SCENE_SECS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}초
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={labelClass}>
+                  카메라 움직임
+                  <select
+                    className={selectClass}
+                    disabled={locked}
+                    value={scene.motion}
+                    onChange={(e) => edit((v) => patchScene(v, i, { motion: e.target.value as TravelMotion }))}
+                  >
+                    {TRAVEL_MOTIONS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {photo && bmp && bmp.width / bmp.height > 0.6 ? (
+                <label className={`mt-3 block ${labelClass}`}>
+                  사진에서 보여줄 곳 (왼쪽 ↔ 오른쪽)
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={photo.focusX ?? 0.5}
+                    disabled={locked}
+                    onChange={(e) => {
+                      const focusX = Number(e.target.value);
+                      update((p) => ({
+                        ...p,
+                        photos: p.photos.map((ph) => (ph.id === photo.id ? { ...ph, focusX } : ph)),
+                      }));
+                    }}
+                    className="mt-1 h-11 w-full accent-[#0a7c86]"
+                  />
+                </label>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {!noVoice ? (
+        <p className="mt-3 text-[13px] text-[#5c6170]">고른 길이보다 목소리가 길면 목소리가 끝날 때까지 보여줘요.</p>
+      ) : null}
+
+      {unused.length ? (
+        <div className="mt-5">
+          <p className={labelClass}>안 쓰는 사진 (누르면 맨 뒤에 장면으로 들어가요)</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {unused.map((p, i) => (
+              <button
+                key={p.id}
+                type="button"
+                disabled={locked}
+                onClick={() => edit((v) => addScene(v, p.id))}
+                aria-label={`안 쓰는 사진 ${i + 1} 넣기`}
+                className="relative h-20 w-[60px] overflow-hidden rounded-xl border border-[#e3e6ec] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+              >
+                {urls.get(p.id) ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={urls.get(p.id)} alt="" className="h-full w-full object-cover" />
+                ) : null}
+                <span className="absolute inset-x-0 bottom-0 flex justify-center bg-[#0e1016]/70 py-0.5 text-white">
+                  <Plus className="h-4 w-4" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </StepCard>
+  );
+}

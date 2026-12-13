@@ -9,6 +9,7 @@ import {
   TRAVEL_NO_VOICE,
   equalSceneTimes,
   travelScriptKey,
+  withSceneSecs,
   type TravelAudio,
   type TravelScriptVariant,
   type TravelVoiceSettings,
@@ -62,18 +63,26 @@ async function bgmTrack(bgmSrc: string | null, sec: number): Promise<Blob> {
 }
 
 async function buildBgmOnlyAudio(variant: TravelScriptVariant, voice: TravelVoiceSettings, onStatus?: (label: string) => void): Promise<TravelAudio> {
-  const sceneTimes = equalSceneTimes(variant.scenes.length, voice.lengthSec ?? 20, TRAVEL_MIN_SCENE_SEC)
+  const sceneTimes = withSceneSecs(equalSceneTimes(variant.scenes.length, voice.lengthSec ?? 20, TRAVEL_MIN_SCENE_SEC), variant.scenes)
   const durationSec = sceneTimes[sceneTimes.length - 1]?.[1] ?? 0
   onStatus?.("배경음 맞추는 중")
   const blob = await bgmTrack(voicePreviewBgmSrc(voice.bgmId), durationSec)
   return { blob, sceneTimes, durationSec, scriptKey: travelScriptKey(variant) }
 }
 
+/** 뒤에 무음을 붙여 minSec 이상으로 */
+function padBuffer(buf: AudioBuffer, minSec: number): AudioBuffer {
+  if (buf.duration >= minSec) return buf
+  const out = new AudioBuffer({ length: Math.ceil(minSec * buf.sampleRate), numberOfChannels: buf.numberOfChannels, sampleRate: buf.sampleRate })
+  for (let c = 0; c < buf.numberOfChannels; c += 1) out.copyToChannel(buf.getChannelData(c), c)
+  return out
+}
+
 /** maystudio audio-trim: 줄마다 앞뒤 무음을 자르고 문장 안 0.25초 넘는 쉼은 0.12초로 (실패하면 원본) */
-async function trimLineUrl(url: string): Promise<string> {
+async function trimLineUrl(url: string, minSec = 0): Promise<string> {
   try {
     const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch(url)).arrayBuffer())
-    const out = trimAudioBuffer(buf)
+    const out = padBuffer(trimAudioBuffer(buf), minSec)
     if (out === buf) return url
     if (url.startsWith("blob:")) URL.revokeObjectURL(url)
     return URL.createObjectURL(encodeWav(out))
@@ -93,7 +102,7 @@ export async function buildTravelAudio(
     for (let i = 0; i < variant.scenes.length; i += 1) {
       onStatus?.(`장면 ${i + 1}/${variant.scenes.length} 음성 만드는 중`)
       const text = variant.scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim()
-      lineUrls.push(await trimLineUrl(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, text, speed: voice.speed })))
+      lineUrls.push(await trimLineUrl(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, text, speed: voice.speed }), variant.scenes[i]!.sec))
     }
     onStatus?.("하나로 합치는 중")
     // 앞뒤 무음·문장 안 긴 쉼은 trimLineUrl 에서 이미 잘랐으니 다시 자르지 않음. 장면 사이는 짧은 숨만

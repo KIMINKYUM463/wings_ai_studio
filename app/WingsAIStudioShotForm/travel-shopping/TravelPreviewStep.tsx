@@ -33,7 +33,6 @@ import {
   drawTravelFrame,
   drawTravelCover,
   ensureTravelCoverFonts,
-  ensureTravelFonts,
   estimateTravelTimeline,
   loadTravelImages,
   loadTravelVideos,
@@ -46,12 +45,10 @@ import {
   DEFAULT_TRAVEL_STYLE,
   TRAVEL_CAPTION_SCALE,
   TRAVEL_CAPTION_Y,
-  TRAVEL_COVERS,
   TRAVEL_FONTS,
   TRAVEL_LOOKS,
   selectedTravelScript,
   travelScriptKey,
-  type TravelCoverId,
   type TravelStyle,
 } from "@/lib/travel-shorts/types";
 import {
@@ -66,77 +63,12 @@ import {
   labelClass,
   type TravelStepProps,
 } from "./travel-ui";
+import { CoverPanel } from "./CoverPanel";
+import { FrameThumb, SceneEditor } from "./SceneEditor";
 
 const PREVIEW_W = 360;
 /** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
 const CAPTION_SHOWN_SEC = 0.5;
-
-/** 커버 한 장 미리보기 (고르는 버튼) */
-function CoverThumb({
-  input,
-  cover,
-  label,
-  active,
-  fontTick,
-  onPick,
-}: {
-  input: TravelFrameInput;
-  cover: TravelCoverId;
-  label: string;
-  active: boolean;
-  fontTick: number;
-  onPick: () => void;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = ref.current?.getContext("2d");
-    if (ctx) drawTravelCover(ctx, input, cover);
-  }, [input, cover, fontTick]);
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      aria-pressed={active}
-      className={`overflow-hidden rounded-xl border-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
-        active ? "border-[#0a7c86]" : "border-[#e3e6ec] hover:border-[#c9ced8]"
-      }`}
-    >
-      <canvas ref={ref} width={270} height={480} className="block w-full" />
-      <span
-        className={`block px-2 py-1.5 text-center text-[13px] font-semibold ${
-          active ? "bg-[#eef7f8] text-[#0a7c86]" : "text-[#2a2e38]"
-        }`}
-      >
-        {label}
-      </span>
-    </button>
-  );
-}
-
-/** 휴대폰에서 글꼴을 고르는 동안 옆에 붙어 다니는 작은 미리보기. 영상은 빼고 사진으로 그림 (큰 미리보기의 재생 위치를 건드리지 않게) */
-function CaptionThumb({
-  input,
-  fontTick,
-}: {
-  input: TravelFrameInput;
-  fontTick: number;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = ref.current?.getContext("2d");
-    if (ctx) drawTravelFrame(ctx, { ...input, videos: undefined }, CAPTION_SHOWN_SEC);
-  }, [input, fontTick]);
-  return (
-    <canvas
-      ref={ref}
-      width={270}
-      height={480}
-      role="img"
-      aria-label="자막 미리보기"
-      className="sticky top-40 mt-5 block w-[84px] shrink-0 self-start rounded-xl shadow-md lg:hidden"
-    />
-  );
-}
 
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const [done, setDone] = useState(false);
@@ -222,16 +154,13 @@ export function TravelPreviewStep({
     }
   };
   const [coverFontTick, setCoverFontTick] = useState(0);
-  useEffect(() => {
-    void ensureTravelCoverFonts().then(() => setCoverFontTick((n) => n + 1));
-  }, []);
   /** 스타일 글꼴이 늦게 들어오면 다시 그림 */
   useEffect(() => {
-    void ensureTravelFonts(style).then(() => {
+    void ensureTravelCoverFonts(style).then(() => {
       setSeekTick((n) => n + 1);
       setCoverFontTick((n) => n + 1);
     });
-  }, [style.look, style.font]);
+  }, [style.look, style.font, style.coverFont]);
   const [animating, setAnimating] = useState("");
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -252,7 +181,8 @@ export function TravelPreviewStep({
     project.audio && project.audio.scriptKey === travelScriptKey(variant)
       ? project.audio
       : null;
-  const photoKey = project.photos.map((p) => p.id).join(",");
+  // 순서만 바뀌었을 때 다시 불러오면 쓰던 그림이 닫혀 화면이 죽음 → 정렬해서 비교
+  const photoKey = project.photos.map((p) => p.id).sort().join(",");
   const photosRef = useRef(project.photos);
   photosRef.current = project.photos;
 
@@ -273,6 +203,7 @@ export function TravelPreviewStep({
 
   const videoKey = project.photos
     .map((p) => `${p.id}:${p.video?.size ?? 0}`)
+    .sort()
     .join(",");
   useEffect(() => {
     let alive = true;
@@ -419,7 +350,8 @@ export function TravelPreviewStep({
     setCloud({ label: "준비 중", ratio: 0 });
     try {
       const blob = await renderTravelInCloud({
-        project,
+        // 편집 뒤 안 맞는 옛 소리가 들어가지 않게, 지금 장면과 맞는 것만
+        project: { ...project, audio },
         variant,
         timeline,
         onStatus: (label, ratio) => setCloud({ label, ratio }),
@@ -609,7 +541,7 @@ export function TravelPreviewStep({
       ok: Boolean(audio),
       label: audio
         ? "음성이 지금 대본으로 만들어졌어요"
-        : "음성이 없거나 대본과 안 맞아요 (4단계에서 다시 만들기)",
+        : "음성이 없거나 대본과 안 맞아요 (장면 편집에서 다시 맞추기)",
     },
     {
       ok: timeline.durationSec >= 12 && timeline.durationSec <= 45,
@@ -722,6 +654,23 @@ export function TravelPreviewStep({
       </div>
 
       <div className="space-y-6">
+        {frameInput ? (
+          <SceneEditor
+            project={project}
+            variant={variant}
+            frameInput={frameInput}
+            fontTick={coverFontTick}
+            disabled={exporting !== null || cloud !== null || !!animating}
+            update={update}
+            onSeek={(sec) => {
+              setPlaying(false);
+              setTime(sec);
+              // 휴대폰에서는 미리보기가 화면 위로 벗어나 있음 (다 보이면 움직이지 않음)
+              canvasRef.current?.scrollIntoView({ block: "nearest" });
+            }}
+          />
+        ) : null}
+
         <StepCard
           title="채널 스타일"
           description="스타일을 고르면 한 번에 바뀌고, 글꼴·자막 크기·위치·색은 아래에서 따로 고칠 수 있어요. 미리보기에 바로 보여요."
@@ -839,7 +788,15 @@ export function TravelPreviewStep({
                 ))}
               </div>
             </div>
-            {frameInput ? <CaptionThumb input={frameInput} fontTick={coverFontTick} /> : null}
+            {frameInput ? (
+              <FrameThumb
+                input={frameInput}
+                at={CAPTION_SHOWN_SEC}
+                fontTick={coverFontTick}
+                label="자막 미리보기"
+                className="sticky top-40 mt-5 block w-[84px] shrink-0 self-start rounded-xl shadow-md lg:hidden"
+              />
+            ) : null}
           </div>
 
           <p className={`mt-5 ${labelClass}`} id="style-accent">
@@ -1058,7 +1015,7 @@ export function TravelPreviewStep({
               onClick={exportThumbnail}
             >
               <ImageIcon className="mr-2 h-4 w-4" />
-              커버 PNG
+              썸네일 PNG
             </Button>
             <Button
               type="button"
@@ -1131,30 +1088,16 @@ export function TravelPreviewStep({
           <ErrorNote message={error} />
         </StepCard>
 
-        <StepCard
-          title="커버"
-          description="피드에 보이는 첫 장이에요. 고른 디자인이 '커버 PNG'와 캐러셀 첫 장에 쓰여요."
-        >
-          {frameInput ? (
-            <div
-              className="grid grid-cols-4 gap-2"
-              role="group"
-              aria-label="커버 디자인"
-            >
-              {TRAVEL_COVERS.map((c) => (
-                <CoverThumb
-                  key={c.id}
-                  input={frameInput}
-                  cover={c.id}
-                  label={c.label}
-                  active={cover === c.id}
-                  fontTick={coverFontTick}
-                  onPick={() => patchStyle({ cover: c.id })}
-                />
-              ))}
-            </div>
-          ) : null}
-        </StepCard>
+        {frameInput ? (
+          <CoverPanel
+            input={frameInput}
+            style={style}
+            photos={usedPhotos}
+            fontTick={coverFontTick}
+            patchStyle={patchStyle}
+            onSave={exportThumbnail}
+          />
+        ) : null}
 
         <StepCard
           title={`업로드 전 체크 ${checklistDone}/${checklist.length}`}

@@ -228,7 +228,9 @@ export function alignScenesToPhotos(variant: TravelScriptVariant, photos: Travel
     scenes: photos.map((p, i) => ({
       photoId: p.id,
       line: byPhoto.get(p.id)?.line ?? "",
-      motion: motions[i]!,
+      // 완성 단계에서 고른 움직임·길이를 지킴
+      motion: byPhoto.get(p.id)?.motion ?? motions[i]!,
+      ...(byPhoto.get(p.id)?.sec ? { sec: byPhoto.get(p.id)!.sec } : {}),
     })),
   }
 }
