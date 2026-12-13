@@ -30,7 +30,7 @@ async function uploadToGcs(blob: Blob, name: string, contentType: string): Promi
 }
 
 /** 미리보기와 같은 '여백 걷어낸' 사진을 JPEG 로 */
-async function bitmapToJpeg(bmp: ImageBitmap): Promise<Blob> {
+async function bitmapToJpeg(bmp: ImageBitmap | HTMLCanvasElement): Promise<Blob> {
   const canvas = document.createElement("canvas")
   canvas.width = bmp.width
   canvas.height = bmp.height
@@ -46,10 +46,12 @@ export async function renderTravelInCloud(args: {
   project: TravelProject
   variant: TravelScriptVariant
   timeline: TravelTimeline
+  /** 영상 맨 앞 한 장면으로 넣을 썸네일 */
+  firstFrame?: HTMLCanvasElement
   onStatus: (label: string, ratio: number) => void
   signal?: AbortSignal
 }): Promise<Blob> {
-  const { project, variant, timeline, onStatus, signal } = args
+  const { project, variant, timeline, firstFrame, onStatus, signal } = args
   const used = project.photos.filter((p) => variant.scenes.some((s) => s.photoId === p.id))
   const bitmaps = await loadTravelImages(used)
   const photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number }> = []
@@ -65,6 +67,8 @@ export async function renderTravelInCloud(args: {
   onStatus("음성 올리는 중", 0)
   const audioUrl = project.audio ? await uploadToGcs(project.audio.blob, "voice", project.audio.blob.type || "audio/wav") : undefined
 
+  const coverUrl = firstFrame ? await uploadToGcs(await bitmapToJpeg(firstFrame), "cover", "image/jpeg") : undefined
+
   const res = await fetch("/api/ai-shopping/render-pro/travel", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -77,6 +81,7 @@ export async function renderTravelInCloud(args: {
       style: project.style ?? DEFAULT_TRAVEL_STYLE,
       photos,
       audioUrl,
+      coverUrl,
     }),
     signal,
   })

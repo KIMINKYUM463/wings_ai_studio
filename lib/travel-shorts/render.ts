@@ -69,7 +69,7 @@ type Look = {
   color: string
   letterSpacing: number
   accent: string
-  /** false = 상단 고정 문구 없이 말자막만 (허지니·런비·메이형) */
+  /** false = 상단 고정 문구 없이 말자막만 (jinny·runbi·may) */
   headline: boolean
   transition: "fade" | "cut" | "slide" | "wipe"
   /** 카메라 움직임 배율 */
@@ -151,7 +151,12 @@ export type TravelFrameInput = {
   clipDuration?: (photoId: string) => number | undefined
   /** 사진 id → 세로로 자를 때 주인공의 가로 위치(0 왼쪽 ~ 1 오른쪽). 없으면 가운데 */
   focusX?: Map<string, number>
+  /** 영상 맨 앞 한 장면으로 넣는 썸네일 */
+  firstFrame?: CanvasImageSource
 }
+
+/** 맨 앞 썸네일이 보이는 시간 — 30fps 첫 장면 하나 */
+const FIRST_FRAME_SEC = 1 / 30 - 0.001
 
 /**
  * AI 클립은 장면보다 길게 만들어짐 → 1~2배로 빨리 틀어 카메라 움직임이 장면 안에서 끝까지 보이게 (maystudio 방식).
@@ -718,6 +723,10 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const u = W / TRAVEL_CANVAS_W
   ctx.clearRect(0, 0, W, H)
   if (!variant.scenes.length) return
+  if (input.firstFrame && t < FIRST_FRAME_SEC) {
+    ctx.drawImage(input.firstFrame, 0, 0, W, H)
+    return
+  }
 
   const i = sceneIndexAt(timeline, t)
   const [start, end] = timeline.scenes[i]!
@@ -822,7 +831,7 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
   const coverFont = source.style?.coverFont ? FONT_CHOICES[source.style.coverFont] : undefined
   const first = input.variant.scenes[0]
   const price = input.info.priceText.trim()
-  if (!first || cover === "auto" || (cover === "price" && !price)) return drawTravelThumbnail(ctx, input)
+  if (!first || cover === "auto" || cover === "custom" || (cover === "price" && !price)) return drawTravelThumbnail(ctx, input)
   const W = ctx.canvas.width
   const H = ctx.canvas.height
   const u = W / TRAVEL_CANVAS_W

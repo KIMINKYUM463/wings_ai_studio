@@ -1,6 +1,7 @@
 /** AI 여행쇼핑숏폼 — 숙소·여행상품 사진 몇 장으로 세로 숏폼을 만드는 프로젝트 데이터 */
 
 import type { TravelLangId } from "./langs.ts"
+import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import { subtitleChunks } from "./may/script.ts"
 export type TravelStep = "info" | "photos" | "script" | "voice" | "preview"
 
@@ -288,6 +289,10 @@ export type TravelProject = {
   sourceId?: string
   /** AI 영상에 사람(커플·가족·손) 등장 연출 허용 */
   animatePeople?: boolean
+  /** 썸네일 스튜디오에서 만든 그림과, 다시 열어 고칠 때 쓰는 편집 상태 */
+  thumb?: { image: Blob; design: MvpThumbnailDesign; photoId?: string }
+  /** 썸네일을 영상 맨 앞 한 장면(0.01초)으로 넣기 */
+  coverFirst?: boolean
 }
 
 /** 채널 스타일 — 자막 글꼴·위치·전환·카메라 세기를 한 번에 정함 (maystudio 6종) */
@@ -298,9 +303,9 @@ export const TRAVEL_LOOKS: Array<{ id: TravelLookId; label: string; description:
   { id: "deal", label: "가성비 특가", description: "굵은 고딕 · 외곽선 · 밀어내는 전환" },
   { id: "emotional", label: "감성 스테이", description: "명조체 · 페이드 · 느린 카메라" },
   { id: "luxury", label: "럭셔리 호캉스", description: "얇은 고딕 · 골드 · 와이프 전환" },
-  { id: "jinny", label: "허지니형", description: "말하듯 끊기는 명조 말자막 · 컷 편집" },
-  { id: "runbi", label: "런비형", description: "굵은 고딕 말자막 · 빠른 컷" },
-  { id: "may", label: "메이형", description: "콘콘체 96px · 두꺼운 검정 외곽선" },
+  { id: "jinny", label: "감성 말자막", description: "말하듯 끊기는 명조 말자막 · 컷 편집" },
+  { id: "runbi", label: "빠른 컷 말자막", description: "굵은 고딕 말자막 · 빠른 컷" },
+  { id: "may", label: "굵은 테두리 말자막", description: "콘콘체 96px · 두꺼운 검정 외곽선" },
 ]
 
 export type TravelFontId = "gothic" | "display" | "serif" | "konkon" | "gmarket" | "aggro" | "tmon" | "dohyeon"
@@ -358,7 +363,8 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
 }
 
 export type TravelCoverId =
-  | "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"
+  // custom = 썸네일 스튜디오에서 만든 그림 (project.thumb)
+  | "custom" | "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"
   | "hot" | "hotTop" | "hotPrice" | "hotLow"
   | "band" | "highlight" | "bubble" | "polaroid" | "duo" | "grid" | "ticket" | "memo"
 
@@ -375,7 +381,7 @@ export const TRAVEL_COVERS: Array<{ id: TravelCoverId; label: string; hot?: bool
   { id: "price", label: "가격 강조" },
   { id: "frame", label: "액자" },
   { id: "split", label: "반반" },
-  { id: "may", label: "메이형" },
+  { id: "may", label: "둥근 큰 글씨" },
   { id: "band", label: "색 띠" },
   { id: "highlight", label: "형광 상자" },
   { id: "bubble", label: "말풍선" },

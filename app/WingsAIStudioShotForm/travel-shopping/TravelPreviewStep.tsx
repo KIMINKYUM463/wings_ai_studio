@@ -293,12 +293,43 @@ export function TravelPreviewStep({
     ],
   );
 
+  const [thumbImg, setThumbImg] = useState<ImageBitmap | null>(null);
+  useEffect(() => {
+    let off = false;
+    if (!project.thumb) return setThumbImg(null);
+    void createImageBitmap(project.thumb.image).then(
+      (bmp) => void (off || setThumbImg(bmp)),
+      () => setThumbImg(null),
+    );
+    return () => {
+      off = true;
+    };
+  }, [project.thumb]);
+  /** 지금 고른 썸네일 한 장 (스튜디오에서 만든 것 또는 디자인 틀) */
+  const drawCover = (ctx: CanvasRenderingContext2D, input: TravelFrameInput) =>
+    cover === "custom" && thumbImg
+      ? ctx.drawImage(thumbImg, 0, 0, ctx.canvas.width, ctx.canvas.height)
+      : drawTravelCover(ctx, input, cover);
+  const firstFrame = useMemo(() => {
+    if (!project.coverFirst || !frameInput) return undefined;
+    const c = document.createElement("canvas");
+    c.width = TRAVEL_CANVAS_W;
+    c.height = TRAVEL_CANVAS_H;
+    drawCover(c.getContext("2d")!, frameInput);
+    return c;
+  }, [project.coverFirst, frameInput, cover, thumbImg, coverFontTick]);
+  /** 맨 앞 썸네일까지 넣은, 실제로 저장되는 영상 */
+  const videoInput = useMemo(
+    () => (frameInput ? { ...frameInput, firstFrame } : null),
+    [frameInput, firstFrame],
+  );
+
   const draw = useCallback(
     (t: number, live = false) => {
       const ctx = (bigCanvasRef.current ?? canvasRef.current)?.getContext("2d");
-      if (ctx && frameInput) drawTravelFrame(ctx, frameInput, t, live);
+      if (ctx && videoInput) drawTravelFrame(ctx, videoInput, t, live);
     },
-    [frameInput],
+    [videoInput],
   );
 
   useEffect(() => {
@@ -349,7 +380,7 @@ export function TravelPreviewStep({
   }, [playing]);
 
   const exportVideo = async () => {
-    if (!frameInput) return;
+    if (!videoInput) return;
     setError("");
     setPlaying(false);
     const controller = new AbortController();
@@ -357,7 +388,7 @@ export function TravelPreviewStep({
     setExporting(0);
     try {
       const { blob, ext, fps } = await recordTravelVideo({
-        input: frameInput,
+        input: videoInput,
         audioBlob: audio?.blob ?? null,
         onProgress: (r) => setExporting(Math.min(1, r)),
         signal: controller.signal,
@@ -392,6 +423,7 @@ export function TravelPreviewStep({
         project: { ...project, audio },
         variant,
         timeline,
+        firstFrame,
         onStatus: (label, ratio) => setCloud({ label, ratio }),
         signal: controller.signal,
       });
@@ -491,7 +523,7 @@ export function TravelPreviewStep({
     const canvas = document.createElement("canvas");
     canvas.width = TRAVEL_CANVAS_W;
     canvas.height = TRAVEL_CANVAS_H;
-    drawTravelCover(canvas.getContext("2d")!, frameInput, cover);
+    drawCover(canvas.getContext("2d")!, frameInput);
     canvas.toBlob(
       (blob) =>
         blob && downloadBlob(blob, `${project.name || "travel"}-thumbnail.png`),
@@ -519,7 +551,7 @@ export function TravelPreviewStep({
           ),
         );
       const stills = { ...frameInput, videos: undefined };
-      drawTravelCover(ctx, stills, cover);
+      drawCover(ctx, stills);
       zip.file("01-cover.jpg", await shot());
       for (const [i, [start, end]] of timeline.scenes.entries()) {
         // 자막이 다 뜨고 전환이 끝난 시점
@@ -1132,7 +1164,20 @@ export function TravelPreviewStep({
             photos={usedPhotos}
             fontTick={coverFontTick}
             patchStyle={patchStyle}
+            drawCover={drawCover}
             onSave={exportThumbnail}
+            onStudio={(thumb, lines) =>
+              update((p) => ({
+                ...p,
+                thumb,
+                style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), cover: "custom", coverText: lines, coverPhotoId: thumb.photoId },
+              }))
+            }
+            onCoverFirst={(on) => {
+              setPlaying(false);
+              setTime(0);
+              update((p) => ({ ...p, coverFirst: on }));
+            }}
           />
               ) : null}
               {tab === "업로드" ? (

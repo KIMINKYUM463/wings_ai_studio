@@ -1,12 +1,25 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { largePhotoUrl, parsePhotoPicks, spreadIndexes } from "../../lib/travel-shorts/photo-pick.ts"
+import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "../../lib/travel-shorts/photo-pick.ts"
 
 test("사진 고르기: AI 번호를 쓰고, 틀린 번호·모자란 수는 고르게 채움", () => {
   assert.deepEqual(spreadIndexes(86, 4), [0, 21, 43, 64])
   assert.deepEqual(spreadIndexes(3, 10), [0, 1, 2])
   assert.deepEqual(parsePhotoPicks({ picks: [41, "49", 41, 999, 0, 1.5] }, 86, 4), [40, 48, 0, 21])
   assert.deepEqual(parsePhotoPicks("깨짐", 12, 3), [0, 4, 8])
+})
+
+test("사진 고르기: AI 가 쓰지 말라는 사진은 모자라도 채우지 않음", () => {
+  assert.deepEqual(parsePhotoPicks({ picks: [3, 1], bad: [1, 2] }, 5, 4), [2, 3, 4])
+})
+
+test("AI 분류: 글씨·얼굴 사진을 빼되 최소 장수는 남기고, 직접 올린 영상은 안 뺌", () => {
+  const photos = ["a", "b", "c", "d"].map((id) => ({ id, ...(id === "d" ? { video: 1 } : {}) }))
+  const skip = new Map([["a", "dull"], ["b", "text"], ["c", ""], ["d", "face"]])
+  const ids = (min: number) => dropSkipped(photos, skip, min).map((p) => p.id)
+  assert.deepEqual(ids(1), ["c", "d"])
+  assert.deepEqual(ids(3), ["a", "c", "d"])
+  assert.deepEqual(ids(5), ["a", "b", "c", "d"])
 })
 
 test("사진 가져오기: 1000px 사진은 큰 원본 주소로, 모르는 주소는 그대로", () => {

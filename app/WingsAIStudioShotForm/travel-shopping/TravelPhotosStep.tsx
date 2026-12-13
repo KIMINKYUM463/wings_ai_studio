@@ -65,6 +65,8 @@ function compositionTips(photos: TravelPhoto[]): string[] {
 export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  /** AI 분류가 뺀 사진 (다시 넣을 수 있게) */
+  const [dropped, setDropped] = useState<TravelPhoto[]>([]);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const urls = usePhotoUrls(project.photos);
@@ -130,7 +132,9 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
     setBusy(true);
     setError("");
     try {
-      setPhotos(await classifyTravelPhotos(photos));
+      const kept = await classifyTravelPhotos(photos);
+      setPhotos(kept);
+      setDropped(photos.filter((p) => !kept.some((k) => k.id === p.id)));
     } catch (e) {
       setError(e instanceof Error ? e.message : "사진 분류에 실패했습니다.");
     } finally {
@@ -186,6 +190,28 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
           });
         }}
       />
+
+      {photos.length ? (
+        <p className="mb-4 text-[15px] leading-relaxed text-[#5c6170]">
+          AI 분류를 누르면 수영장·전망 사진이 맨 앞으로 오고, 얼굴이 보이거나 할인 글씨가 박힌 사진은 빠져요.
+        </p>
+      ) : null}
+      {dropped.length ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#eef7f8] px-4 py-3 text-[15px] text-[#0a5f67]" role="status">
+          <span>얼굴·할인 글씨·볼 것 없는 사진 {dropped.length}장을 뺐어요.</span>
+          <Button
+            type="button"
+            variant="outline"
+            className={btnGhost}
+            onClick={() => {
+              setPhotos([...photos, ...dropped].slice(0, TRAVEL_MAX_PHOTOS));
+              setDropped([]);
+            }}
+          >
+            다시 넣기
+          </Button>
+        </div>
+      ) : null}
 
       {photos.length === 0 ? (
         <button

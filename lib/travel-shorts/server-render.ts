@@ -47,6 +47,8 @@ export type TravelRenderJob = {
   /** 단색 여백은 브라우저에서 이미 걷어낸 사진 */
   photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number }>
   audioUrl?: string
+  /** 영상 맨 앞 한 장면으로 넣을 썸네일 */
+  coverUrl?: string
 }
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "")
@@ -114,6 +116,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
     },
     photos: outPhotos,
     ...(b?.audioUrl ? { audioUrl: httpUrl(b.audioUrl) } : {}),
+    ...(b?.coverUrl ? { coverUrl: httpUrl(b.coverUrl) } : {}),
   }
 }
 
@@ -209,6 +212,9 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     style: job.style,
     ...(job.style.logo
       ? { logo: (await loadImage(Buffer.from(job.style.logo.split(",")[1]!, "base64"))) as unknown as CanvasImageSource }
+      : {}),
+    ...(job.coverUrl
+      ? { firstFrame: (await loadImage(await fs.readFile(await download(job.coverUrl, path.join(work, "cover"))))) as unknown as CanvasImageSource }
       : {}),
     clipFrame: (id, since) =>
       clips.has(id) ? (frameCache.get(frameKey(id, since)) as unknown as ImageBitmap | undefined) : undefined,

@@ -6,7 +6,7 @@ import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
-import { largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
+import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_MAX_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
@@ -119,7 +119,14 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
     publish: { titles: out.titles, caption: out.caption, hashtags: out.hashtags, commentKeyword: out.keyword },
     voice: speaksAll ? project.voice : { ...project.voice, voiceId: fresh.voice.voiceId, style: undefined },
     audio: null,
-    style: { ...(project.style ?? DEFAULT_TRAVEL_STYLE), lang: lang.id, coverText: undefined },
+    // 스튜디오 썸네일은 글자가 한국어로 박혀 있어 가져가지 않음
+    thumb: undefined,
+    style: {
+      ...(project.style ?? DEFAULT_TRAVEL_STYLE),
+      lang: lang.id,
+      coverText: undefined,
+      ...(project.style?.cover === "custom" ? { cover: "hot" as const } : {}),
+    },
   }
 }
 
@@ -153,8 +160,8 @@ async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<
         ctx.fillText(String(i + 1), x + 6, y + 20)
       })
     )
-    const { picks } = await postTravelApi<{ picks: number[] }>({ action: "pickphotos", sheet: canvas.toDataURL("image/jpeg", 0.8), n: list.length })
-    return parsePhotoPicks({ picks }, list.length, TRAVEL_MAX_PHOTOS).map((i) => list[i]!)
+    const { picks, bad } = await postTravelApi<{ picks: number[]; bad?: number[] }>({ action: "pickphotos", sheet: canvas.toDataURL("image/jpeg", 0.8), n: list.length })
+    return parsePhotoPicks({ picks, bad }, list.length, TRAVEL_MAX_PHOTOS).map((i) => list[i]!)
   } catch {
     return spread()
   }
@@ -201,16 +208,17 @@ export async function importCoupangTravel(
   }
 }
 
-/** 사진 역할·설명을 AI로 채우고 추천 순서로 재배열. sevenCut 이면 7장 공식으로 골라 담음 */
+/** 사진 역할·설명을 AI로 채우고, 얼굴·할인 글씨 사진은 빼고, 추천 순서로 재배열. sevenCut 이면 7장 공식으로 골라 담음 */
 export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenCut?: boolean } = {}): Promise<TravelPhoto[]> {
   const payload = await Promise.all(
     photos.map(async (p) => ({ id: p.id, dataUrl: await photoToSmallDataUrl(p.blob) }))
   )
-  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number }> }>(
+  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number; skip?: string }> }>(
     { action: "classify", photos: payload }
   )
   const byId = new Map(data.photos.map((p) => [p.id, p]))
-  const updated = photos.map((p) => {
+  const usable = dropSkipped(photos, new Map(data.photos.map((p) => [p.id, p.skip])))
+  const updated = usable.map((p) => {
     const hit = byId.get(p.id)
     if (!hit) return p
     // 쿠팡에서 받은 객실명 같은 사실 정보는 남기고, AI가 본 장면 설명을 덧붙임
@@ -325,4 +333,4 @@ export async function generateTravelScripts(
 }
 
 export const TRAVEL_AFFILIATE_DISCLOSURE =
-  "이 게시물은 제휴 마케팅 활동의 일환으로, 구매·예약 시 일정액의 수수료를 제공받을 수 있습니다."
+  "이 게시물은 제휴 마케팅 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."
