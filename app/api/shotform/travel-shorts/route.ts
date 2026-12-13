@@ -449,7 +449,8 @@ async function writeCover(apiKey: AiKeys, ref: string, script: string, features:
           content: `${ref.trim() ? `[레퍼런스 대본(조회 1등 릴스)]\n${ref.trim().slice(0, 600)}\n\n` : ""}[우리 대본]\n${script}\n\n[숙소 정보]\n${features.replace(/\n+/g, ", ")}\n\nJSON만 출력: {"lines":["1줄","2줄"]}`,
         },
       ],
-      200
+      200,
+      { pro: attempt === 0 }
     ).catch(() => ({}) as Record<string, unknown>)
     // 모델이 한 줄에 「1줄 / 2줄」을 넣기도 함 → 빗금도 줄바꿈으로
     const lines = (Array.isArray(raw.lines) ? raw.lines.map((l) => str(l, 30)) : []).flatMap((l) => l.split(/\s*\/\s*/))
@@ -506,9 +507,7 @@ async function coverIdeas(body: CoverIdeasBody, keys: AiKeys) {
   const info = body.info
   const script = str(body.script, 1200)
   if (!info || !script) return NextResponse.json({ error: "대본을 먼저 만들어 주세요." }, { status: 400 })
-  const raw = await callAi(
-    keys,
-    [
+  const messages: ChatMessage[] = [
       { role: "system", content: COVER_IDEAS_SYSTEM },
       {
         role: "user",
@@ -520,10 +519,11 @@ async function coverIdeas(body: CoverIdeasBody, keys: AiKeys) {
           `사진: ${(body.notes ?? []).map((n) => str(n, 120)).filter(Boolean).slice(0, TRAVEL_MAX_PHOTOS).join(" / ") || "(설명 없음)"}`,
         ].join("\n"),
       },
-    ],
-    900
-  )
-  const ideas = parseCoverIdeas(raw, { hasPrice: Boolean(info.priceText.trim()), placeName: info.placeName })
+  ]
+  const read = async (pro: boolean) =>
+    parseCoverIdeas(await callAi(keys, messages, 900, { pro }), { hasPrice: Boolean(info.priceText.trim()), placeName: info.placeName })
+  const first = await read(true).catch(() => [])
+  const ideas = first.length ? first : await read(false)
   if (!ideas.length) return NextResponse.json({ error: "쓸 만한 문구가 안 나왔어요. 다시 눌러 주세요." }, { status: 422 })
   return NextResponse.json({ ideas })
 }

@@ -27,7 +27,7 @@ export function parseCoverIdeas(raw: unknown, o: { hasPrice: boolean; placeName:
   const name = o.placeName.replace(/\s/g, "")
   const seen = new Set<string>()
   return list.flatMap((x): CoverIdea[] => {
-    const lines = Array.isArray(x?.lines) ? x.lines.filter((l: unknown): l is string => typeof l === "string").map((l: string) => l.trim()) : []
+    const lines = Array.isArray(x?.lines) ? x.lines.filter((l: unknown): l is string => typeof l === "string").flatMap((l: string) => l.split("/")).map((l: string) => l.trim()) : []
     const [a, b] = lines
     if (lines.length !== 2 || !a || !b) return []
     const joined = `${a}${b}`.replace(/\s/g, "")
