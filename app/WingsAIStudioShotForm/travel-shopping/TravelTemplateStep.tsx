@@ -124,7 +124,7 @@ export function TravelTemplateStep({ project, update, onNext }: TravelStepProps)
                   type="button"
                   aria-pressed={now?.id === t.id}
                   onClick={() => update((p) => ({ ...p, style: applyTemplate(p.style ?? DEFAULT_TRAVEL_STYLE, t) }))}
-                  className={`min-w-0 rounded-2xl border-2 p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
+                  className={`flex min-w-0 flex-col rounded-2xl border-2 p-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
                     now?.id === t.id ? "border-[#0a7c86] bg-[#eef7f8]" : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
                   }`}
                 >
