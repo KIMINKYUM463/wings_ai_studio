@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Loader2, Plus, Trash2, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Loader2, Music2, Plus, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { buildTravelAudio } from "@/lib/travel-shorts/audio";
@@ -15,6 +15,7 @@ import {
   sortPhotosByScenes,
 } from "@/lib/travel-shorts/scene-edit";
 import {
+  DEFAULT_TRAVEL_STYLE,
   TRAVEL_MOTIONS,
   TRAVEL_NO_VOICE,
   TRAVEL_SCENE_SECS,
@@ -24,6 +25,7 @@ import {
   type TravelProject,
   type TravelScriptVariant,
 } from "@/lib/travel-shorts/types";
+import { SfxPicker, sfxLabel } from "./SfxPicker";
 import {
   ErrorNote,
   StepCard,
@@ -85,9 +87,11 @@ export function SceneEditor({
   const [undo, setUndo] = useState<TravelScriptVariant[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [sfxAt, setSfxAt] = useState<number | null>(null);
   const urls = usePhotoUrls(project.photos);
   const { scenes } = frameInput.timeline;
   const needsAudio = project.audio?.scriptKey !== travelScriptKey(variant);
+  const sfxOn = (project.style ?? DEFAULT_TRAVEL_STYLE).sfx;
   const noVoice = project.voice.voiceId === TRAVEL_NO_VOICE;
   const unused = project.photos.filter((p) => !variant.scenes.some((s) => s.photoId === p.id));
   const locked = disabled || Boolean(busy);
@@ -251,6 +255,18 @@ export function SceneEditor({
                   </select>
                 </label>
               </div>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                disabled={locked}
+                onClick={() => setSfxAt(i)}
+                className="mt-3 flex h-11 w-full items-center gap-2 rounded-xl border border-[#e3e6ec] px-3 text-left text-[15px] hover:border-[#0a7c86] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+              >
+                <Music2 className="h-4 w-4 shrink-0 text-[#0a7c86]" />
+                <span className="shrink-0 font-semibold">효과음</span>
+                <span className="min-w-0 flex-1 truncate text-[#5c6170]">{sfxOn ? sfxLabel(scene.sfx) : "꺼짐"}</span>
+                <span className="shrink-0 text-sm font-semibold text-[#0a7c86]">바꾸기</span>
+              </button>
               {photo && bmp && bmp.width / bmp.height > 0.6 ? (
                 <label className={`mt-3 block ${labelClass}`}>
                   사진에서 보여줄 곳 (왼쪽 ↔ 오른쪽)
@@ -276,6 +292,18 @@ export function SceneEditor({
           );
         })}
       </ol>
+      <SfxPicker
+        scene={sfxAt === null ? null : sfxAt + 1}
+        value={sfxAt === null ? undefined : variant.scenes[sfxAt]?.sfx}
+        onClose={() => setSfxAt(null)}
+        onPick={(id) => {
+          const at = sfxAt!;
+          edit((v) => patchScene(v, at, { sfx: id }));
+          // 전체 효과음을 꺼 둔 채 골라도 들리게
+          if (!sfxOn) update((p) => ({ ...p, style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), sfx: true } }));
+          setSfxAt(null);
+        }}
+      />
       {!noVoice ? (
         <p className="mt-3 text-[13px] text-[#5c6170]">고른 길이보다 목소리가 길면 목소리가 끝날 때까지 보여줘요.</p>
       ) : null}

@@ -5,6 +5,7 @@ import { voicePreviewBgmSrc } from "@/lib/shotform-factory-voice-preview-bgm"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
 import { trimAudioBuffer } from "@/lib/travel-shorts/may/audio-trim"
 import { TRAVEL_MIN_SCENE_SEC } from "@/lib/travel-shorts/render"
+import { splitByChars, voiceGroups } from "@/lib/travel-shorts/voice-groups"
 import {
   TRAVEL_NO_VOICE,
   equalSceneTimes,
@@ -99,17 +100,19 @@ export async function buildTravelAudio(
   if (voice.voiceId === TRAVEL_NO_VOICE) return buildBgmOnlyAudio(variant, voice, onStatus)
   const lineUrls: string[] = []
   try {
-    for (let i = 0; i < variant.scenes.length; i += 1) {
-      onStatus?.(`장면 ${i + 1}/${variant.scenes.length} 음성 만드는 중`)
-      const text = variant.scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim()
-      lineUrls.push(await trimLineUrl(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed }), variant.scenes[i]!.sec))
+    const { scenes } = variant
+    const groups = voiceGroups(scenes)
+    for (const [g, ids] of groups.entries()) {
+      onStatus?.(`문장 ${g + 1}/${groups.length} 음성 만드는 중`)
+      const text = ids.map((i) => scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim()).join(" ")
+      const url = await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed })
+      lineUrls.push(await trimLineUrl(url, scenes[ids[0]!]!.sec))
     }
     onStatus?.("하나로 합치는 중")
-    // 앞뒤 무음·문장 안 긴 쉼은 trimLineUrl 에서 이미 잘랐으니 다시 자르지 않음. 장면 사이는 짧은 숨만
+    // 앞뒤 무음·문장 안 긴 쉼은 trimLineUrl 에서 이미 잘랐으니 다시 자르지 않음. 문장 사이도 바로 이어 붙임
     const merged = await mergeAudioUrlsToWavBlobUrl(lineUrls, {
       trimSilence: false,
-      interClipPadSec: 0.05,
-      minClipSec: TRAVEL_MIN_SCENE_SEC,
+      interClipPadSec: 0,
     })
     let blob = merged.wavBlob
     const bgmSrc = voicePreviewBgmSrc(voice.bgmId)
@@ -122,7 +125,9 @@ export async function buildTravelAudio(
     revokeIfBlob(merged.blobUrl)
 
     let t = 0
-    const sceneTimes = merged.lineDurationsSec.map((d) => {
+    const sceneTimes = merged.lineDurationsSec
+      .flatMap((d, g) => splitByChars(groups[g]!.map((i) => scenes[i]!.line), d))
+      .map((d) => {
       const span: [number, number] = [t, t + d]
       t += d
       return span

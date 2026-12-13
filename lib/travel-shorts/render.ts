@@ -20,6 +20,7 @@ import {
   type TravelScriptVariant,
   type TravelStyle,
 } from "@/lib/travel-shorts/types"
+import { travelSfxPlan, type SfxCue } from "@/lib/travel-shorts/sfx-plan"
 
 export const TRAVEL_CANVAS_W = 1080
 export const TRAVEL_CANVAS_H = 1920
@@ -944,52 +945,43 @@ export function buildTravelSrt(variant: TravelScriptVariant, timeline: TravelTim
   return cues.map((c, n) => `${n + 1}\n${srtTime(c.s)} --> ${srtTime(c.e)}\n${c.text}\n`).join("\n")
 }
 
-type SfxName = "impact" | "whoosh" | "ding"
-
-/** 효과음은 선택 사항 — 못 불러오면 null 로 두고 빼고 녹화 */
-async function loadSfx(audioCtx: AudioContext): Promise<Record<SfxName, AudioBuffer> | null> {
-  try {
-    const names: SfxName[] = ["impact", "whoosh", "ding"]
-    const buffers = await Promise.all(
-      names.map(async (n) => {
-        const res = await fetch(`/sfx/travel/sfx-${n}.mp3`)
-        if (!res.ok) throw new Error(n)
-        return audioCtx.decodeAudioData(await res.arrayBuffer())
-      })
-    )
-    return Object.fromEntries(names.map((n, i) => [n, buffers[i]!])) as Record<SfxName, AudioBuffer>
-  } catch {
-    return null
+const sfxBuffers = new Map<string, Promise<AudioBuffer>>()
+function loadSfx(audioCtx: BaseAudioContext, src: string): Promise<AudioBuffer> {
+  let hit = sfxBuffers.get(src)
+  if (!hit) {
+    hit = fetch(src).then(async (res) => {
+      if (!res.ok) throw new Error(src)
+      return audioCtx.decodeAudioData(await res.arrayBuffer())
+    })
+    hit.catch(() => sfxBuffers.delete(src))
+    sfxBuffers.set(src, hit)
   }
+  return hit
 }
 
-/** 첫 장면 쿵, 장면이 바뀌기 0.2초 전 휙, 마지막 장면 딩 (maystudio motion.tsx 와 같은 배치·크기). 서버 렌더도 같은 표를 씀 */
-export function travelSfxPlan(timeline: TravelTimeline): Array<{ name: SfxName; at: number; gain: number }> {
-  const last = timeline.scenes.length - 1
-  return timeline.scenes.map(([start], i) => {
-    const name: SfxName = i === 0 ? "impact" : i === last ? "ding" : "whoosh"
-    const lead = name === "whoosh" ? 0.2 : 0
-    return { name, at: Math.max(0, start - lead), gain: { impact: 0.55, whoosh: 0.35, ding: 0.4 }[name] }
-  })
-}
-
-function scheduleSfx(
+/** 효과음을 미리 불러온 뒤, 부르면 정한 시각부터 예약함. 못 불러온 효과음은 빼고 진행 */
+export async function prepareTravelSfx(
   audioCtx: AudioContext,
   dest: AudioNode,
-  sfx: Record<SfxName, AudioBuffer>,
-  timeline: TravelTimeline,
-  t0: number
-): AudioBufferSourceNode[] {
-  return travelSfxPlan(timeline).map(({ name, at, gain: level }) => {
-    const gain = audioCtx.createGain()
-    gain.gain.value = level
-    gain.connect(dest)
-    const node = audioCtx.createBufferSource()
-    node.buffer = sfx[name]
-    node.connect(gain)
-    node.start(t0 + at)
-    return node
-  })
+  cues: SfxCue[]
+): Promise<(t0: number, fromSec?: number) => AudioBufferSourceNode[]> {
+  const loaded = await Promise.all(cues.map((cue) => loadSfx(audioCtx, cue.src).then((buf) => ({ cue, buf }), () => null)))
+  return (t0, fromSec = 0) =>
+    loaded.flatMap((x) => {
+      if (!x || x.cue.at < fromSec - 0.05) return []
+      const { at, from, dur, gain: level } = x.cue
+      const start = t0 + Math.max(0, at - fromSec)
+      const gain = audioCtx.createGain()
+      gain.gain.setValueAtTime(level, start)
+      gain.gain.setValueAtTime(level, start + dur * 0.85)
+      gain.gain.linearRampToValueAtTime(0, start + dur)
+      gain.connect(dest)
+      const node = audioCtx.createBufferSource()
+      node.buffer = x.buf
+      node.connect(gain)
+      node.start(start, from, dur)
+      return [node]
+    })
 }
 
 /**
@@ -1020,7 +1012,7 @@ export async function recordTravelVideo(args: {
     source.buffer = buffer
     source.connect(dest)
   }
-  const sfxBuffers = sfx ? await loadSfx(audioCtx) : null
+  const playSfx = sfx && dest ? await prepareTravelSfx(audioCtx, dest, travelSfxPlan(input.timeline, input.variant.scenes)) : null
   const mime = pickVideoRecorderMime(Boolean(dest))
   const recorder = new MediaRecorder(stream, {
     mimeType: mime,
@@ -1040,7 +1032,7 @@ export async function recordTravelVideo(args: {
   await audioCtx.resume()
   const t0 = audioCtx.currentTime
   source?.start()
-  const sfxNodes = sfxBuffers && dest ? scheduleSfx(audioCtx, dest, sfxBuffers, input.timeline, t0) : []
+  const sfxNodes = playSfx?.(t0) ?? []
 
   // 실제로 그린 장 수 — 이 PC가 느리거나 탭이 가려지면 30 보다 한참 낮아짐
   let drawn = 0

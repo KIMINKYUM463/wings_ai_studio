@@ -36,11 +36,13 @@ import {
   estimateTravelTimeline,
   loadTravelImages,
   loadTravelVideos,
+  prepareTravelSfx,
   recordTravelVideo,
   travelCaptionY,
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render";
+import { travelSfxPlan } from "@/lib/travel-shorts/sfx-plan";
 import {
   DEFAULT_TRAVEL_STYLE,
   TRAVEL_CAPTION_SCALE,
@@ -303,9 +305,24 @@ export function TravelPreviewStep({
       el.currentTime = time;
       void el.play();
     }
+    // 저장한 영상과 같은 효과음을 미리보기에서도 들려줌
+    let stopSfx = () => {};
+    if (style.sfx && variant) {
+      const ctx = new AudioContext();
+      let nodes: AudioBufferSourceNode[] = [];
+      stopSfx = () => {
+        nodes.forEach((n) => n.stop());
+        void ctx.close().catch(() => undefined);
+      };
+      void prepareTravelSfx(ctx, ctx.destination, travelSfxPlan(timeline, variant.scenes)).then((play) => {
+        if (ctx.state === "closed") return;
+        nodes = play(ctx.currentTime, el && audio ? el.currentTime : (performance.now() - startedAt) / 1000);
+      });
+    }
     rafRef.current = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(rafRef.current);
+      stopSfx();
       el?.pause();
     };
   }, [playing]);
@@ -878,7 +895,7 @@ export function TravelPreviewStep({
               onChange={(e) => patchStyle({ sfx: e.target.checked })}
               className="h-5 w-5 shrink-0 accent-[#0a7c86]"
             />
-            효과음 넣기 (첫 장면 쿵 · 장면 전환 휙 · 마지막 딩) — 저장한 영상에 들어가요
+            효과음 넣기 (안 고른 장면은 첫 장면 쿵, 장면 전환 휙, 마지막 딩). 장면마다 「장면 편집」에서 바꿀 수 있어요
           </label>
         </StepCard>
 

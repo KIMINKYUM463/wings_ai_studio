@@ -12,10 +12,10 @@ import {
   clipSinceFor,
   drawTravelFrame,
   sceneIndexAt,
-  travelSfxPlan,
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render"
+import { NO_SFX, isLibrarySfx, travelSfxPlan } from "@/lib/travel-shorts/sfx-plan"
 import {
   TRAVEL_LOOKS,
   readCaptionStyle,
@@ -87,7 +87,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
       headline: [str(head[0], 40), str(head[1], 40)],
       scenes: scenes.map((s: any) => {
         if (!ids.has(s?.photoId)) throw new Error("장면 사진을 찾지 못했습니다")
-        return { photoId: s.photoId, line: str(s.line, 120), motion: s.motion }
+        return { photoId: s.photoId, line: str(s.line, 120), motion: s.motion, ...(s.sfx === NO_SFX || isLibrarySfx(s.sfx) ? { sfx: s.sfx } : {}) }
       }),
     },
     timeline: { scenes: spans.map((s: number[]) => [s[0], s[1]] as [number, number]), durationSec: duration },
@@ -207,7 +207,7 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
   }
 
   // 오디오: 나레이션 + 효과음 (브라우저 녹화와 같은 시각·크기)
-  const sfx = job.style.sfx ? travelSfxPlan(job.timeline) : []
+  const sfx = job.style.sfx ? travelSfxPlan(job.timeline, job.variant.scenes) : []
   const audioInputs: string[] = []
   const filters: string[] = []
   const labels: string[] = []
@@ -218,9 +218,11 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     n += 1
   }
   for (const [k, e] of sfx.entries()) {
-    audioInputs.push("-i", path.join(PUBLIC, "sfx", "travel", `sfx-${e.name}.mp3`))
+    audioInputs.push("-i", path.join(PUBLIC, e.src))
     const ms = Math.round(e.at * 1000)
-    filters.push(`[${n}:a]adelay=${ms}|${ms},volume=${e.gain}[s${k}]`)
+    filters.push(
+      `[${n}:a]atrim=start=${e.from}:duration=${e.dur},asetpts=PTS-STARTPTS,afade=t=out:st=${(e.dur * 0.85).toFixed(3)}:d=${(e.dur * 0.15).toFixed(3)},adelay=${ms}:all=1,volume=${e.gain}[s${k}]`
+    )
     labels.push(`[s${k}]`)
     n += 1
   }

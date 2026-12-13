@@ -98,6 +98,8 @@ export type TravelScene = {
   motion: TravelMotion
   /** 직접 고른 장면 길이(초). 없으면 자동. 목소리가 더 길면 목소리 길이만큼 */
   sec?: number
+  /** 직접 고른 효과음 번호("042"). "none" = 이 장면만 없음, 없으면 자동 */
+  sfx?: string
 }
 
 export type TravelAngle =
