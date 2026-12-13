@@ -185,6 +185,17 @@ export default function TravelShoppingPage() {
   const [sevenVoice, setSevenVoice] = useState(false);
   const [hasReplicate, setHasReplicate] = useState(false);
   const sevenInput = useRef<HTMLInputElement>(null);
+  const stepNav = useRef<HTMLElement>(null);
+  const openStep = project?.step;
+  // 휴대폰에서는 4·5단계가 화면 밖이라 지금 단계를 가운데로 (scrollIntoView 는 페이지까지 움직임)
+  useEffect(() => {
+    const nav = stepNav.current;
+    const now = nav?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!nav || !now) return;
+    const a = now.getBoundingClientRect();
+    const b = nav.getBoundingClientRect();
+    nav.scrollLeft += a.left + a.width / 2 - (b.left + b.width / 2);
+  }, [openStep]);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
     null,
   );
@@ -512,7 +523,7 @@ export default function TravelShoppingPage() {
                   자막 대본 3가지와 배경음까지 넣어 20초 영상으로 만들어요.
                 </p>
                 <label
-                  className={`mt-3 inline-flex items-center gap-2 text-sm ${hasReplicate ? "text-[#2a2e38]" : "text-[#9aa0ad]"}`}
+                  className={`mt-3 flex flex-wrap items-center gap-x-2 text-sm ${hasReplicate ? "text-[#2a2e38]" : "text-[#9aa0ad]"}`}
                 >
                   <input
                     type="checkbox"
@@ -528,7 +539,7 @@ export default function TravelShoppingPage() {
                       : "· 숏폼 홈 → 설정에서 Replicate 키를 넣으면 켤 수 있어요"}
                   </span>
                 </label>
-                <label className="mt-2 flex items-center gap-2 text-sm text-[#2a2e38]">
+                <label className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-[#2a2e38]">
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-[#0a7c86]"
@@ -622,7 +633,7 @@ export default function TravelShoppingPage() {
                   아직 떠난 여행이 없어요
                 </p>
                 <p className="mt-1 text-sm text-[#5c6170]">
-                  위 보딩패스에 숙소 링크를 넣으면 첫 숏폼이 여기에 쌓입니다.
+                  위에서 프로젝트를 만들거나 사진을 올리면 첫 숏폼이 여기에 쌓입니다.
                 </p>
               </div>
             ) : (
@@ -825,7 +836,8 @@ export default function TravelShoppingPage() {
 
         <nav
           aria-label="제작 단계"
-          className="mx-auto max-w-6xl overflow-x-auto px-4 pb-4 pt-3 sm:px-6"
+          ref={stepNav}
+          className="mx-auto max-w-6xl overflow-x-auto [scrollbar-width:none] px-4 pb-4 pt-3 sm:px-6"
         >
           <ol className="flex min-w-max items-center gap-1">
             {TRAVEL_STEPS.map((step, index) => {

@@ -580,7 +580,7 @@ export function TravelPreviewStep({
           <div
             className="mx-auto w-full rounded-[44px] bg-[#0e1016] p-2.5 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.6)]"
             // 화면 높이에 맞춰 폰을 줄여 재생 버튼까지 한 화면에 들어오게
-            style={{ maxWidth: `min(${PREVIEW_W + 20}px, max(240px, calc((100vh - 500px) * 0.5625 + 20px)))` }}
+            style={{ maxWidth: `min(${PREVIEW_W + 20}px, max(240px, calc((100vh - 560px) * 0.5625 + 20px)))` }}
           >
             <div className="relative">
               <span
@@ -650,6 +650,11 @@ export function TravelPreviewStep({
             />
             화면에 &apos;광고&apos; 표시 (제휴 링크를 쓰면 켜 두세요)
           </label>
+          <div className="mx-auto mt-4" style={{ maxWidth: PREVIEW_W + 20 }}>
+            <Button asChild variant="outline" className={`${btnGhost} w-full`}>
+              <a href="#travel-export">저장하러 가기</a>
+            </Button>
+          </div>
         </StepCard>
       </div>
 
@@ -958,6 +963,19 @@ export function TravelPreviewStep({
           />
         </StepCard>
 
+        {frameInput ? (
+          <CoverPanel
+            project={project}
+            input={frameInput}
+            style={style}
+            photos={usedPhotos}
+            fontTick={coverFontTick}
+            patchStyle={patchStyle}
+            onSave={exportThumbnail}
+          />
+        ) : null}
+
+        <div id="travel-export" className="scroll-mt-44">
         <StepCard
           title="내보내기"
           description="고화질 저장은 클라우드 PC가 1080×1920 30fps로 다시 그려요(1~3분, 다른 탭을 봐도 돼요). 빠른 저장은 이 PC에서 실제 길이만큼 녹화해요(확인용 · 저장하는 동안 탭을 그대로 두세요)."
@@ -1087,18 +1105,7 @@ export function TravelPreviewStep({
           ) : null}
           <ErrorNote message={error} />
         </StepCard>
-
-        {frameInput ? (
-          <CoverPanel
-            project={project}
-            input={frameInput}
-            style={style}
-            photos={usedPhotos}
-            fontTick={coverFontTick}
-            patchStyle={patchStyle}
-            onSave={exportThumbnail}
-          />
-        ) : null}
+        </div>
 
         <StepCard
           title={`업로드 전 체크 ${checklistDone}/${checklist.length}`}

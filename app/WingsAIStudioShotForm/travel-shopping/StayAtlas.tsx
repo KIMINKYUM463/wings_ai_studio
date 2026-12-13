@@ -151,7 +151,7 @@ export function StayAtlas({
               ))}
             </div>
 
-            <div className="grid gap-5 p-5 lg:grid-cols-[minmax(280px,380px)_1fr]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-5 p-3 sm:p-5 lg:grid-cols-[minmax(280px,380px)_minmax(0,1fr)]">
               {/* 지도 */}
               <div className="relative rounded-2xl bg-[radial-gradient(90%_70%_at_60%_35%,#eaf5f6_0%,#f7fbfb_60%,#ffffff_100%)] p-2">
                 {use3d ? (
@@ -297,7 +297,7 @@ export function StayAtlas({
                       <li
                         key={`${s.name}-${s.region}`}
                         data-stay={s.name}
-                        className={`grid grid-cols-[2rem_1fr_auto] items-center gap-3 px-3.5 py-3 transition-colors ${done ? "bg-[#eef7f8]" : focusStay === s.name ? "bg-[#fff6e6] ring-1 ring-inset ring-[#ffa62b]/60" : "hover:bg-[#f8fafb]"}`}
+                        className={`grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-3.5 py-3 transition-colors ${done ? "bg-[#eef7f8]" : focusStay === s.name ? "bg-[#fff6e6] ring-1 ring-inset ring-[#ffa62b]/60" : "hover:bg-[#f8fafb]"}`}
                       >
                         <span
                           className={`text-center text-[17px] font-black tabular-nums ${i < 3 ? "text-[#0a7c86]" : "text-[#b4bac5]"}`}
@@ -321,7 +321,7 @@ export function StayAtlas({
                           <button
                             type="button"
                             onClick={() => pick(s)}
-                            className={`inline-flex h-8 items-center gap-1 rounded-lg px-3 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a7c86]/40 ${
+                            className={`inline-flex h-10 items-center gap-1 rounded-lg px-3 sm:h-8 text-[12px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a7c86]/40 ${
                               done ? "bg-[#0a7c86] text-white" : "border border-[#0a7c86]/35 text-[#0a7c86] hover:bg-[#0a7c86] hover:text-white"
                             }`}
                           >

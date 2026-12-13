@@ -188,7 +188,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
           </Label>
           <Input
             id="voice-id"
-            value={voice.voiceId}
+            value={noVoice ? "" : voice.voiceId}
             onChange={(e) => patchVoice({ voiceId: e.target.value.trim() })}
             className={inputClass}
             placeholder="typecast-tc_..."
@@ -330,7 +330,9 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         hint={
           stale
             ? "대본이 바뀌었어요. 음성을 다시 만들어 주세요."
-            : "전체 음성을 먼저 만들어 주세요."
+            : noVoice
+              ? "「배경음으로 맞추기」를 먼저 눌러 주세요."
+              : "전체 음성을 먼저 만들어 주세요."
         }
       />
     </StepCard>
