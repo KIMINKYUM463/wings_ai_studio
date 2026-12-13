@@ -61,3 +61,8 @@ test("「담그고 있으면」 같은 보조 용언 앞에서는 장면을 나�
   const { lines } = distributeScript("일본 온천 안 가도 돼요. 바다 보면서 히노끼탕에 몸 담그고 있으면 피로가 풀리거든요. 올겨울에 꼭 가 보세요.", ["a", "b", "c", "d"])
   assert.ok(!Object.values(lines).some((l) => /담그고$/.test(l)), JSON.stringify(lines))
 })
+
+test("장면을 더 나눌 때 구절 한가운데(몸 / 녹이기)보다 말이 이어지는 자리에서 자름", () => {
+  const out = fillScenes(["정원 옆 온천에서 김 쐬며 몸 녹이기 딱 좋거든요.", "정원까지 딸려 있어 피로 풀기 딱 좋아요."], 4)
+  assert.ok(!out.some((l) => /(몸|피로)$/.test(l)), JSON.stringify(out))
+})

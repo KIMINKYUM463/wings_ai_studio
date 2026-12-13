@@ -239,9 +239,6 @@ export const SCRIPT_FRAME_INFO: Record<ScriptFrame, { label: string; description
   },
 };
 
-/** Cards shown on the script step; the rest live in the 「더보기」 popup (same layout as the live site's hook styles). */
-export const FEATURED_FRAMES: ScriptFrame[] = ["auto", "E", "A", "O", "S"];
-
 type Beat = { time: string; role: string; line: string; why: string };
 
 /** Popup help per frame: formula, which stays fit, caution and a sample script on the 0~25초 timeline. */
@@ -812,17 +809,27 @@ export function fillScenes(lines: string[], n: number): string[] {
     pieces.forEach((p, i) => {
       if (scriptChars(p) > scriptChars(pieces[longest]!)) longest = i
     })
-    const chunks = subtitleChunks(pieces[longest]!, 9)
-    if (chunks.length < 2) break
-    const total = scriptChars(chunks.join(""))
-    let acc = 0
-    let cut = 1
-    for (let i = 0; i < chunks.length - 1; i += 1) {
-      acc += scriptChars(chunks[i]!)
-      cut = i + 1
-      if (acc >= total / 2) break
-    }
-    pieces.splice(longest, 1, chunks.slice(0, cut).join(" "), chunks.slice(cut).join(" "))
+    // 말이 이어지는 자리(~고, ~면, ~어서)가 가운데쯤 있으면 거기서, 없으면 자막 끊는 자리에서
+    const halves = splitNearMiddle(pieces[longest]!.split(" "), true) ?? splitNearMiddle(subtitleChunks(pieces[longest]!, 9), false)
+    if (!halves) break
+    pieces.splice(longest, 1, ...halves)
   }
   return Array.from({ length: n }, (_, i) => pieces[i] ?? "")
+}
+
+function splitNearMiddle(parts: string[], jointOnly: boolean): [string, string] | null {
+  const total = scriptChars(parts.join(""))
+  let acc = 0
+  let cut = 0
+  let best = jointOnly ? 0.3 : Infinity
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    acc += scriptChars(parts[i]!)
+    const joint = /[고면데서며요죠까어아][,.!?~]?$/.test(parts[i]!) && !/^(?:있|싶|보|주|않|못)/.test(parts[i + 1]!)
+    const off = Math.abs(acc / total - 0.5)
+    if ((joint || !jointOnly) && off < best) {
+      best = off
+      cut = i + 1
+    }
+  }
+  return cut ? [parts.slice(0, cut).join(" "), parts.slice(cut).join(" ")] : null
 }

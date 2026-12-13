@@ -12,7 +12,7 @@ import {
   matchTravelShots,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
-import { FEATURED_FRAMES, SCRIPT_FRAMES, SCRIPT_FRAME_INFO, type ScriptFrame } from "@/lib/travel-shorts/may/script";
+import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, type ScriptFrame } from "@/lib/travel-shorts/may/script";
 import {
   STAY_PROOF_PATTERN,
   TRAVEL_NO_VOICE,
@@ -23,13 +23,13 @@ import {
   type TravelPublishMeta,
   type TravelScriptVariant,
 } from "@/lib/travel-shorts/types";
+import { ScriptStructurePicker } from "./ScriptStructurePicker";
 import {
   ErrorNote,
   NextButton,
   StepCard,
   btnGhost,
   btnInk,
-  chipClass,
   inputClass,
   labelClass,
   panelClass,
@@ -92,20 +92,6 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     const saved = project.variants.map((v) => v.frame).filter((f): f is ScriptFrame => SCRIPT_FRAMES.includes(f as ScriptFrame));
     return saved.length ? saved : hasRef ? ["auto", "E", "D"] : ["auto", "E", "O"];
   });
-  const [moreFrames, setMoreFrames] = useState(false);
-  const toggleFrame = (id: ScriptFrame) =>
-    setFrames((cur) =>
-      cur.includes(id) ? (cur.length > 1 ? cur.filter((f) => f !== id) : cur) : [...cur, id].slice(-3),
-    );
-  /** 최대 3개 — 넷째를 고르면 가장 먼저 고른 것을 뺌 */
-  const toggleAngle = (id: TravelAngle) =>
-    setAngles((cur) =>
-      cur.includes(id)
-        ? cur.length > 1
-          ? cur.filter((a) => a !== id)
-          : cur
-        : [...cur, id].slice(-3),
-    );
 
   const generate = async () => {
     setBusy(true);
@@ -166,7 +152,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     <StepCard
       eyebrow="3단계 · 대본"
       title="대본 고르기"
-      description="첫 3초에서 승부가 납니다. 훅을 고르면 훅마다 대본을 하나씩 써요. 하나를 골라 다듬으세요."
+      description="대본 구조를 고르고 만들기를 누르면, 구조마다 대본을 하나씩 써요."
       actions={
         <>
           <Button
@@ -200,91 +186,29 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
       <ErrorNote message={error} />
 
       {voiceMode ? (
-        <div className={`mb-7 ${panelClass}`}>
-          <p className={labelClass} id="script-frames">
-            대본 유형 고르기 (3개까지 · 고른 유형마다 대본 1개)
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="script-frames">
-            {(moreFrames ? SCRIPT_FRAMES : FEATURED_FRAMES).map((id) => {
-              const f = SCRIPT_FRAME_INFO[id];
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  title={`${f.description} · 예: ${f.example}`}
-                  onClick={() => toggleFrame(id)}
-                  aria-pressed={frames.includes(id)}
-                  className={chipClass(frames.includes(id))}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
-            {!moreFrames ? (
-              <button type="button" onClick={() => setMoreFrames(true)} className={chipClass(false)}>
-                더보기
-              </button>
-            ) : null}
-          </div>
-          <ul className="mt-3 space-y-1 text-sm text-[#5c6170]">
-            {frames.map((id) => {
-              const f = SCRIPT_FRAME_INFO[id];
-              return (
-                <li key={id}>
-                  <span className="font-semibold text-[#0e1016]">{f.label}</span> {f.description} — 예: &ldquo;{f.example}&rdquo;
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-2 text-xs text-[#5c6170]">
-            {hasRef
-              ? "레퍼런스 대본(조회수 1등 릴스)의 소구점 순서를 따라 새 문장으로 써요."
-              : "1단계에 레퍼런스 대본을 붙여 넣으면 「레퍼런스형」이 그 릴스의 첫 문장 방식을 따라가요."}{" "}
-            한 덩어리 대본(약 22~25초)을 써서 문장마다 장면에 나눠요.
-          </p>
-        </div>
+        <ScriptStructurePicker
+          title="대본 구조"
+          hint={
+            hasRef
+              ? "칸을 눌러 구조를 바꿔 보세요. 1단계에 넣은 레퍼런스 대본의 순서도 따라가요."
+              : "칸을 눌러 구조를 바꿔 보세요. 구조마다 22~25초짜리 대본을 하나씩 써요."
+          }
+          structures={SCRIPT_FRAMES.map((id) => ({ id, ...SCRIPT_FRAME_INFO[id], guide: SCRIPT_FRAME_GUIDES[id] }))}
+          picks={frames}
+          onChange={setFrames}
+        />
       ) : (
-      <div className={`mb-7 ${panelClass}`}>
-        <p className={labelClass} id="hook-angles">
-          첫 3초 훅 고르기 (3개까지 · 고른 훅마다 대본 1개)
-        </p>
-        <div
-          className="mt-2 flex flex-wrap gap-2"
-          role="group"
-          aria-labelledby="hook-angles"
-        >
-          {TRAVEL_HOOK_ANGLES.filter((a) => a.id !== "proof" || hasProof).map(
-            (a) => (
-              <button
-                key={a.id}
-                type="button"
-                title={`${a.description} · 예: ${a.example}`}
-                onClick={() => toggleAngle(a.id)}
-                aria-pressed={angles.includes(a.id)}
-                className={chipClass(angles.includes(a.id))}
-              >
-                {a.label}
-              </button>
-            ),
-          )}
-        </div>
-        <ul className="mt-3 space-y-1 text-sm text-[#5c6170]">
-          {angles.map((id) => {
-            const a = TRAVEL_HOOK_ANGLES.find((x) => x.id === id)!;
-            return (
-              <li key={id}>
-                <span className="font-semibold text-[#0e1016]">{a.label}</span>{" "}
-                {a.description} — 예: &ldquo;{a.example}&rdquo;
-              </li>
-            );
-          })}
-        </ul>
-        {hasProof ? (
-          <p className="mt-2 text-xs text-[#0a7c86]">
-            지도에서 고른 숙소의 실제 반응 기록(릴스 수·조회수)을 훅 근거로 씁니다.
-          </p>
-        ) : null}
-      </div>
+        <ScriptStructurePicker
+          title="첫 장면 문구 방식"
+          hint={
+            hasProof
+              ? "칸을 눌러 바꿔 보세요. 지도에서 고른 숙소의 실제 반응 기록도 근거로 써요."
+              : "칸을 눌러 바꿔 보세요. 방식마다 자막 대본을 하나씩 써요."
+          }
+          structures={TRAVEL_HOOK_ANGLES.filter((a) => a.id !== "proof" || hasProof)}
+          picks={angles}
+          onChange={setAngles}
+        />
       )}
 
       {!variant ? (
@@ -321,6 +245,8 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
       ) : (
         <>
           {project.variants.length > 1 ? (
+            <>
+            <p className={`mb-3 ${labelClass}`}>만든 대본 중 하나를 골라 다듬으세요</p>
             <div
               className="mb-7 grid gap-3 sm:grid-cols-3"
               role="group"
@@ -350,6 +276,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                 </button>
               ))}
             </div>
+            </>
           ) : null}
 
           <div className="grid gap-5 md:grid-cols-2">

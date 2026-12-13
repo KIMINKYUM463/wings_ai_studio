@@ -477,7 +477,9 @@ async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo)
     if (!c.hook || !c.summary || c.checks.length < 2) continue
     const body = [c.hook, c.summary, ...c.checks, ...c.closing].join(" ")
     const sellsPaid = paid.some((w) => new RegExp(`${w}[^.]{0,8}(까지|포함|무료|챙겨|제공)`).test(body))
-    if ((!sellsPaid && !/힐링|감성|느낌|완벽/.test(body)) || attempt === 2) a = c
+    // 숙소 정보에 무료·포함이 없는데 「무료로 무제한」처럼 지어낸 혜택
+    const inventsFree = /무료|공짜/.test(body) && !/무료|공짜|포함/.test(info.highlights)
+    if ((!sellsPaid && !inventsFree && !/힐링|감성|느낌|완벽/.test(body)) || (attempt === 2 && !inventsFree)) a = c
   }
   if (!a) return null
   const lines = [
