@@ -384,7 +384,7 @@ export default function TravelShoppingPage() {
                   id="seven-cut-title"
                   className="text-2xl font-black tracking-[-0.03em]"
                 >
-                  숙소 사진만 올리면 영상 완성
+                  사진 올려서 바로 만들기
                 </h2>
                 <p className="mt-1 text-sm leading-relaxed text-[#5c6170]">
                   물놀이 3장 · 여기만의 공간 2장 · 객실 2장, 이렇게 {SEVEN_CUT_SIZE}장이면
