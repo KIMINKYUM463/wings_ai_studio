@@ -1,6 +1,8 @@
 /** 쿠팡 외 숙소·여행 페이지 → 숙소 정보·사진 (서버 전용). schema.org JSON-LD 와 OG 태그를 읽는다 */
 
+import { parseStayPage } from "@/lib/travel-shorts/stay-page"
 import type { TravelPhotoRole, TravelPlatform } from "@/lib/travel-shorts/types"
+import { TRAVEL_MAX_PHOTOS } from "@/lib/travel-shorts/types"
 import { regionFromAddress, type CoupangTravelImport } from "@/lib/travel-shorts/coupang-travel"
 
 export type TravelImport = CoupangTravelImport & { platform: TravelPlatform; priceText: string }
@@ -76,7 +78,8 @@ function price(offers: unknown, range: unknown): string {
       return cur && cur !== "KRW" ? `${cur} ${n.toLocaleString()}~` : `1박 ${Math.round(n).toLocaleString("ko-KR")}원~`
     }
   }
-  return str(range)
+  const won = str(range).match(/([\d,]{4,})\s*원/)?.[1]
+  return won ? `1박 ${won}원~` : str(range)
 }
 
 /** 순서대로 사진 역할을 정해 준다 (첫 장은 대표 컷). AI 분류 단계에서 다시 고친다 */
@@ -102,8 +105,12 @@ export function parseGenericTravelHtml(html: string, pageUrl: string): TravelImp
   const rating = lodging?.aggregateRating as Ld | undefined
   const ratingText = rating?.ratingValue ? `평점 ${Number(str(rating.ratingValue)).toFixed(1)}${rating.reviewCount ? ` (후기 ${str(rating.reviewCount)}개)` : ""}` : ""
   const description = (str(lodging?.description) || meta(html, "og:description")).replace(/\s+/g, " ").slice(0, 200)
+  // "○○의 후기, 가격을 확인하고 … 예약하세요" 같은 사이트 광고 문구는 숙소 정보가 아님
+  const intro = /예약하세요|가격을 확인/.test(description) ? "" : description
+  const page = parseStayPage(html)
+  const korean = address.replace(/^대한민국\s*/, "")
 
-  const urls = [...images(lodging?.image), meta(html, "og:image"), meta(html, "og:image:secure_url"), meta(html, "twitter:image")]
+  const urls = [...page.photos, ...images(lodging?.image), meta(html, "og:image"), meta(html, "og:image:secure_url"), meta(html, "twitter:image")]
     .filter(Boolean) // 빈 값은 new URL("", pageUrl) 이 페이지 주소가 되어 사진으로 섞임
     .map((u) => {
       try {
@@ -118,14 +125,14 @@ export function parseGenericTravelHtml(html: string, pageUrl: string): TravelImp
   const photoKey = (u: string) => (/\.(jpe?g|png|webp|avif)\?/i.test(u) ? u.split("?")[0] : u)
   const photos = urls
     .filter((u, i) => urls.findIndex((v) => photoKey(v) === photoKey(u)) === i)
-    .slice(0, 8)
+    .slice(0, TRAVEL_MAX_PHOTOS)
     .map((url, i) => ({ url, role: ROLE_CYCLE[i % ROLE_CYCLE.length], note: "" }))
 
   return {
     finalUrl: pageUrl,
     placeName,
-    region: regionFromAddress(address.replace(/^대한민국\s*/, "")),
-    highlights: [ratingText, description && `소개: ${description}`].filter(Boolean).join("\n"),
+    region: page.city && !/^[가-힣]/.test(korean) ? page.city : regionFromAddress(korean),
+    highlights: [ratingText, ...page.facilities, page.review && `후기 요약: ${page.review}`, intro && `소개: ${intro}`].filter(Boolean).join("\n"),
     photos,
     platform: detectTravelPlatform(pageUrl),
     priceText: lodging ? price(lodging.offers, lodging.priceRange) : "",
