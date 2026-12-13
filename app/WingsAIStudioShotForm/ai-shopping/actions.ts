@@ -3452,7 +3452,8 @@ async function generateVideoWithSeedanceRaw(
             prompt,
             resolution: "720p",
             aspect_ratio: "9:16",
-            camera_fixed: true,
+            // 움직임 규칙을 따로 준 화면(여행 사진)은 카메라가 움직여야 함. 제품 영상은 고정
+            camera_fixed: !motionContract,
           }
     if (model === "seedance-1.5-pro") {
       // 판매용 기본값은 720p. 480p는 화면에서 AI 영상처럼 드러나 미리보기 용도로만 둔다.
