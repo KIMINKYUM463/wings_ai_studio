@@ -100,6 +100,7 @@ Rules:
 - "lines" has ${count} items. Return exactly ${count} items in the same order. Line i is spoken while photo i is on screen, so keep its meaning on that line. Sentences may run across lines: read all lines in a row and they must sound natural in ${lang.english}.
 - Every line must have words. Keep each line short: about the same speaking time as the Korean.
 - End every finished sentence with punctuation.
+- Write with the full native spelling, including every accent and tone mark (Vietnamese: "Khách sạn mới", never "Khach san moi").
 - Comparisons like "looks like Southeast Asia but it is Korea" must work for a foreign viewer ("This isn't Bali, it's Korea").
 - Keep only facts in the source. Never invent facilities, prices, rankings or a personal visit. Do not mention the price in "lines".
 - "headline": two very short on-screen lines (max 22 Latin letters or 9 Japanese/Chinese characters each).
@@ -116,11 +117,12 @@ JSON only: {"headline":["",""],"lines":[""],"region":"","titles":[""],"caption":
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "")
 const list = (v: unknown, max: number, each: number) => (Array.isArray(v) ? v : []).map((x) => text(x, each)).filter(Boolean).slice(0, max)
 
-/** 번역 답 검사. 줄 수가 다르거나 한글이 남으면 null (다시 시키게) */
-export function parseLocalized(raw: unknown, count: number): TravelLocalized | null {
+/** 번역 답 검사. 줄 수가 다르거나 한글이 남거나 베트남어 성조 부호가 빠지면 null (다시 시키게) */
+export function parseLocalized(raw: unknown, count: number, lang?: TravelLangId): TravelLocalized | null {
   const o = (raw ?? {}) as Record<string, unknown>
   const lines = (Array.isArray(o.lines) ? o.lines : []).map((x) => text(x, 120).replace(/\s*\n\s*/g, " "))
   if (lines.length !== count || lines.some((l) => !l || /[가-힣]/.test(l))) return null
+  if (lang === "vi" && lines.filter((l) => /[^\x00-\x7f]/.test(l)).length < count / 2) return null
   const head = Array.isArray(o.headline) ? o.headline : []
   return {
     headline: [text(head[0], 40), text(head[1], 40)],

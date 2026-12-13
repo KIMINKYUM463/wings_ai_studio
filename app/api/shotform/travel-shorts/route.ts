@@ -576,7 +576,7 @@ async function localize(body: LocalizeBody, keys: AiKeys) {
   }
   const ask = () => callAi(keys, [{ role: "user", content: LOCALIZE_PROMPT(lang, src, lines.length) }], 3000, { pro: true })
   // 줄 수가 어긋나면 한 번 더
-  const out = parseLocalized(await ask(), lines.length) ?? parseLocalized(await ask(), lines.length)
+  const out = parseLocalized(await ask(), lines.length, lang.id) ?? parseLocalized(await ask(), lines.length, lang.id)
   if (!out) return NextResponse.json({ error: "번역이 장면 수와 맞지 않아요. 다시 눌러 주세요." }, { status: 502 })
   return NextResponse.json(out)
 }

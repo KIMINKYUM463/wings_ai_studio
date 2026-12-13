@@ -33,3 +33,11 @@ test("외국어 버전: 가격은 금액 그대로, 줄 수가 다르거나 한�
   assert.equal(parseLocalized(ok, 3), null)
   assert.equal(parseLocalized({ ...ok, lines: ["One.", "바다"] }, 2), null)
 })
+
+test("베트남어 답에 성조 부호가 빠지면 다시 시킴", () => {
+  const plain = { lines: ["Khach san moi.", "Bien xanh bao la."] }
+  const marked = { lines: ["Khách sạn mới.", "Biển xanh bao la."] }
+  assert.equal(parseLocalized(plain, 2, "vi"), null)
+  assert.ok(parseLocalized(marked, 2, "vi"))
+  assert.ok(parseLocalized(plain, 2, "id"))
+})
