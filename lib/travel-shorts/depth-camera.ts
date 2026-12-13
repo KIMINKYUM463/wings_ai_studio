@@ -8,8 +8,8 @@
 export type TravelDepth = { w: number; h: number; data: Uint8Array }
 
 /** 화면을 나눈 칸 수 (칸마다 사진의 어디를 보여 줄지 정하고 그 사이는 이어 그림) */
-export const GRID_W = 136
-export const GRID_H = 240
+export const GRID_W = 90
+export const GRID_H = 160
 
 export type DepthView = {
   /** 화면에 꽉 찼을 때 사진에서 보이는 크기와 왼쪽 위 (사진 크기를 1 로 본 값) */
@@ -41,39 +41,47 @@ function depthAt(d: TravelDepth, u: number, v: number): number {
 
 /** 화면 칸의 꼭짓점마다 사진의 어느 자리(0~1)를 보여 줄지. 길이 = (GRID_W+1)*(GRID_H+1)*2 */
 export function warpGrid(depth: TravelDepth, view: DepthView, out = new Float32Array((GRID_W + 1) * (GRID_H + 1) * 2)): Float32Array {
-  // 평평한 확대·이동은 그대로 두고, 거기서 움직임의 세기만 깊이에 따라 달라짐
-  const place = (k: number, sx: number, sy: number): [number, number] => {
+  // 깊이 단계마다 화면 자리 → 사진 자리 식이 정해져 있어 미리 계산해 둠 (u = u0 + uk * 화면 가로)
+  const n = STEPS + 1
+  const u0 = new Float64Array(n)
+  const uk = new Float64Array(n)
+  const v0 = new Float64Array(n)
+  const vk = new Float64Array(n)
+  for (let s = 0; s < n; s += 1) {
+    const k = FAR + (NEAR - FAR) * (1 - s / STEPS)
     const zoom = 1 + (view.zoom - 1) * k
-    return [
-      view.x + view.w * (0.5 + (sx - 0.5 - view.dx * k) / zoom),
-      view.y + view.h * (0.5 + (sy - 0.5 - view.dy * k) / zoom),
-    ]
+    uk[s] = view.w / zoom
+    u0[s] = view.x + view.w * (0.5 - (0.5 + view.dx * k) / zoom)
+    vk[s] = view.h / zoom
+    v0[s] = view.y + view.h * (0.5 - (0.5 + view.dy * k) / zoom)
   }
-  let n = 0
+  let o = 0
   for (let gy = 0; gy <= GRID_H; gy += 1) {
+    const sy = gy / GRID_H
     for (let gx = 0; gx <= GRID_W; gx += 1) {
       const sx = gx / GRID_W
-      const sy = gy / GRID_H
       // 가까운 쪽부터 훑어 처음 부딪히는 것이 화면에 보이는 것 (앞의 물건이 뒤를 가림)
       let u = 0
       let v = 0
       let prevGap = 0
-      for (let s = 0; s <= STEPS; s += 1) {
-        const at = 1 - s / STEPS
-        ;[u, v] = place(FAR + (NEAR - FAR) * at, sx, sy)
-        const gap = at - depthAt(depth, u, v)
+      for (let s = 0; s < n; s += 1) {
+        u = u0[s]! + uk[s]! * sx
+        v = v0[s]! + vk[s]! * sy
+        const gap = 1 - s / STEPS - depthAt(depth, u, v)
         if (gap <= 0) {
-          if (s > 0 && prevGap > gap) {
-            const exact = at + (1 / STEPS) * (-gap / (prevGap - gap))
-            ;[u, v] = place(FAR + (NEAR - FAR) * exact, sx, sy)
+          if (s > 0) {
+            // 앞 단계와 이 단계 사이의 정확한 자리
+            const back = -gap / (prevGap - gap)
+            u += (u0[s - 1]! + uk[s - 1]! * sx - u) * back
+            v += (v0[s - 1]! + vk[s - 1]! * sy - v) * back
           }
           break
         }
         prevGap = gap
       }
-      out[n] = Math.min(1, Math.max(0, u))
-      out[n + 1] = Math.min(1, Math.max(0, v))
-      n += 2
+      out[o] = Math.min(1, Math.max(0, u))
+      out[o + 1] = Math.min(1, Math.max(0, v))
+      o += 2
     }
   }
   return out
