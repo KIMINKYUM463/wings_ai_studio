@@ -96,7 +96,7 @@ export function SceneEditor({
   /** 이 장면의 효과음 고르는 창 열기 */
   onSfx: (scene: number) => void;
 }) {
-  const [undo, setUndo] = useState<TravelScriptVariant[]>([]);
+  const [undo, setUndo] = useState<Array<{ variant: TravelScriptVariant; audio?: TravelProject["audio"] }>>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const urls = usePhotoUrls(project.photos);
@@ -119,7 +119,7 @@ export function SceneEditor({
       };
     });
   const edit = (fn: (v: TravelScriptVariant) => TravelScriptVariant) => {
-    setUndo((u) => [...u.slice(-19), variant]);
+    setUndo((u) => [...u.slice(-19), { variant }]);
     write(fn);
   };
   // 대본 안을 바꾸고 오면 예전 안의 기록으로 되돌아가지 않게
@@ -162,7 +162,9 @@ export function SceneEditor({
           onClick={() => {
             const before = undo[undo.length - 1]!;
             setUndo((u) => u.slice(0, -1));
-            write((now) => restoreScenes(now, before));
+            // 장면을 합친 것은 글도 바뀌었으니 합치기 전 대본과 소리를 통째로 되돌림
+            write((now) => (before.audio ? { ...before.variant, headline: now.headline } : restoreScenes(now, before.variant)));
+            if (before.audio) update((p) => ({ ...p, audio: before.audio! }));
           }}
         >
           <Undo2 className="mr-2 h-4 w-4" />
@@ -210,7 +212,8 @@ export function SceneEditor({
             className={`${btnInk} mt-3`}
             disabled={locked}
             onClick={() => {
-              edit(() => calm.variant);
+              setUndo((u) => [...u.slice(-19), { variant, audio: project.audio }]);
+              write(() => calm.variant);
               update((p) => ({ ...p, audio: calm.audio }));
             }}
           >
