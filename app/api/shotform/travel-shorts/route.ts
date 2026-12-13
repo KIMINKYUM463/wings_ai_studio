@@ -24,6 +24,7 @@ import {
   fillScenes,
   pickKeyword,
   scriptChars,
+  notVisitedTone,
   tidyMayText,
   type ScriptFrame,
 } from "@/lib/travel-shorts/may/script"
@@ -425,7 +426,7 @@ async function writeMayVariant(
     const shorter = await askScript(apiKey, `${MAY_SHORTEN_PROMPT}\n\n${script}`).catch(() => "")
     if (shorter) script = shorter
   }
-  script = tidyMayText(script)
+  script = notVisitedTone(tidyMayText(script), info.visited)
   const name = info.placeName.trim()
   if (info.hideName && name.length >= 2 && script.includes(name)) script = script.split(name).join("여기")
   const ids = photos.map((_, i) => String(i))
@@ -478,7 +479,10 @@ async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo)
     const body = [c.hook, c.summary, ...c.checks, ...c.closing].join(" ")
     const sellsPaid = paid.some((w) => new RegExp(`${w}[^.]{0,8}(까지|포함|무료|챙겨|제공)`).test(body))
     // 숙소 정보에 무료·포함이 없는데 「무료로 무제한」처럼 지어낸 혜택
-    const inventsFree = /무료|공짜/.test(body) && !/무료|공짜|포함/.test(info.highlights)
+    const FREE = /무료|공짜|포함/
+    const hasFree = FREE.test(info.highlights)
+    if (!hasFree && attempt === 2) c.checks = c.checks.filter((x) => !FREE.test(x))
+    const inventsFree = !hasFree && FREE.test([c.hook, c.summary, ...c.checks, ...c.closing].join(" "))
     if ((!sellsPaid && !inventsFree && !/힐링|감성|느낌|완벽/.test(body)) || (attempt === 2 && !inventsFree)) a = c
   }
   if (!a) return null
@@ -493,7 +497,8 @@ async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo)
     ...commentLines(),
   ]
   const hashtags = a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter((t) => t && !BANNED_TAG.test(t)).slice(0, 7)
-  return { caption: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), hashtags }
+  const caption = lines.slice(0, -commentLines().length).map((l) => notVisitedTone(l, info.visited)).concat(commentLines())
+  return { caption: caption.join("\n").replace(/\n{3,}/g, "\n\n").trim(), hashtags }
 }
 
 /** 썸네일 문구 여러 개 (조회수 상위 썸네일에서 본 방식) */

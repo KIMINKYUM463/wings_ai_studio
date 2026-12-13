@@ -246,7 +246,7 @@ export const SCRIPT_FRAME_GUIDES: Record<ScriptFrame, { formula: string; bestFor
   auto: {
     formula: "이 숙소 조회 1등 릴스가 연 방식 그대로 + 우리 숙소 사실로",
     bestFor: "숙소 지도·반응 랭킹에서 고른 숙소(레퍼런스 대본이 있는 숙소)",
-    caution: "레퍼런스가 없으면 가격이 싸면 「이 가격에 이것까지형」, 아니면 「콕 집어 부르기형」으로 써요.",
+    caution: "레퍼런스가 없으면 가격이 싸면 「가격형」, 아니면 「조건형」으로 써요.",
     beats: [
       { time: "0~2초", role: "훅", line: "방 두 개 잡지 마세요, 여긴 8명이 한 방에 자요.", why: "레퍼런스가 맨 앞에 둔 소구점(큰 방)을 그대로 첫 문장에." },
       { time: "2~11초", role: "혜택", line: "거실이 넓어서 다 같이 둘러앉아 밥 먹기 딱 좋거든요.", why: "레퍼런스 순서대로 다음 소구점을 「그래서 내가 얻는 것」으로." },
@@ -323,7 +323,7 @@ export const SCRIPT_FRAME_GUIDES: Record<ScriptFrame, { formula: string; bestFor
   G: {
     formula: "[국내 최초·최대·가장·○○억] + 바로 가격",
     bestFor: "확인된 기록이 있는 숙소(국내 최대 수영장, 기관 선정, 들인 돈)",
-    caution: "숙소 정보에 확인된 기록만. 「5성급·대기업·신상」은 기록이 아니에요. 없으면 「지인 추천형」으로.",
+    caution: "숙소 정보에 확인된 기록만. 「5성급·대기업·신상」은 기록이 아니에요. 없으면 「지인추천형」으로.",
     beats: [
       { time: "0~2초", role: "훅", line: "우리나라에서 제일 긴 수영장이 있는 숙소예요.", why: "확인된 기록 단어를 첫 문장에." },
       { time: "2~11초", role: "혜택", line: "그런데 1박 10만 원대라 생각보다 부담이 없거든요.", why: "기록 바로 뒤에 가격을 붙여 놀라게." },
@@ -796,6 +796,11 @@ export function tidyMayText(t: string): string {
     .replace(/\s*감성\s*/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim()
+}
+
+/** 안 다녀온 숙소는 「풀리더라고요」(겪은 말) → 「풀리거든요」 */
+export function notVisitedTone(t: string, visited?: boolean): string {
+  return visited ? t : t.replace(/더라[고구]요/g, "거든요")
 }
 
 /**
