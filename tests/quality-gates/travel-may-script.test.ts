@@ -2,10 +2,15 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { claimsVisit } from "../../lib/travel-shorts/may/script.ts"
 import {
+  SCRIPT_FRAMES,
+  SCRIPT_FRAME_GUIDES,
+  SCRIPT_FRAME_INFO,
   buildMayUserPrompt,
   cleanCoverText,
+  defaultFrames,
   distributeScript,
   fillScenes,
+  opensLikeFrame,
   pickKeyword,
   scriptChars,
   subtitleChunks,
@@ -80,4 +85,23 @@ test("다녀온 척하는 말만 잡고, 권유하는 말은 놔둠", () => {
     assert.ok(claimsVisit(t), t)
   for (const t of ["꼭 한번 가 보세요", "물놀이하기 딱 좋아요", "바다가 바로 앞이거든요", "저녁에는 조명이 켜져요", "여기서 하루 묵으면 어떨까요", "아이랑 쉬다 가기 좋아요"])
     assert.ok(!claimsVisit(t), t)
+})
+
+test("대본 유형: 유형마다 규칙이 대본 요청에 들어가고, 예시가 우리 규칙을 지킴", () => {
+  const stay = { region: "", priceText: "1박 134,000원~", highlights: "노천탕", photoNotes: [] }
+  for (const id of SCRIPT_FRAMES) {
+    assert.ok(buildMayUserPrompt(stay, id).includes(SCRIPT_FRAME_INFO[id].rule), id)
+    assert.equal(SCRIPT_FRAME_GUIDES[id].beats.length, 4, id)
+  }
+  // 12-14 에 더한 유형: 가격은 안 알려 주고, 예시 대본은 25초 안쪽·다녀온 척 없음
+  for (const id of ["N", "M", "P", "T", "R", "H"] as const) {
+    assert.match(buildMayUserPrompt(stay, id), /판매가: \n/)
+    const sample = SCRIPT_FRAME_GUIDES[id].beats.map((b) => b.line).join(" ")
+    assert.ok(scriptChars(sample) <= 125, `${id} ${scriptChars(sample)}자`)
+    assert.ok(!claimsVisit(sample), id)
+    assert.ok(opensLikeFrame(id, sample), id)
+    assert.ok(opensLikeFrame(id, SCRIPT_FRAME_INFO[id].example), id)
+    if (id !== "H") assert.ok(!opensLikeFrame(id, "서울에서 2시간이면 숲속 노천탕이 있어요. 나만 알고 싶은 곳이에요."), id)
+  }
+  for (const ref of [true, false]) assert.equal(new Set(defaultFrames(ref)).size, 3)
 })

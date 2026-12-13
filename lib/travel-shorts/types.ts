@@ -227,6 +227,8 @@ export type TravelPublishMeta = {
 
 export type TravelVoiceSettings = {
   voiceId: string
+  /** 피쉬 오디오 목소리 이름 (목록을 다시 안 불러와도 보이게) */
+  voiceLabel?: string
   /** 타입캐스트 말투 */
   style?: string
   speed: number

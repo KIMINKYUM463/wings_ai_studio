@@ -8,6 +8,7 @@ import VoiceEnginePicker from "@/components/wings-shopping-v2/VoiceEnginePicker"
 import { isDeployedSite } from "@/lib/wings-shopping-v2/browser-keys";
 import { GEMINI_VOICES } from "@/lib/wings-shopping-v2/tts/gemini-voices";
 import { VOICE_PREVIEW_BGM_OPTIONS } from "@/lib/shotform-factory-voice-preview-bgm";
+import { FISH_VOICE_PREFIX } from "@/lib/fish-audio";
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers";
 import { buildTravelAudio, revokeIfBlob } from "@/lib/travel-shorts/audio";
 import { withCalmAudio } from "@/lib/travel-shorts/scene-edit";
@@ -31,6 +32,7 @@ import {
   selectClass,
   type TravelStepProps,
 } from "./travel-ui";
+import { FishVoicePicker } from "./FishVoicePicker";
 import "../wings-shopping-v2/wings-shopping-v2.css";
 
 const LOCAL_VOICE = /^(supertonic|adam)-/;
@@ -42,6 +44,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const { voice } = project;
+  const [fish, setFish] = useState(() => voice.voiceId.startsWith(FISH_VOICE_PREFIX));
   const variant = selectedTravelScript(project);
   const stale = Boolean(
     project.audio && project.audio.scriptKey !== travelScriptKey(variant),
@@ -89,13 +92,25 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         <div className="flex flex-wrap gap-2" role="group" aria-label="목소리 넣기">
           <button
             type="button"
-            aria-pressed={!noVoice}
-            className={chipClass(!noVoice)}
+            aria-pressed={!noVoice && !fish}
+            className={chipClass(!noVoice && !fish)}
             onClick={() => {
-              if (noVoice) patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
+              setFish(false);
+              if (noVoice || voice.voiceId.startsWith(FISH_VOICE_PREFIX)) patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
             }}
           >
             AI 목소리로 읽기
+          </button>
+          <button
+            type="button"
+            aria-pressed={!noVoice && fish}
+            className={chipClass(!noVoice && fish)}
+            onClick={() => {
+              setFish(true);
+              if (noVoice) patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
+            }}
+          >
+            피쉬 오디오 무료 목소리
           </button>
           <button
             type="button"
@@ -107,7 +122,9 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
           </button>
         </div>
 
-        {noVoice ? null : (
+        {noVoice ? null : fish ? (
+          <FishVoicePicker voice={voice} disabled={Boolean(busy)} onChange={patchVoice} />
+        ) : (
           <div className="wings-shopping-v2" style={pickerTheme}>
             <VoiceEnginePicker
               // 예전 목소리가 제미나이로 바뀌면 선택 화면도 새로 그림 (고른 엔진을 처음에만 읽음)
@@ -203,7 +220,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            disabled={Boolean(busy) || !variant}
+            disabled={Boolean(busy) || !variant || (fish && !noVoice && !voice.voiceId.startsWith(FISH_VOICE_PREFIX))}
             onClick={() => void generate()}
             className={btnInk}
           >
@@ -216,6 +233,8 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
               ? busy
               : noVoice
                 ? "배경음으로 맞추기"
+                : fish && !voice.voiceId.startsWith(FISH_VOICE_PREFIX)
+                  ? "목소리를 먼저 골라 주세요"
                 : project.audio
                   ? "음성 다시 만들기"
                   : "전체 음성 만들기"}

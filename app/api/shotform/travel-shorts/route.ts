@@ -20,8 +20,10 @@ import {
   cleanCoverText,
   cleanScript,
   commentLines,
+  defaultFrames,
   distributeScript,
   fillScenes,
+  opensLikeFrame,
   pickKeyword,
   scriptChars,
   UNVISITED_PROMPT,
@@ -401,13 +403,19 @@ const FRAME_ANGLE: Record<ScriptFrame, TravelAngle> = {
   G: "numbers",
   K: "story",
   S: "story",
+  N: "anti",
+  M: "sensory",
+  P: "empathy",
+  T: "twist",
+  R: "reverse",
+  H: "numbers",
 }
 
 function pickFrames(raw: unknown, hasRef: boolean): ScriptFrame[] {
   const known = new Set<string>(SCRIPT_FRAMES)
   const picked = [...new Set((Array.isArray(raw) ? raw : []).filter((f): f is ScriptFrame => known.has(f as string)))].slice(0, 3)
   if (picked.length) return picked
-  return hasRef ? ["auto", "E", "D"] : ["auto", "E", "O"]
+  return defaultFrames(hasRef)
 }
 
 async function askScript(apiKey: AiKeys, user: string): Promise<string> {
@@ -433,19 +441,24 @@ async function writeMayVariant(
   info: TravelInfo,
   photos: Array<{ note?: string }>
 ): Promise<ParsedVariant | null> {
-  let script = await askScript(
-    apiKey,
-    buildMayUserPrompt(
-      { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes: photos.map((p) => p.note ?? "") },
-      frame
-    )
+  const prompt = buildMayUserPrompt(
+    { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes: photos.map((p) => p.note ?? "") },
+    frame
   )
+  let script = await askScript(apiKey, prompt)
   if (!script) return null
+  if (!opensLikeFrame(frame, script)) {
+    const again = await askScript(apiKey, `${prompt}\n\n앞서 쓴 대본은 첫 문장이 [첫 문장 필수]를 어겼다: ${script}\n첫 문장부터 새로 써.`).catch(() => "")
+    if (again) script = again
+  }
+  // 다듬거나 줄이다가 유형 첫 문장이 사라지면 그 결과는 버림
+  const opened = opensLikeFrame(frame, script)
+  const keepsOpening = (t: string) => Boolean(t) && (!opened || opensLikeFrame(frame, t))
   const polished = await askScript(apiKey, `${MAY_POLISH_PROMPT}\n\n${script}`).catch(() => "")
-  if (polished) script = polished
+  if (keepsOpening(polished)) script = polished
   if (scriptChars(script) > MAY_MAX_CHARS) {
     const shorter = await askScript(apiKey, `${MAY_SHORTEN_PROMPT}\n\n${script}`).catch(() => "")
-    if (shorter) script = shorter
+    if (keepsOpening(shorter)) script = shorter
   }
   script = notVisitedTone(tidyMayText(script), info.visited)
   // 가 보지 않은 숙소를 다녀온 척하면 거짓 후기 → 그런 문장만 다시 쓰게 함

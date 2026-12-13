@@ -11,7 +11,7 @@ import {
   generateTravelScripts,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
-import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, claimsVisit, type ScriptFrame } from "@/lib/travel-shorts/may/script";
+import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, claimsVisit, defaultFrames, type ScriptFrame } from "@/lib/travel-shorts/may/script";
 import {
   STAY_PROOF_PATTERN,
   TRAVEL_NO_VOICE,
@@ -92,7 +92,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
   const hasRef = Boolean(project.info.refScript?.trim());
   const [frames, setFrames] = useState<ScriptFrame[]>(() => {
     const saved = project.variants.map((v) => v.frame).filter((f): f is ScriptFrame => SCRIPT_FRAMES.includes(f as ScriptFrame));
-    return saved.length ? saved : hasRef ? ["auto", "E", "D"] : ["auto", "E", "O"];
+    return saved.length ? saved : defaultFrames(hasRef);
   });
 
   const generate = async () => {

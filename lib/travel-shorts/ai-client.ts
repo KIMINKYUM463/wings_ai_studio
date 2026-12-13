@@ -5,6 +5,7 @@ import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
+import { FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
 import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
@@ -104,7 +105,7 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
   const fresh = newTravelProject(`[${lang.name}] ${project.name}`)
   const { voiceId } = project.voice
   // 타입캐스트 등 한국어 목소리는 외국어를 못 읽음
-  const speaksAll = voiceId === TRAVEL_NO_VOICE || voiceId.startsWith(GEMINI_VOICE_PREFIX) || voiceId.startsWith("elevenlabs")
+  const speaksAll = voiceId === TRAVEL_NO_VOICE || voiceId.startsWith(GEMINI_VOICE_PREFIX) || voiceId.startsWith("elevenlabs") || voiceId.startsWith(FISH_VOICE_PREFIX)
   return {
     ...project,
     id: fresh.id,

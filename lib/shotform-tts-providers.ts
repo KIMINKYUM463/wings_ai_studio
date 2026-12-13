@@ -2,6 +2,7 @@ import { clampTtsSpeed } from "@/lib/shotform-tts-speed"
 import { typecastKoreanName } from "@/lib/typecast-voice-names"
 import { isTypecastApi403Guide } from "@/lib/typecast-api-error"
 import { SUPERTONIC_BUILTIN_VOICES } from "@/lib/supertonic-local"
+import { FISH_KEY_STORAGE, FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 
 export type TtsProviderId = "typecast" | "supertonic" | "elevenlabs" | "adam"
 
@@ -452,6 +453,22 @@ async function synthesizeGeminiLine(args: { fullVoiceId: string; text: string; s
   return `data:audio/mpeg;base64,${data.audioBase64}`
 }
 
+/** 피쉬 오디오 무료 모델. 본인 키를 헤더로 보냄 */
+async function synthesizeFishLine(args: { fullVoiceId: string; text: string; speed?: number }): Promise<string> {
+  const key = (localStorage.getItem(FISH_KEY_STORAGE) || "").trim()
+  if (!key) throw new Error("피쉬 오디오 API 키를 먼저 넣어 주세요.")
+  const res = await fetch("/api/fish-audio-tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-wings-fish-key": key },
+    body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(FISH_VOICE_PREFIX.length), speed: clampTtsSpeed(args.speed ?? 1) }),
+  })
+  if (!res.ok) {
+    const data = (await res.json().catch(() => ({}))) as { error?: string }
+    throw new Error(data.error || `피쉬 오디오 음성 실패 (${res.status})`)
+  }
+  return URL.createObjectURL(await res.blob())
+}
+
 /** 한 줄 TTS 합성 → blob/data URL
  *  배속은 각 TTS API의 네이티브 speed/tempo로 적용합니다(피치·음색 유지).
  *  클라이언트에서 오디오를 다시 늘리거나 줄이지 않습니다.
@@ -466,6 +483,7 @@ export async function synthesizeTtsLine(args: {
     throw new Error(RETIRED_SUPERTONE_MESSAGE)
   }
   if (args.fullVoiceId.startsWith(GEMINI_VOICE_PREFIX)) return synthesizeGeminiLine(args)
+  if (args.fullVoiceId.startsWith(FISH_VOICE_PREFIX)) return synthesizeFishLine(args)
   const parsed = parseBareVoiceId(args.fullVoiceId)
   if (!parsed) throw new Error("목소리 형식이 올바르지 않습니다.")
 
