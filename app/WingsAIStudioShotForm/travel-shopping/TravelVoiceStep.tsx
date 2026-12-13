@@ -32,6 +32,8 @@ import {
 } from "./travel-ui";
 import "../wings-shopping-v2/wings-shopping-v2.css";
 
+const LOCAL_VOICE = /^(supertonic|adam)-/;
+
 /** 썰쇼핑숏폼 부품을 여행숏폼 색으로 */
 const pickerTheme = { "--amber": "#0a7c86", background: "transparent", fontFamily: "inherit" } as CSSProperties;
 
@@ -55,7 +57,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
 
   // 예전 기본값(수퍼토닉)과 아담은 내 PC 서버가 있어야 해서 배포 사이트에서는 늘 실패함
   useEffect(() => {
-    if (isDeployedSite() && /^(supertonic|adam)-/.test(voice.voiceId))
+    if (isDeployedSite() && LOCAL_VOICE.test(voice.voiceId))
       patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voice.voiceId]);
@@ -107,6 +109,8 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         {noVoice ? null : (
           <div className="wings-shopping-v2" style={pickerTheme}>
             <VoiceEnginePicker
+              // 예전 목소리가 제미나이로 바뀌면 선택 화면도 새로 그림 (고른 엔진을 처음에만 읽음)
+              key={String(LOCAL_VOICE.test(voice.voiceId))}
               engines={["gemini", "elevenlabs", "typecast"]}
               geminiVoices={GEMINI_VOICES}
               voice={{ voiceId: gemini ? voice.voiceId.slice(GEMINI_VOICE_PREFIX.length) : "", speed: voice.speed }}
