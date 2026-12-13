@@ -2,6 +2,7 @@
 // 대본을 쓴 뒤, 사진 "이름"이 아니라 사진을 "보고" 줄마다 맞는 사진을 다시 고르게 하는 프롬프트 + 그 답을 적용하는 순수 함수.
 // 원본은 장면마다 컷 여러 장(assetId + extraAssetIds), 우리는 장면 1개 = 사진 1장(TravelScene.photoId).
 
+import { photoLabel } from "../caption-marks.ts"
 import type { TravelPhoto, TravelScene } from "../types.ts"
 
 /** 원문 그대로. lines = `- id "<id>" (cuts N): 대본 줄`, names = `0=라벨, 1=라벨…`, cover = 고정 첫 사진 번호(-1 = AI가 고름) */
@@ -30,6 +31,7 @@ Every photo is used exactly once when the number of lines equals the number of p
 1. "photos": write what each photo really shows in a few Korean words (야외 수영장 / 실내 온탕 / 로비 / 객실 창가 ...).
 2. Give photos first to the lines that name a concrete place or thing (수영장, 사우나, 객실, 바다, 카페, 조식 ...). General lines (hook, price, "푹 쉬기 좋아요") take the photos that are left.
 3. Then read every line against its own photo. If the line names a place, facility or thing that its photo does not show, the viewer feels the mistake: rewrite that line in "fixes" so it talks about what that photo shows. Example: line "피트니스까지 챙기면" on a lobby photo → "넓은 로비부터 시원해서".
+4. The reel runs from day to night. Except for the first line, give photos marked (노을) or (밤) to the later lines and daytime photos to the earlier ones, as long as each photo still fits its line.
 Rewriting rules: natural spoken Korean in the same 해요체 tone, about the same length (never more than 5 characters longer), no line breaks. One sentence often runs over two or three lines, so all lines read in order must still be correct, flowing Korean; rewrite a neighbouring line too when the grammar needs it. Say only what is visible in the photo, invent nothing, no place names, no brand names. Do not repeat a word that another line already sells. Keep the hook idea of the first line and the closing call of the last line. Leave every line that already fits, or names nothing specific, out of "fixes".
 Output JSON only: {"photos":{"0":"..."},"scenes":{"<id>":[photo number]},"fixes":{"<id>":"rewritten line"}}`
 
@@ -76,10 +78,10 @@ export function applyPicks<S extends PickScene>(scenes: S[], picks: Record<strin
 const sceneKey = (i: number) => String(i + 1)
 
 /** 프롬프트 재료. 사진 번호 = photos 배열 위치(0부터). 우리 장면은 늘 1컷 */
-export function shotMatchInputs(scenes: Pick<TravelScene, "line">[], photos: Pick<TravelPhoto, "id" | "note" | "role">[]) {
+export function shotMatchInputs(scenes: Pick<TravelScene, "line">[], photos: Pick<TravelPhoto, "id" | "note" | "role" | "time">[]) {
   return {
     lines: scenes.map((s, i) => `- id "${sceneKey(i)}" (cuts 1): ${s.line.replace(/\s+/g, " ")}`).join("\n"),
-    names: photos.map((p, i) => `${i}=${p.note || p.role || "?"}`).join(", "),
+    names: photos.map((p, i) => `${i}=${photoLabel(p) || p.role || "?"}`).join(", "),
     photoIds: photos.map((p) => p.id),
   }
 }

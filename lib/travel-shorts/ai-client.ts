@@ -7,6 +7,7 @@ import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
+import { dayToNight, localSeasonNote, seasonNote } from "@/lib/travel-shorts/caption-marks"
 import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
@@ -115,7 +116,7 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
     step: "preview",
     sourceId: project.id,
     info: { ...project.info, region: out.region, priceText: localPrice(project.info.priceText, lang) },
-    variants: [{ ...variant, headline: out.headline, scenes: variant.scenes.map((s, i) => ({ ...s, line: out.lines[i]! })) }],
+    variants: [{ ...variant, headline: out.headline, scenes: variant.scenes.map((s, i) => ({ ...s, line: out.lines[i]!, badge: localSeasonNote(s.badge, lang.id) })) }],
     selectedVariant: 0,
     publish: { titles: out.titles, caption: out.caption, hashtags: out.hashtags, commentKeyword: out.keyword },
     voice: speaksAll ? project.voice : { ...project.voice, voiceId: fresh.voice.voiceId, style: undefined },
@@ -215,7 +216,7 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   const payload = await Promise.all(
     photos.map(async (p) => ({ id: p.id, dataUrl: await photoToSmallDataUrl(p.blob) }))
   )
-  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number; skip?: string }> }>(
+  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number; skip?: string; time?: TravelPhoto["time"] }> }>(
     { action: "classify", photos: payload }
   )
   const byId = new Map(data.photos.map((p) => [p.id, p]))
@@ -225,15 +226,15 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
     if (!hit) return p
     // 쿠팡에서 받은 객실명 같은 사실 정보는 남기고, AI가 본 장면 설명을 덧붙임
     const note = p.note && hit.note && !p.note.includes(hit.note) ? `${p.note} · ${hit.note}` : hit.note || p.note
-    return { ...p, role: hit.role, note, motionPrompt: hit.motion || p.motionPrompt, focusX: hit.focus ?? p.focusX }
+    return { ...p, role: hit.role, note, motionPrompt: hit.motion || p.motionPrompt, focusX: hit.focus ?? p.focusX, time: hit.time }
   })
   const hooks = new Map(data.photos.map((p) => [p.id, p.hook]))
-  return opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks)
+  return dayToNight(opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks))
 }
 
 /** 사진 → AI 에 보낼 작은 사진 묶음 */
 async function photoPayload(photos: TravelPhoto[]) {
-  return Promise.all(photos.map(async (p) => ({ id: p.id, role: p.role, note: p.note, dataUrl: await photoToSmallDataUrl(p.blob, 512, 0.7) })))
+  return Promise.all(photos.map(async (p) => ({ id: p.id, role: p.role, note: p.note, time: p.time, dataUrl: await photoToSmallDataUrl(p.blob, 512, 0.7) })))
 }
 
 /**
@@ -318,7 +319,7 @@ export async function generateTravelScripts(
     formula: project.formula,
     bgmOnly,
     info: project.info,
-    photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note })),
+    photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note, time: p.time })),
   })
   const motions = motionsForPhotos(project.photos)
   const variants = data.variants.map((v) => ({
@@ -327,9 +328,17 @@ export async function generateTravelScripts(
     headline: v.headline,
     scenes: project.photos.map((p, i) => ({ photoId: p.id, line: v.lines[i] ?? "", motion: motions[i]! })),
   }))
+  const noteOf = new Map(project.photos.map((p) => [p.id, p.note ?? ""]))
+  const withNotes = (v: TravelScriptVariant): TravelScriptVariant => ({
+    ...v,
+    scenes: v.scenes.map((s) => {
+      const badge = seasonNote(project.info.highlights, `${s.line} ${noteOf.get(s.photoId)}`)
+      return badge ? { ...s, badge } : s
+    }),
+  })
   return {
     photos: project.photos,
-    variants: bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v))),
+    variants: (bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v)))).map(withNotes),
     publish: data.publish,
   }
 }

@@ -80,7 +80,8 @@ export function calmScenes(v: Variant, audio: TravelAudio): { variant: Variant; 
     const lines = [a.scene.line.trim(), b.scene.line.trim()].filter(Boolean)
     // 첫 사진은 시선을 잡으려고 고른 컷이라 항상 남김
     const keep = at === 0 || len(at) >= len(at + 1) ? a.scene : b.scene
-    items.splice(at, 2, { scene: { ...keep, line: lines.join(lineJoiner(lines.join(""))) }, start: a.start, end: b.end })
+    const badge = keep.badge ?? a.scene.badge ?? b.scene.badge
+    items.splice(at, 2, { scene: { ...keep, ...(badge ? { badge } : {}), line: lines.join(lineJoiner(lines.join(""))) }, start: a.start, end: b.end })
   }
   const variant = { ...v, scenes: items.map((x) => x.scene) }
   return { variant, audio: { ...audio, sceneTimes: items.map((x) => [x.start, x.end]), scriptKey: travelScriptKey(variant) } }

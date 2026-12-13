@@ -22,6 +22,7 @@ import {
   type TravelStyle,
 } from "@/lib/travel-shorts/types"
 import { getTravelLang } from "@/lib/travel-shorts/langs"
+import { keywordSpan } from "@/lib/travel-shorts/caption-marks"
 import { travelSfxPlan, type SfxCue } from "@/lib/travel-shorts/sfx-plan"
 
 export const TRAVEL_CANVAS_W = 1080
@@ -70,6 +71,8 @@ type Look = {
   color: string
   letterSpacing: number
   accent: string
+  /** 자막 핵심 단어 색. 없으면 한 가지 색 */
+  mark?: string
   /** false = 상단 고정 문구 없이 말자막만 (jinny·runbi·may) */
   headline: boolean
   transition: "fade" | "cut" | "slide" | "wipe"
@@ -96,8 +99,11 @@ function lookOf(style: TravelStyle | undefined): Look {
   const s = style ?? DEFAULT_TRAVEL_STYLE
   const look = LOOKS[s.look] ?? LOOKS.deal
   const lang = getTravelLang(s.lang)
+  const accent = s.accent || look.accent
+  const mark = accent === "#ffffff" ? ACCENT : accent
   return {
     ...look,
+    ...(s.plainCaption || mark === (s.captionColor ?? look.color) ? {} : { mark }),
     ...(s.font ? FONT_CHOICES[s.font] : {}),
     // 한글 꾸밈 글꼴에는 다른 나라 글자가 없음
     ...(lang ? { font: lang.font ?? FONT, weight: 800, letterSpacing: 0 } : {}),
@@ -667,7 +673,8 @@ function drawCaption(
   u: number,
   look: Look,
   sceneSec: number,
-  isLast: boolean
+  isLast: boolean,
+  badge?: string
 ) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
@@ -693,7 +700,35 @@ function drawCaption(
   rows.forEach((row, i) => {
     const y = (i - (rows.length - 1) / 2) * lineH
     lookText(ctx, row, 0, y, look.color, look, u)
+    const span = look.mark ? keywordSpan(row) : null
+    if (!span) return
+    // 줄 전체를 그린 뒤 그 단어만 같은 자리에 색을 덧칠 (외곽선이 옆 글자를 덮지 않게)
+    const x = ctx.measureText(row.slice(0, span[0])).width - ctx.measureText(row).width / 2
+    ctx.textAlign = "left"
+    ctx.fillStyle = look.mark!
+    ctx.fillText(row.slice(...span), x, y)
+    ctx.textAlign = "center"
   })
+  ctx.restore()
+  if (badge) drawSceneNote(ctx, badge, H * look.centerY - look.size * 1.28 * u - 56 * u, u, look)
+}
+
+/** 자막 위 작은 안내 (여름에만 여는 수영장 등) */
+function drawSceneNote(ctx: CanvasRenderingContext2D, text: string, y: number, u: number, look: Look) {
+  const W = ctx.canvas.width
+  ctx.save()
+  // 꾸밈 글꼴은 작은 글씨로 안 읽힘
+  const font = look.font.includes("Noto") ? look.font : FONT
+  const size = fitFont(ctx, text, 700, 38 * u, W * 0.7, font)
+  const w = ctx.measureText(text).width + 44 * u
+  const h = size + 28 * u
+  roundRect(ctx, (W - w) / 2, y - h / 2, w, h, h / 2)
+  ctx.fillStyle = "rgba(0,0,0,0.62)"
+  ctx.fill()
+  ctx.fillStyle = "#ffffff"
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.fillText(text, W / 2, y + 2 * u)
   ctx.restore()
 }
 
@@ -852,7 +887,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   }
   if (chip) drawLocationChip(ctx, info.region.trim(), u, input.style?.lang)
   const isLast = i === variant.scenes.length - 1
-  drawCaption(ctx, scene.line, since, u, look, end - start, isLast)
+  drawCaption(ctx, scene.line, since, u, look, end - start, isLast, scene.badge)
   if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
   if (!isLast) return

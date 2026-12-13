@@ -1064,6 +1064,15 @@ export function TravelPreviewStep({
                   </button>
                 ))}
               </div>
+              <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-[#0e1016]">
+                <input
+                  type="checkbox"
+                  checked={!style.plainCaption}
+                  onChange={(e) => patchCaption({ plainCaption: e.target.checked ? undefined : true })}
+                  className="h-5 w-5 shrink-0 accent-[#0a7c86]"
+                />
+                수영장·불멍 같은 핵심 단어만 다른 색으로
+              </label>
             </div>
             {frameInput ? (
               <FrameThumb

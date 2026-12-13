@@ -68,6 +68,8 @@ export type TravelPhoto = {
   role: TravelPhotoRole
   /** AI가 본 장면 한 줄 설명 */
   note?: string
+  /** 사진을 찍은 때. 실내처럼 알 수 없으면 없음 */
+  time?: "day" | "sunset" | "night"
   /** AI 영상화 때 이 사진에서 움직일 것 (영어 한 줄, 예: tubes drift slowly along the lazy river) */
   motionPrompt?: string
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
@@ -106,6 +108,8 @@ export type TravelScene = {
   sec?: number
   /** 직접 고른 효과음 번호("042"). "none" = 이 장면만 없음, 없으면 자동 */
   sfx?: string
+  /** 자막 위에 작게 붙이는 안내 (예: 여름 시즌 운영) */
+  badge?: string
 }
 
 export type TravelAngle =
@@ -337,6 +341,8 @@ export type TravelStyle = {
   captionScale?: number
   captionY?: number
   captionColor?: string
+  /** true = 수영장·불멍 같은 핵심 단어에 색을 안 입힘 */
+  plainCaption?: boolean
   /** 상단 둘째 줄 색. 빈 문자열 = 스타일 기본색 */
   accent: string
   /** 화면 아래 채널 이름 (예: @trip.wings). 빈 문자열 = 안 넣음 */
@@ -360,7 +366,7 @@ export type TravelStyle = {
 }
 
 /** 서버 렌더가 받은 글꼴·자막 값 검증 — 모르는 값은 버리고 숫자는 범위 안으로 */
-export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionColor" | "band"> {
+export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionColor" | "plainCaption" | "band"> {
   const within = (v: unknown, r: { min: number; max: number }) =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : undefined
   return {
@@ -368,6 +374,7 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
     captionScale: within(raw?.captionScale, TRAVEL_CAPTION_SCALE),
     captionY: within(raw?.captionY, TRAVEL_CAPTION_Y),
     captionColor: /^#[0-9a-f]{6}$/i.test(raw?.captionColor) ? raw.captionColor : undefined,
+    ...(raw?.plainCaption === true ? { plainCaption: true } : {}),
     ...(raw?.band === "black" || raw?.band === "white" ? { band: raw.band } : {}),
   }
 }

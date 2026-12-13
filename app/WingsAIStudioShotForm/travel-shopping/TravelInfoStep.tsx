@@ -200,7 +200,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
       </div>
 
       <div className="mt-6">
-        <Label className={labelClass}>이 숙소의 장점 (한 줄에 하나 · 따로 돈 내는 건 뒤에 (유료))</Label>
+        <Label className={labelClass}>이 숙소의 장점 (한 줄에 하나 · 따로 돈 내는 건 뒤에 (유료), 철마다 여는 건 (여름 운영))</Label>
         <Textarea
           value={info.highlights}
           onChange={(e) => patch({ highlights: e.target.value })}

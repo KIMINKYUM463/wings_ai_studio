@@ -102,7 +102,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
       headline: [str(head[0], 40), str(head[1], 40)],
       scenes: scenes.map((s: any) => {
         if (!ids.has(s?.photoId)) throw new Error("장면 사진을 찾지 못했습니다")
-        return { photoId: s.photoId, line: str(s.line, 120), motion: s.motion, ...(s.sfx === NO_SFX || isLibrarySfx(s.sfx) ? { sfx: s.sfx } : {}) }
+        return { photoId: s.photoId, line: str(s.line, 120), motion: s.motion, ...(s.sfx === NO_SFX || isLibrarySfx(s.sfx) ? { sfx: s.sfx } : {}), ...(s.badge ? { badge: str(s.badge, 24) } : {}) }
       }),
     },
     timeline: { scenes: spans.map((s: number[]) => [s[0], s[1]] as [number, number]), durationSec: duration },

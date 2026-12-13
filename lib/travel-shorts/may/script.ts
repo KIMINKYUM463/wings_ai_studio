@@ -857,6 +857,7 @@ export type MayStayInput = {
 export function buildMayUserPrompt(stay: MayStayInput, frameKey: ScriptFrame = "auto", now = new Date()): string {
   const ref = (stay.refScript ?? "").trim()
   const photoNames = [...new Set(stay.photoNotes.map((n) => n.trim()).filter(Boolean))]
+  const late = photoNames.filter((n) => /\((?:노을|밤)\)$/.test(n))
   const features = stay.highlights.split(/\n+/).map((l) => l.trim()).filter(Boolean)
   const refBlock = ref
     ? [
@@ -898,6 +899,7 @@ export function buildMayUserPrompt(stay: MayStayInput, frameKey: ScriptFrame = "
     ...refBlock,
     ...styleBlock,
     ...(photoNames.length ? [`[사진에 보이는 것] ${photoNames.join(", ")}`, ""] : []),
+    ...(late.length ? [`[순서] 영상은 낮에서 밤으로 흘러간다. 첫 문장을 빼고, 낮에 하는 일을 먼저 말하고 노을·밤 이야기(${late.join(", ")})는 마무리 문장 바로 앞에 말한다.`, ""] : []),
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${stay.region}`,

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Loader2, Music2, Plus, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { buildTravelAudio } from "@/lib/travel-shorts/audio";
 import { drawTravelFrame, type TravelFrameInput } from "@/lib/travel-shorts/render";
@@ -32,6 +33,7 @@ import {
   StepCard,
   btnGhost,
   btnInk,
+  inputClass,
   labelClass,
   selectClass,
   textareaClass,
@@ -332,6 +334,17 @@ export function SceneEditor({
                 <span className="min-w-0 flex-1 truncate text-[#5c6170]">{sfxOn ? sfxLabel(scene.sfx) : "꺼짐"}</span>
                 <span className="shrink-0 text-sm font-semibold text-[#0a7c86]">바꾸기</span>
               </button>
+              <label className={`mt-3 block ${labelClass}`}>
+                작은 안내 (자막 위에 나와요)
+                <Input
+                  value={scene.badge ?? ""}
+                  maxLength={20}
+                  disabled={locked}
+                  onChange={(e) => write((v) => patchScene(v, i, { badge: e.target.value || undefined }))}
+                  placeholder="예: 여름 시즌 운영"
+                  className={inputClass}
+                />
+              </label>
               {photo && bmp && bmp.width / bmp.height > 0.6 ? (
                 <label className={`mt-3 block ${labelClass}`}>
                   사진에서 보여줄 곳 (왼쪽 ↔ 오른쪽)

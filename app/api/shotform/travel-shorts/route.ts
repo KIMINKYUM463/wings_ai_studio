@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
-import type { TravelScene } from "@/lib/travel-shorts/types"
+import { photoLabel } from "@/lib/travel-shorts/caption-marks"
+import type { TravelPhoto, TravelScene } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -51,7 +52,7 @@ type MediaBody = {
   action: "shotmatch" | "photoprompts"
   openaiApiKey?: string
   geminiApiKey?: string
-  photos?: Array<{ id: string; dataUrl: string; role: TravelPhotoRole; note?: string }>
+  photos?: Array<{ id: string; dataUrl: string; role: TravelPhotoRole; note?: string; time?: TravelPhoto["time"] }>
   scenes?: TravelScene[]
 }
 
@@ -94,7 +95,7 @@ type ScriptBody = {
   openaiApiKey?: string
   geminiApiKey?: string
   info?: TravelInfo
-  photos?: Array<{ id: string; role: TravelPhotoRole; note?: string }>
+  photos?: Array<{ id: string; role: TravelPhotoRole; note?: string; time?: TravelPhoto["time"] }>
   angles?: string[]
   /** "seven" = 사진 7장 공식 흐름 */
   formula?: string
@@ -109,8 +110,9 @@ const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다
 focus: 이 사진을 세로 9:16 화면(가로의 약 1/3)으로 자를 때 주인공(탕·수영장·침대·바다 등 note 의 대상)이 통째로 가운데 오는 가로 위치. 0=왼쪽 끝, 1=오른쪽 끝. 기둥·벽·빈 정원보다 주인공 우선.
 motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 스스로 움직이는 것(김·물·불·파도)이 없으면 카메라가 천천히, 눈에 보이게 움직인다(slow push-in, slow truck sideways, slow orbit, slow rise up, slow pull-back, slow tilt down, slow pan 중 하나). 커튼은 움직이지 않는다. 드론·낙엽·떠다니는 입자 금지. 사람·물건을 새로 넣지 않는다.
 skip: 영상에 쓰면 안 되는 사진이면 이유를 적고, 괜찮으면 "". text=할인·가격·이벤트·안내 글씨나 큰 로고가 사진 위에 박힘, 배너·지도·평면도. face=사람 얼굴을 알아볼 수 있음(멀리 있거나 뒷모습이면 괜찮다). dull=변기가 보이는 화장실, 주차장, 빈 복도·엘리베이터. 간판이나 건물에 원래 붙어 있는 글씨는 괜찮다.
+time: 바깥이 보이는 사진이면 하늘과 빛으로 day(낮)·sunset(노을·해 질 무렵)·night(밤) 중 하나, 바깥이 안 보이는 실내면 "".
 JSON만 출력:
-{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0~1(사진마다 주인공의 실제 가로 위치를 보고 소수 둘째 자리까지),"motion":"one English sentence","skip":"|text|face|dull"}]}`
+{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0~1(사진마다 주인공의 실제 가로 위치를 보고 소수 둘째 자리까지),"motion":"one English sentence","skip":"|text|face|dull","time":"|day|sunset|night"}]}`
 
 const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케터다. 사진 순서대로 장면마다 나레이션 한 마디를 쓴다.
 규칙:
@@ -313,6 +315,7 @@ async function classify(body: ClassifyBody, apiKey: AiKeys) {
         hook,
         motion: str(o.motion, 200),
         skip: str(o.skip, 8),
+        ...(o.time === "day" || o.time === "sunset" || o.time === "night" ? { time: o.time } : {}),
         ...(Number.isFinite(focus) ? { focus: Math.min(1, Math.max(0, focus)) } : {}),
       }
     })
@@ -439,10 +442,10 @@ async function writeMayVariant(
   apiKey: AiKeys,
   frame: ScriptFrame,
   info: TravelInfo,
-  photos: Array<{ note?: string }>
+  photos: Array<Pick<TravelPhoto, "note" | "time">>
 ): Promise<ParsedVariant | null> {
   const prompt = buildMayUserPrompt(
-    { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes: photos.map((p) => p.note ?? "") },
+    { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes: photos.map(photoLabel) },
     frame
   )
   let script = await askScript(apiKey, prompt)
@@ -653,7 +656,7 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
     nameRule,
     "",
     `사진 ${photos.length}장 (= 장면 ${photos.length}개):`,
-    ...photos.map((p, i) => `${i + 1}. [${p.role}] ${p.note || "설명 없음"}`),
+    ...photos.map((p, i) => `${i + 1}. [${p.role}] ${photoLabel(p) || "설명 없음"}`),
   ].join("\n")
 
   // 7장 공식 흐름은 대본에만 (업로드 문구에 섞이지 않게)
