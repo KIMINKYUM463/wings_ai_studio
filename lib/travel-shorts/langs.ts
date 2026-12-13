@@ -103,7 +103,7 @@ Rules:
 - Comparisons like "looks like Southeast Asia but it is Korea" must work for a foreign viewer ("This isn't Bali, it's Korea").
 - Keep only facts in the source. Never invent facilities, prices, rankings or a personal visit. Do not mention the price in "lines".
 - "headline": two very short on-screen lines (max 22 Latin letters or 9 Japanese/Chinese characters each).
-- "region": the place name a foreign traveller would recognise (e.g. "Namhae, Korea").
+- "region": the place name a foreign traveller would recognise, written in ${lang.english} (in English it would be "Namhae, Korea").
 - "titles": 3 post titles. "caption": post text, 3 to 6 short lines, no links. "hashtags": 8 to 12 tags people in that market search, without #.
 - "keyword": one short word people can comment, like LINK (max 10 characters).
 - No emoji in "lines" and "headline" (they are read aloud or drawn on video).
