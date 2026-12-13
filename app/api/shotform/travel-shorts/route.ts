@@ -544,7 +544,8 @@ async function pickPhotos(body: PickPhotosBody, keys: AiKeys) {
   const raw = await callAi(
     keys,
     [{ role: "user", content: [{ type: "text", text: PHOTO_PICK_PROMPT(n, TRAVEL_MAX_PHOTOS) }, { type: "image_url", image_url: { url: body.sheet, detail: "high" } }] }],
-    400
+    800,
+    { pro: true }
   )
   return NextResponse.json({ picks: Array.isArray(raw.picks) ? raw.picks : [] })
 }
