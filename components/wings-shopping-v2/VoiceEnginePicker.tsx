@@ -71,7 +71,7 @@ export default function VoiceEnginePicker({
   disabled?: boolean;
   /** 미리듣기 말투 (썰·여행·리뷰·리믹스) */
   mode?: string;
-  /** 보여 줄 엔진만 고를 때 (없으면 전부) */
+  /** 보여 줄 엔진만 고를 때 (없으면 전부). 음성을 브라우저에서 만드는 화면만 넘김 → 배포 사이트에서도 내 PC 엔진을 막지 않음 */
   engines?: Engine[];
   onGemini: (voiceId: string, speed: number) => void;
   onCustom: (next: RemixVoiceSelection) => void;
@@ -82,7 +82,7 @@ export default function VoiceEnginePicker({
   const [openKey, setOpenKey] = useState(0);
   // 서버 렌더와 어긋나지 않게 화면에 붙은 뒤에 판단한다
   const [deployed, setDeployed] = useState(false);
-  useEffect(() => setDeployed(isDeployedSite()), []);
+  useEffect(() => setDeployed(!engines && isDeployedSite()), [engines]);
   const speeds = GEMINI_SPEEDS.includes(voice.speed) ? GEMINI_SPEEDS : [...GEMINI_SPEEDS, voice.speed].sort((a, b) => a - b);
 
   return (
@@ -110,7 +110,7 @@ export default function VoiceEnginePicker({
           </button>
         ))}
       </div>
-      {deployed && (!engines || engines.some((e) => LOCAL_ONLY.includes(e))) && <p className="mt-1.5 text-xs text-muted">수퍼토닉 3 · 아담은 PC 버전에서만 쓸 수 있어요</p>}
+      {deployed && <p className="mt-1.5 text-xs text-muted">수퍼토닉 3 · 아담은 PC 버전에서만 쓸 수 있어요</p>}
 
       {engine === 'gemini' ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">
@@ -155,6 +155,7 @@ export default function VoiceEnginePicker({
             tone="light"
             disabled={disabled}
             preferredProvider={engine}
+            providers={engines?.filter((e): e is TtsProviderId => e !== 'gemini')}
             autoOpen={openKey > 0}
             value={customVoice?.voiceId && ttsProviderFromVoiceId(customVoice.voiceId) === engine ? customVoice : { voiceId: '', style: '', speed: customVoice?.speed ?? voice.speed }}
             onChange={onCustom}

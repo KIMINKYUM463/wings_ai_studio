@@ -43,6 +43,8 @@ type Props = {
   previewError?: string
   /** 제미나이 탭 (썰·리믹스 v2): 목소리 목록·미리듣기 주소·적용 */
   geminiTab?: GeminiTab
+  /** 보여 줄 제공사만 고를 때 (없으면 전부). 넘기면 배포 사이트에서도 그대로 보여 줌 */
+  providers?: TtsProviderId[]
 }
 
 export type GeminiTab = { voices: { id: string; name: string }[]; selectedId: string; startHere?: boolean; previewUrl: (id: string) => string; onApply: (id: string) => void }
@@ -77,6 +79,7 @@ export function MvpVoicePickerDialog({
   previewingVoiceId,
   previewError,
   geminiTab,
+  providers,
 }: Props) {
   const [provider, setProvider] = useState<TtsProviderId>(DEFAULT_TTS_PROVIDER)
   const [tab, setTab] = useState<"gemini" | TtsProviderId>(DEFAULT_TTS_PROVIDER)
@@ -91,7 +94,8 @@ export function MvpVoicePickerDialog({
 
   useEffect(() => {
     if (!open) return
-    const p = initialProvider ?? ttsProviderFromVoiceId(selectedVoiceId) ?? DEFAULT_TTS_PROVIDER
+    const wanted = initialProvider ?? ttsProviderFromVoiceId(selectedVoiceId) ?? DEFAULT_TTS_PROVIDER
+    const p = providers?.length && !providers.includes(wanted) ? providers[0]! : wanted
     setProvider(p)
     setTab(p)
     setDraftVoiceId(selectedVoiceId)
@@ -203,11 +207,11 @@ export function MvpVoicePickerDialog({
       })
   }
   // 썰·리믹스 v2 배포 사이트: 수퍼토닉·아담은 내 PC 로컬 서버가 있어야 해서 숨긴다
-  const hideLocalOnly = Boolean(geminiTab) && isDeployedSite()
+  const hideLocalOnly = Boolean(geminiTab) && !providers && isDeployedSite()
   const gemini = tab === "gemini"
   const tabs: Array<{ id: "gemini" | TtsProviderId; label: string }> = [
     ...(geminiTab ? [{ id: "gemini" as const, label: "제미나이" }] : []),
-    ...TTS_PROVIDER_ORDER.filter((id) => !hideLocalOnly || (id !== "supertonic" && id !== "adam")).map((id) => ({ id, label: TTS_PROVIDER_META[id].label })),
+    ...(providers ?? TTS_PROVIDER_ORDER).filter((id) => !hideLocalOnly || (id !== "supertonic" && id !== "adam")).map((id) => ({ id, label: TTS_PROVIDER_META[id].label })),
   ]
   const geminiFiltered = (geminiTab?.voices ?? []).filter((v) => !query.trim() || v.name.toLowerCase().includes(query.trim().toLowerCase()))
 
@@ -222,7 +226,7 @@ export function MvpVoicePickerDialog({
           <DialogTitle className="sr-only">나레이션 목소리 선택</DialogTitle>
 
           {/* 머리: 지금 고른 목소리 */}
-          <header className="relative overflow-hidden bg-gradient-to-br from-[#0e1016] via-[#1b1f3a] to-[#2f3beb] px-6 pb-5 pt-5 text-white">
+          <header className="relative shrink-0 overflow-hidden bg-gradient-to-br from-[#0e1016] via-[#1b1f3a] to-[#2f3beb] px-6 pb-5 pt-5 text-white">
             <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#6d5cff]/30 blur-3xl" />
             <div className="relative flex items-start justify-between gap-3">
               <div>
@@ -284,7 +288,7 @@ export function MvpVoicePickerDialog({
 
           {!gemini && provider === "supertonic" ? (
             <div className="border-b border-[#eceef3] px-4 py-2">
-              <SupertonicSetupBar onReady={(info) => { if (info.online) onReloadVoices("supertonic") }} />
+              <SupertonicSetupBar className="[&_p]:!text-[12px] [&_p]:!text-[#4a4f5c] [&_div>button]:!text-[12px] [&_div>button]:!text-[#4a4f5c]" onReady={(info) => { if (info.online) onReloadVoices("supertonic") }} />
             </div>
           ) : null}
 

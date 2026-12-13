@@ -8,6 +8,7 @@ import { MvpVoicePickerDialog } from "./MvpVoicePickerDialog"
 import {
   DEFAULT_TTS_PROVIDER,
   TTS_PROVIDER_META,
+  TTS_PROVIDER_ORDER,
   adamVoiceCatalog,
   buildTtsVoiceKey,
   defaultStyleForTtsVoice,
@@ -79,6 +80,7 @@ export function MvpRemixVoiceField({
   preferredProvider,
   autoOpen = false,
   geminiTab,
+  providers,
 }: {
   disabled?: boolean
   value: RemixVoiceSelection
@@ -90,6 +92,8 @@ export function MvpRemixVoiceField({
   autoOpen?: boolean
   /** 선택 창에 제미나이 탭을 더한다 (썰·리믹스 v2) */
   geminiTab?: import("./MvpVoicePickerDialog").GeminiTab
+  /** 보여 줄 제공사만 고를 때 (없으면 전부) */
+  providers?: TtsProviderId[]
 }) {
   const [open, setOpen] = useState(autoOpen)
   // 적용 버튼이 목소리·스타일을 연달아 바꾼다 → 두 번째 변경이 예전 값(빈 목소리)으로 덮어쓰지 않게 최신 값을 이어서 쓴다
@@ -269,7 +273,7 @@ export function MvpRemixVoiceField({
         </div>
       </div>
       <p className={cn("mt-1.5 text-[11px]", light ? "text-[#5d6b80]" : "mt-1.5 text-[10px] text-slate-500")}>
-        타입캐스트, 수퍼토닉3, ElevenLabs, 아담 중에서 고릅니다. 이 목소리 길이에 맞춰 장면을 자릅니다.
+        {(providers ?? TTS_PROVIDER_ORDER).map((id) => TTS_PROVIDER_META[id].label).join(", ")} 중에서 고릅니다. 이 목소리 길이에 맞춰 장면을 자릅니다.
       </p>
       <MvpVoicePickerDialog
         open={open}
@@ -299,6 +303,7 @@ export function MvpRemixVoiceField({
         previewingVoiceId={previewing}
         previewError={previewError}
         geminiTab={geminiTab}
+        providers={providers}
       />
     </div>
   )

@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Loader2, Mic2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import VoiceEnginePicker from "@/components/wings-shopping-v2/VoiceEnginePicker";
+import VoiceEnginePicker, { type Engine } from "@/components/wings-shopping-v2/VoiceEnginePicker";
+import { fetchSupertonicHealth } from "@/lib/supertonic-runtime-client";
 import { isDeployedSite } from "@/lib/wings-shopping-v2/browser-keys";
 import { GEMINI_VOICES } from "@/lib/wings-shopping-v2/tts/gemini-voices";
 import { VOICE_PREVIEW_BGM_OPTIONS } from "@/lib/shotform-factory-voice-preview-bgm";
@@ -36,6 +37,7 @@ import { FishVoicePicker } from "./FishVoicePicker";
 import "../wings-shopping-v2/wings-shopping-v2.css";
 
 const LOCAL_VOICE = /^(supertonic|adam)-/;
+const ENGINES: Engine[] = ["gemini", "typecast", "supertonic"];
 
 /** 썰쇼핑숏폼 부품을 여행숏폼 색으로 */
 const pickerTheme = { "--amber": "#0a7c86", background: "transparent", fontFamily: "inherit" } as CSSProperties;
@@ -59,12 +61,22 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   const patchVoice = (next: Partial<TravelVoiceSettings>) =>
     update((p) => ({ ...p, voice: { ...p.voice, ...next } }));
 
-  // 예전 기본값(수퍼토닉)과 아담은 내 PC 서버가 있어야 해서 배포 사이트에서는 늘 실패함
+  // 예전 프로젝트의 기본값(수퍼토닉)·아담: 내 PC 프로그램이 꺼져 있으면 늘 실패하므로 열 때 한 번 기본 목소리로 바꿈
+  const [pickerKey, setPickerKey] = useState(0);
   useEffect(() => {
-    if (isDeployedSite() && LOCAL_VOICE.test(voice.voiceId))
+    if (!isDeployedSite() || !LOCAL_VOICE.test(voice.voiceId)) return;
+    let alive = true;
+    void (async () => {
+      if (voice.voiceId.startsWith("supertonic-") && (await fetchSupertonicHealth()).online) return;
+      if (!alive) return;
       patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
+      setPickerKey((k) => k + 1);
+    })();
+    return () => {
+      alive = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [voice.voiceId]);
+  }, []);
 
   const generate = async () => {
     if (!variant) return;
@@ -73,7 +85,12 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
       const audio = await buildTravelAudio(variant, voice, setBusy);
       update((p) => withCalmAudio(p, audio));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "음성 생성 실패");
+      const off = voice.voiceId.startsWith("supertonic-") && !(await fetchSupertonicHealth()).online;
+      setError(
+        off
+          ? "수퍼토닉3이 꺼져 있어요. 수퍼토닉3 목소리 창에서 「Supertonic 자동 연결」을 누른 뒤 다시 만들어 주세요."
+          : e instanceof Error ? e.message : "음성 생성 실패",
+      );
     } finally {
       setBusy("");
     }
@@ -128,8 +145,8 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
           <div className="wings-shopping-v2" style={pickerTheme}>
             <VoiceEnginePicker
               // 예전 목소리가 제미나이로 바뀌면 선택 화면도 새로 그림 (고른 엔진을 처음에만 읽음)
-              key={String(LOCAL_VOICE.test(voice.voiceId))}
-              engines={["gemini", "elevenlabs", "typecast"]}
+              key={pickerKey}
+              engines={ENGINES}
               geminiVoices={GEMINI_VOICES}
               voice={{ voiceId: gemini ? voice.voiceId.slice(GEMINI_VOICE_PREFIX.length) : "", speed: voice.speed }}
               customVoice={gemini ? undefined : { voiceId: voice.voiceId, style: voice.style ?? "", speed: voice.speed }}

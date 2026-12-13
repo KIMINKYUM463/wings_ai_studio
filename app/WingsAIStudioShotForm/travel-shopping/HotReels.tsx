@@ -147,7 +147,7 @@ export function HotReels({ stays = [], onPickStay }: { stays?: MapStay[]; onPick
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="hot-reels" className="text-[15px] font-bold text-[#0e1016]">
           {saved ? "크게 터진 여행 릴스" : "오늘 터진 여행 릴스"}
-          {feed?.at ? <span className="ml-2 text-xs font-normal text-[#7c818f]">{new Date(feed.at).toLocaleString("ko-KR")} 기준</span> : null}
+          {feed?.at && !saved ? <span className="ml-2 text-xs font-normal text-[#7c818f]">{new Date(feed.at).toLocaleString("ko-KR")} 기준</span> : null}
         </h3>
         <button
           type="button"
