@@ -222,6 +222,8 @@ export type TravelPublishMeta = {
 
 export type TravelVoiceSettings = {
   voiceId: string
+  /** 타입캐스트 말투 */
+  style?: string
   speed: number
   bgmId: string
   bgmVolume: number
@@ -390,7 +392,7 @@ export const EMPTY_TRAVEL_INFO: TravelInfo = {
 }
 
 export const DEFAULT_TRAVEL_VOICE: TravelVoiceSettings = {
-  voiceId: "supertonic-F1",
+  voiceId: "gemini-Sulafat",
   speed: 1.1,
   bgmId: "1",
   bgmVolume: 35,

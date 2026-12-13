@@ -436,6 +436,22 @@ function audioUrlFromTtsResponse(data: {
   return null
 }
 
+export const GEMINI_VOICE_PREFIX = "gemini-"
+
+/** 제미나이 목소리 (배포판에서는 클라우드 PC 가 만들어 줌). 요청마다 본인 키를 헤더로 보냄 */
+async function synthesizeGeminiLine(args: { fullVoiceId: string; text: string; speed?: number }): Promise<string> {
+  const key = (localStorage.getItem("shotform_gemini_api_key") || "").trim()
+  if (!key) throw new Error("설정에서 Gemini API 키를 먼저 저장해 주세요.")
+  const res = await fetch("/api/ai-shopping/gemini-tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-wings-gemini-key": key },
+    body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(GEMINI_VOICE_PREFIX.length), speed: clampTtsSpeed(args.speed ?? 1) }),
+  })
+  const data = (await res.json().catch(() => ({}))) as { audioBase64?: string; error?: string }
+  if (!res.ok || !data.audioBase64) throw new Error(data.error || `제미나이 음성 실패 (${res.status})`)
+  return `data:audio/mpeg;base64,${data.audioBase64}`
+}
+
 /** 한 줄 TTS 합성 → blob/data URL
  *  배속은 각 TTS API의 네이티브 speed/tempo로 적용합니다(피치·음색 유지).
  *  클라이언트에서 오디오를 다시 늘리거나 줄이지 않습니다.
@@ -449,6 +465,7 @@ export async function synthesizeTtsLine(args: {
   if (isRetiredSupertoneVoiceId(args.fullVoiceId)) {
     throw new Error(RETIRED_SUPERTONE_MESSAGE)
   }
+  if (args.fullVoiceId.startsWith(GEMINI_VOICE_PREFIX)) return synthesizeGeminiLine(args)
   const parsed = parseBareVoiceId(args.fullVoiceId)
   if (!parsed) throw new Error("목소리 형식이 올바르지 않습니다.")
 

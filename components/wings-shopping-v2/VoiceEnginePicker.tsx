@@ -5,7 +5,7 @@ import { voicePersonaPhoto } from './VoiceFace';
 import { MvpRemixVoiceField, type RemixVoiceSelection } from '@/app/WingsAIStudioShotForm/shortform-studio/MvpRemixVoiceField';
 import { ttsProviderFromVoiceId, type TtsProviderId } from '@/lib/shotform-tts-providers';
 
-type Engine = 'gemini' | TtsProviderId;
+export type Engine = 'gemini' | TtsProviderId;
 type Voice = { id: string; name: string };
 
 const ENGINES: Array<{ id: Engine; label: string }> = [
@@ -61,6 +61,7 @@ export default function VoiceEnginePicker({
   geminiVoices,
   disabled,
   mode,
+  engines,
   onGemini,
   onCustom,
 }: {
@@ -70,6 +71,8 @@ export default function VoiceEnginePicker({
   disabled?: boolean;
   /** 미리듣기 말투 (썰·여행·리뷰·리믹스) */
   mode?: string;
+  /** 보여 줄 엔진만 고를 때 (없으면 전부) */
+  engines?: Engine[];
   onGemini: (voiceId: string, speed: number) => void;
   onCustom: (next: RemixVoiceSelection) => void;
 }) {
@@ -85,7 +88,7 @@ export default function VoiceEnginePicker({
   return (
     <div>
       <div role="radiogroup" aria-label="음성 엔진" className="inline-flex flex-wrap gap-1 rounded-2xl border border-line bg-panel-2 p-1">
-        {ENGINES.map((e) => (
+        {ENGINES.filter((e) => !engines || engines.includes(e.id)).map((e) => (
           <button
             key={e.id}
             type="button"
@@ -107,7 +110,7 @@ export default function VoiceEnginePicker({
           </button>
         ))}
       </div>
-      {deployed && <p className="mt-1.5 text-xs text-muted">수퍼토닉 3 · 아담은 PC 버전에서만 쓸 수 있어요</p>}
+      {deployed && (!engines || engines.some((e) => LOCAL_ONLY.includes(e))) && <p className="mt-1.5 text-xs text-muted">수퍼토닉 3 · 아담은 PC 버전에서만 쓸 수 있어요</p>}
 
       {engine === 'gemini' ? (
         <div className="mt-3 flex flex-wrap items-end gap-3">

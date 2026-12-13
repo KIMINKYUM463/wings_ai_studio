@@ -102,7 +102,7 @@ export async function buildTravelAudio(
     for (let i = 0; i < variant.scenes.length; i += 1) {
       onStatus?.(`장면 ${i + 1}/${variant.scenes.length} 음성 만드는 중`)
       const text = variant.scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim()
-      lineUrls.push(await trimLineUrl(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, text, speed: voice.speed }), variant.scenes[i]!.sec))
+      lineUrls.push(await trimLineUrl(await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed }), variant.scenes[i]!.sec))
     }
     onStatus?.("하나로 합치는 중")
     // 앞뒤 무음·문장 안 긴 쉼은 trimLineUrl 에서 이미 잘랐으니 다시 자르지 않음. 장면 사이는 짧은 숨만

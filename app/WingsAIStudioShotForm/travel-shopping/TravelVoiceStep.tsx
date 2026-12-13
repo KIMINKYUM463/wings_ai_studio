@@ -1,19 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Loader2, Mic2, Play } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Loader2, Mic2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { SUPERTONIC_BUILTIN_VOICES } from "@/lib/supertonic-local";
+import VoiceEnginePicker from "@/components/wings-shopping-v2/VoiceEnginePicker";
+import { isDeployedSite } from "@/lib/wings-shopping-v2/browser-keys";
+import { GEMINI_VOICES } from "@/lib/wings-shopping-v2/tts/gemini-voices";
 import { VOICE_PREVIEW_BGM_OPTIONS } from "@/lib/shotform-factory-voice-preview-bgm";
-import {
-  ELEVENLABS_SAMPLE_VOICES,
-  synthesizeTtsPreview,
-  ttsProviderFromVoiceId,
-} from "@/lib/shotform-tts-providers";
+import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers";
 import { buildTravelAudio, revokeIfBlob } from "@/lib/travel-shorts/audio";
 import {
+  DEFAULT_TRAVEL_VOICE,
   TRAVEL_LENGTH_PRESETS,
   TRAVEL_NO_VOICE,
   selectedTravelScript,
@@ -24,49 +22,18 @@ import {
   ErrorNote,
   NextButton,
   StepCard,
-  btnGhost,
   btnInk,
   chipClass,
-  inputClass,
   labelClass,
   panelClass,
   rangeClass,
   selectClass,
   type TravelStepProps,
 } from "./travel-ui";
+import "../wings-shopping-v2/wings-shopping-v2.css";
 
-const VOICE_GROUPS: Array<{
-  label: string;
-  note: string;
-  voices: Array<{ id: string; name: string }>;
-}> = [
-  {
-    label: "수퍼토닉3",
-    note: "PC 로컬 무료",
-    voices: SUPERTONIC_BUILTIN_VOICES.map((v) => ({
-      id: `supertonic-${v.voice_id}`,
-      name: v.name,
-    })),
-  },
-  {
-    label: "ElevenLabs",
-    note: "API 키 필요",
-    voices: ELEVENLABS_SAMPLE_VOICES.map((v) => ({
-      id: `elevenlabs-${v.id}`,
-      name: v.name,
-    })),
-  },
-  {
-    label: "아담",
-    note: "PC 로컬 · 서버 필요",
-    voices: [{ id: "adam-adam", name: "아담" }],
-  },
-  {
-    label: "음성 없이",
-    note: "자막과 배경음만 (말 없는 릴스)",
-    voices: [{ id: TRAVEL_NO_VOICE, name: "배경음만" }],
-  },
-];
+/** 썰쇼핑숏폼 부품을 여행숏폼 색으로 */
+const pickerTheme = { "--amber": "#0a7c86", background: "transparent", fontFamily: "inherit" } as CSSProperties;
 
 export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   const [busy, setBusy] = useState("");
@@ -86,24 +53,12 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   const patchVoice = (next: Partial<TravelVoiceSettings>) =>
     update((p) => ({ ...p, voice: { ...p.voice, ...next } }));
 
-  const preview = async () => {
-    setBusy("preview");
-    setError("");
-    try {
-      const url = await synthesizeTtsPreview(
-        voice.voiceId,
-        undefined,
-        voice.speed,
-      );
-      const audio = new Audio(url);
-      audio.onended = () => revokeIfBlob(url);
-      await audio.play();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "미리듣기 실패");
-    } finally {
-      setBusy("");
-    }
-  };
+  // 예전 기본값(수퍼토닉)과 아담은 내 PC 서버가 있어야 해서 배포 사이트에서는 늘 실패함
+  useEffect(() => {
+    if (isDeployedSite() && /^(supertonic|adam)-/.test(voice.voiceId))
+      patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voice.voiceId]);
 
   const generate = async () => {
     if (!variant) return;
@@ -119,7 +74,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   };
 
   const noVoice = voice.voiceId === TRAVEL_NO_VOICE;
-  const provider = noVoice || ttsProviderFromVoiceId(voice.voiceId);
+  const gemini = voice.voiceId.startsWith(GEMINI_VOICE_PREFIX);
 
   return (
     <StepCard
@@ -128,29 +83,45 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
       description="장면마다 따로 읽은 뒤 이어 붙여서, 자막과 사진이 목소리에 딱 맞춰 넘어갑니다."
     >
       <div className="space-y-7">
-        {VOICE_GROUPS.map((group) => (
-          <div key={group.label} role="group" aria-label={group.label}>
-            <p className="text-[15px] font-bold text-[#0e1016]">
-              {group.label}{" "}
-              <span className="text-sm font-normal text-[#5c6170]">
-                · {group.note}
-              </span>
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {group.voices.map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => patchVoice({ voiceId: v.id })}
-                  aria-pressed={voice.voiceId === v.id}
-                  className={chipClass(voice.voiceId === v.id)}
-                >
-                  {v.name}
-                </button>
-              ))}
-            </div>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="목소리 넣기">
+          <button
+            type="button"
+            aria-pressed={!noVoice}
+            className={chipClass(!noVoice)}
+            onClick={() => {
+              if (noVoice) patchVoice({ voiceId: DEFAULT_TRAVEL_VOICE.voiceId, style: "" });
+            }}
+          >
+            AI 목소리로 읽기
+          </button>
+          <button
+            type="button"
+            aria-pressed={noVoice}
+            className={chipClass(noVoice)}
+            onClick={() => patchVoice({ voiceId: TRAVEL_NO_VOICE })}
+          >
+            목소리 없이 자막과 배경음만
+          </button>
+        </div>
+
+        {noVoice ? null : (
+          <div className="wings-shopping-v2" style={pickerTheme}>
+            <VoiceEnginePicker
+              engines={["gemini", "elevenlabs", "typecast"]}
+              geminiVoices={GEMINI_VOICES}
+              voice={{ voiceId: gemini ? voice.voiceId.slice(GEMINI_VOICE_PREFIX.length) : "", speed: voice.speed }}
+              customVoice={gemini ? undefined : { voiceId: voice.voiceId, style: voice.style ?? "", speed: voice.speed }}
+              disabled={Boolean(busy)}
+              onGemini={(id, speed) =>
+                patchVoice({ voiceId: id ? `${GEMINI_VOICE_PREFIX}${id}` : DEFAULT_TRAVEL_VOICE.voiceId, style: "", speed })
+              }
+              onCustom={(next) =>
+                // 아직 목소리를 안 고르고 속도만 바꾼 경우엔 지금 목소리를 지킴
+                patchVoice({ speed: next.speed, ...(next.voiceId ? { voiceId: next.voiceId, style: next.style } : {}) })
+              }
+            />
           </div>
-        ))}
+        )}
 
         {noVoice ? (
           <div>
@@ -182,44 +153,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
           </div>
         ) : null}
 
-        <div className="max-w-md">
-          <Label htmlFor="voice-id" className={labelClass}>
-            다른 목소리 ID 직접 입력 (타입캐스트 등)
-          </Label>
-          <Input
-            id="voice-id"
-            value={noVoice ? "" : voice.voiceId}
-            onChange={(e) => patchVoice({ voiceId: e.target.value.trim() })}
-            className={inputClass}
-            placeholder="typecast-tc_..."
-          />
-          {!provider ? (
-            <p className="mt-1.5 text-sm text-[#a86a00]">
-              supertonic- / elevenlabs- / typecast- 로 시작해야 합니다.
-            </p>
-          ) : null}
-        </div>
-
-        <div className={`grid gap-6 md:grid-cols-3 ${panelClass}`}>
-          <div>
-            <Label htmlFor="voice-speed" className={labelClass}>
-              말 속도{" "}
-              <span className="tabular-nums text-[#0a7c86]">
-                {voice.speed.toFixed(2)}x
-              </span>
-            </Label>
-            <input
-              id="voice-speed"
-              type="range"
-              min={0.8}
-              max={1.5}
-              step={0.05}
-              disabled={noVoice}
-              value={voice.speed}
-              onChange={(e) => patchVoice({ speed: Number(e.target.value) })}
-              className={rangeClass}
-            />
-          </div>
+        <div className={`grid gap-6 md:grid-cols-2 ${panelClass}`}>
           <div>
             <Label htmlFor="voice-bgm" className={labelClass}>
               배경음
@@ -264,30 +198,16 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            variant="outline"
-            className={btnGhost}
-            disabled={Boolean(busy) || !provider || noVoice}
-            onClick={() => void preview()}
-          >
-            {busy === "preview" ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-            ) : (
-              <Play className="mr-2 h-4 w-4" />
-            )}
-            미리듣기
-          </Button>
-          <Button
-            type="button"
-            disabled={Boolean(busy) || !provider || !variant}
+            disabled={Boolean(busy) || !variant}
             onClick={() => void generate()}
             className={btnInk}
           >
-            {busy && busy !== "preview" ? (
+            {busy ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
             ) : (
               <Mic2 className="mr-2 h-4 w-4" />
             )}
-            {busy && busy !== "preview"
+            {busy
               ? busy
               : noVoice
                 ? "배경음으로 맞추기"
