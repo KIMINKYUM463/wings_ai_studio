@@ -121,6 +121,7 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
     audio: null,
     // 스튜디오 썸네일은 글자가 한국어로 박혀 있어 가져가지 않음
     thumb: undefined,
+    ending: undefined,
     style: {
       ...(project.style ?? DEFAULT_TRAVEL_STYLE),
       lang: lang.id,

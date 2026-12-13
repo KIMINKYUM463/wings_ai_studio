@@ -2,6 +2,7 @@
 
 import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
+import type { TravelDepth } from "./depth-camera.ts"
 import { subtitleChunks } from "./may/script.ts"
 export type TravelStep = "info" | "photos" | "script" | "voice" | "preview"
 
@@ -70,6 +71,8 @@ export type TravelPhoto = {
   motionPrompt?: string
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
+  /** 입체 카메라용 깊이 지도 (depth-read 가 만듦) */
+  depth?: TravelDepth
   /** AI 영상 검수: 다시 만들 표시와 고칠 점(review-fixes id)·메모 */
   review?: { redo?: boolean; fixes?: string[]; note?: string }
   /** AI 영상을 몇 번째로 만들었는지 (다시 만들면 2, 3…) */
@@ -291,6 +294,8 @@ export type TravelProject = {
   animatePeople?: boolean
   /** 썸네일 스튜디오에서 만든 그림과, 다시 열어 고칠 때 쓰는 편집 상태 */
   thumb?: { image: Blob; design: MvpThumbnailDesign; photoId?: string }
+  /** 마지막 장면 안내 문구. ?? 자리에 댓글 키워드가 들어감. "" = 안 띄움, 없으면 기본 안내 */
+  ending?: string
   /** 썸네일을 영상 맨 앞 한 장면(0.01초)으로 넣기 */
   coverFirst?: boolean
 }
@@ -346,12 +351,16 @@ export type TravelStyle = {
   coverFont?: TravelFontId
   /** 외국어 버전이면 그 나라 말 — 글꼴과 화면 고정 문구(광고·댓글 안내)가 바뀜 */
   lang?: TravelLangId
+  /** 위아래 여백 틀: 위 여백에 제목 두 줄, 가운데 4:5 사진. 없으면 꽉 찬 화면 */
+  band?: "black" | "white"
+  /** true = 입체 카메라를 끄고 사진을 평평하게 움직임 */
+  flat?: boolean
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
   logo?: string
 }
 
 /** 서버 렌더가 받은 글꼴·자막 값 검증 — 모르는 값은 버리고 숫자는 범위 안으로 */
-export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionColor"> {
+export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionColor" | "band"> {
   const within = (v: unknown, r: { min: number; max: number }) =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : undefined
   return {
@@ -359,6 +368,7 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
     captionScale: within(raw?.captionScale, TRAVEL_CAPTION_SCALE),
     captionY: within(raw?.captionY, TRAVEL_CAPTION_Y),
     captionColor: /^#[0-9a-f]{6}$/i.test(raw?.captionColor) ? raw.captionColor : undefined,
+    ...(raw?.band === "black" || raw?.band === "white" ? { band: raw.band } : {}),
   }
 }
 

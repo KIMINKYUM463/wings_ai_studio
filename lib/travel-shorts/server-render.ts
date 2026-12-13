@@ -15,6 +15,7 @@ import {
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render"
+import { warpPixels, type TravelDepth } from "@/lib/travel-shorts/depth-camera"
 import { getTravelLang } from "@/lib/travel-shorts/langs"
 import { NO_SFX, isLibrarySfx, travelSfxPlan } from "@/lib/travel-shorts/sfx-plan"
 import {
@@ -43,9 +44,11 @@ export type TravelRenderJob = {
   info: TravelInfo
   adLabel: boolean
   commentKeyword: string
+  /** 마지막 장면 안내 ("" = 안 띄움, 없으면 기본 안내) */
+  ending?: string
   style: TravelStyle
   /** 단색 여백은 브라우저에서 이미 걷어낸 사진 */
-  photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number }>
+  photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number; depth?: TravelDepth }>
   audioUrl?: string
   /** 영상 맨 앞 한 장면으로 넣을 썸네일 */
   coverUrl?: string
@@ -56,6 +59,14 @@ const num = (v: unknown) => typeof v === "number" && Number.isFinite(v)
 const httpUrl = (v: unknown) => {
   if (typeof v !== "string") throw new Error("파일 주소가 없습니다")
   return assertPublicHttpUrl(v).toString()
+}
+
+/** 깊이 지도: 크기와 내용이 맞을 때만 */
+function readDepth(raw: any): { depth?: TravelDepth } {
+  const { w, h, data } = raw ?? {}
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 2 || h < 2 || w > 512 || h > 512 || typeof data !== "string") return {}
+  const bytes = new Uint8Array(Buffer.from(data, "base64"))
+  return bytes.length === w * h ? { depth: { w, h, data: bytes } } : {}
 }
 
 /** 요청 검증 — 서버가 받는 주소는 공개 http(s) 만 */
@@ -74,6 +85,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
       url: httpUrl(p.url),
       ...(p.videoUrl ? { videoUrl: httpUrl(p.videoUrl) } : {}),
       ...(Number.isFinite(fx) ? { focusX: Math.min(1, Math.max(0, fx)) } : {}),
+      ...readDepth(p?.depth),
     }
   })
   const scenes = Array.isArray(b?.variant?.scenes) ? b.variant.scenes : []
@@ -105,6 +117,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
     },
     adLabel: Boolean(b?.adLabel),
     commentKeyword: str(b?.commentKeyword, 12),
+    ...(typeof b?.ending === "string" ? { ending: str(b.ending, 60) } : {}),
     style: {
       look,
       accent: /^#[0-9a-f]{6}$/i.test(b?.style?.accent) ? b.style.accent : "",
@@ -202,13 +215,39 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     }
   }
 
+  // 사진 픽셀은 한 장에 수십 MB 라 지금 장면과 앞 장면 것만 들고 있음
+  const pixels = new Map<unknown, { w: number; h: number; data: Uint8ClampedArray }>()
+  let warped = createCanvas(TRAVEL_CANVAS_W, TRAVEL_CANVAS_H)
+  let warpedPixels = warped.getContext("2d").createImageData(TRAVEL_CANVAS_W, TRAVEL_CANVAS_H)
+  const warp: NonNullable<TravelFrameInput["warp"]> = (img, grid, W, H) => {
+    if (warped.height !== H) {
+      warped = createCanvas(W, H)
+      warpedPixels = warped.getContext("2d").createImageData(W, H)
+    }
+    let src = pixels.get(img)
+    if (!src) {
+      if (pixels.size >= 2) pixels.delete(pixels.keys().next().value)
+      const c = createCanvas(img.width, img.height)
+      const g = c.getContext("2d")
+      g.drawImage(img as unknown as Image, 0, 0)
+      src = { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data }
+      pixels.set(img, src)
+    }
+    warpPixels(src.data, src.w, src.h, grid, warpedPixels.data, W, H)
+    warped.getContext("2d").putImageData(warpedPixels, 0, 0)
+    return warped as unknown as HTMLCanvasElement
+  }
+
   const input: TravelFrameInput = {
+    warp,
+    depth: new Map(job.photos.flatMap((p) => (p.depth ? [[p.id, p.depth] as const] : []))),
     variant: job.variant,
     images: images as unknown as Map<string, ImageBitmap>,
     timeline: job.timeline,
     info: job.info,
     adLabel: job.adLabel,
     commentKeyword: job.commentKeyword,
+    ending: job.ending,
     style: job.style,
     ...(job.style.logo
       ? { logo: (await loadImage(Buffer.from(job.style.logo.split(",")[1]!, "base64"))) as unknown as CanvasImageSource }

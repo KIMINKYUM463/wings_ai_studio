@@ -11,7 +11,7 @@ import {
   generateTravelScripts,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
-import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, type ScriptFrame } from "@/lib/travel-shorts/may/script";
+import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, claimsVisit, type ScriptFrame } from "@/lib/travel-shorts/may/script";
 import {
   STAY_PROOF_PATTERN,
   TRAVEL_NO_VOICE,
@@ -22,6 +22,7 @@ import {
   type TravelPublishMeta,
   type TravelScriptVariant,
 } from "@/lib/travel-shorts/types";
+import { EndingEditor } from "./EndingEditor";
 import { ScriptStructurePicker } from "./ScriptStructurePicker";
 import {
   ErrorNote,
@@ -348,6 +349,11 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                         ? "읽는 문장 · 화면 자막은 말 끊는 자리에서 자동으로 나눠요"
                         : `줄바꿈 = 자막 한 줄 · 한 줄 ${LINE_LIMIT}자 이내 권장${over ? " (조금 길어요)" : ""}`}
                     </p>
+                    {!project.info.visited && claimsVisit(scene.line) ? (
+                      <p className="mt-1.5 rounded-lg bg-[#fff4e0] px-3 py-2 text-sm font-semibold leading-relaxed text-[#8a5300]" role="status">
+                        직접 다녀온 것처럼 들려요. 안 가 본 숙소면 광고 심의에 걸릴 수 있으니 &apos;~하기 좋아요&apos;처럼 추천하는 말로 바꿔 주세요.
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               );
@@ -356,6 +362,9 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
 
           {project.publish ? (
             <div className={`mt-7 grid gap-5 md:grid-cols-2 ${panelClass}`}>
+              <div className="md:col-span-2">
+                <EndingEditor project={project} update={update} />
+              </div>
               <div>
                 <Label htmlFor="script-keyword" className={labelClass}>
                   댓글 키워드
@@ -370,9 +379,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                   className={inputClass}
                 />
                 <p className="mt-1.5 text-xs text-[#5c6170]">
-                  마지막 장면에 &quot;댓글에 &apos;
-                  {project.publish.commentKeyword || "키워드"}&apos;
-                  남겨주세요&quot;로 표시돼요.
+                  마무리 문구와 고정 댓글에 들어가는 말이에요.
                 </p>
               </div>
               <div>

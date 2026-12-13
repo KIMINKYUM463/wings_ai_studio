@@ -1,6 +1,6 @@
 /** 여행쇼핑숏폼 클라우드 PC 고화질 렌더 (브라우저 쪽) — 파일을 GCS 에 올리고, 렌더를 맡기고, 끝나면 mp4 를 받음 */
 
-import { loadTravelImages, type TravelTimeline } from "@/lib/travel-shorts/render"
+import { loadTravelImages, travelEnding, type TravelTimeline } from "@/lib/travel-shorts/render"
 import {
   DEFAULT_TRAVEL_STYLE,
   type TravelProject,
@@ -40,6 +40,12 @@ async function bitmapToJpeg(bmp: ImageBitmap | HTMLCanvasElement): Promise<Blob>
   )
 }
 
+const toBase64 = (bytes: Uint8Array) => {
+  let s = ""
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192))
+  return btoa(s)
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 export async function renderTravelInCloud(args: {
@@ -54,14 +60,14 @@ export async function renderTravelInCloud(args: {
   const { project, variant, timeline, firstFrame, onStatus, signal } = args
   const used = project.photos.filter((p) => variant.scenes.some((s) => s.photoId === p.id))
   const bitmaps = await loadTravelImages(used)
-  const photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number }> = []
+  const photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number; depth?: { w: number; h: number; data: string } }> = []
   for (const [i, p] of used.entries()) {
     onStatus(`사진 올리는 중 ${i + 1}/${used.length}`, 0)
     const bmp = bitmaps.get(p.id)
     if (!bmp) throw new Error("사진을 읽지 못했어요")
     const url = await uploadToGcs(await bitmapToJpeg(bmp), `photo${i}`, "image/jpeg")
     const videoUrl = p.video ? await uploadToGcs(p.video, `clip${i}`, p.video.type || "video/mp4") : undefined
-    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}), ...(typeof p.focusX === "number" ? { focusX: p.focusX } : {}) })
+    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}), ...(typeof p.focusX === "number" ? { focusX: p.focusX } : {}), ...(p.depth && !videoUrl && !project.style?.flat ? { depth: { w: p.depth.w, h: p.depth.h, data: toBase64(p.depth.data) } } : {}) })
   }
   bitmaps.forEach((b) => b.close())
   onStatus("음성 올리는 중", 0)
@@ -78,6 +84,7 @@ export async function renderTravelInCloud(args: {
       info: project.info,
       adLabel: project.adLabel,
       commentKeyword: project.publish?.commentKeyword ?? "",
+      ending: travelEnding(project.ending, project.publish?.commentKeyword),
       style: project.style ?? DEFAULT_TRAVEL_STYLE,
       photos,
       audioUrl,

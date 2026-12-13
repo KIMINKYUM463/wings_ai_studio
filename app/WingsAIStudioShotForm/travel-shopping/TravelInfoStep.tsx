@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  classifyTravelPhotos,
+  hasTravelAiKey,
   importCoupangTravel,
 } from "@/lib/travel-shorts/ai-client";
 import { alignScenesToPhotos } from "@/lib/travel-shorts/scene-edit";
@@ -39,12 +41,15 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
 
-  /** 쿠팡 정보로 칸을 채우고, 사진은 빈 자리만큼 뒤에 붙임 */
+  /** 숙소 정보로 칸을 채우고, 사진은 AI 가 안 쓸 것을 빼고 순서까지 정해 빈 자리만큼 뒤에 붙임 */
   const importLink = async () => {
     setImporting(true);
     setError("");
     try {
       const imported = await importCoupangTravel(link);
+      if (hasTravelAiKey())
+        // 실패하면 가져온 순서 그대로. 사진 단계에서 다시 누를 수 있음
+        imported.photos = await classifyTravelPhotos(imported.photos).catch(() => imported.photos);
       update((p) => {
         const photos = [...p.photos, ...imported.photos].slice(
           0,
@@ -223,7 +228,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
           onChange={(e) => patch({ visited: e.target.checked })}
           className="h-5 w-5 shrink-0 accent-[#0a7c86]"
         />
-        직접 다녀온 숙소예요 (경험담 말투로 써요. 끄면 추천하는 말투)
+        직접 다녀온 숙소예요 (진짜 다녀왔을 때만 켜세요. 안 가 본 곳을 다녀온 것처럼 쓰면 광고 심의에 걸릴 수 있어요)
       </label>
 
       <label

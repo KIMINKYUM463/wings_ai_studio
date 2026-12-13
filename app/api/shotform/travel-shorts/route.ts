@@ -24,6 +24,8 @@ import {
   fillScenes,
   pickKeyword,
   scriptChars,
+  UNVISITED_PROMPT,
+  claimsVisit,
   notVisitedTone,
   tidyMayText,
   type ScriptFrame,
@@ -111,7 +113,7 @@ JSON만 출력:
 const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케터다. 사진 순서대로 장면마다 나레이션 한 마디를 쓴다.
 규칙:
 - 장면 수 = 사진 수, 순서 그대로. line은 소리 내어 읽는 말이자 자막이다.
-- line은 1~2줄(줄바꿈 \\n), 한 줄 16자 이내. 반드시 해요체(~요, ~예요, ~더라고요). 반말 금지.
+- line은 1~2줄(줄바꿈 \\n), 한 줄 16자 이내. 반드시 해요체(~요, ~예요, ~거든요). 반말 금지.
 - 사진 설명을 그대로 읽지 말고, 그곳에 있는 사람이 느낄 장면·이득으로 말한다.
 - 흐름: 1번 훅 → 가장 센 장면(시설·뷰) → 객실·디테일 → 이곳에서 보내는 시간의 낭만 → 마지막 장면 CTA.
 - 1번 장면은 3초 안에 스크롤을 멈추게 하는 한마디. 평범한 소개("여기는 ~곳이에요") 금지. 주어진 훅 접근을 따른다.
@@ -340,7 +342,7 @@ async function writeVariant(
     const raw = await callAi(apiKey, messages, 1200)
     const head = Array.isArray(raw.headline) ? raw.headline : []
     const scenes = Array.isArray(raw.scenes) ? raw.scenes : []
-    const lines = Array.from({ length: sceneCount }, (_, i) => sceneLine(scenes[i]))
+    const lines = Array.from({ length: sceneCount }, (_, i) => notVisitedTone(sceneLine(scenes[i])))
     if (lines.every(Boolean)) {
       const parsed: ParsedVariant = { angle, headline: [str(head[0], 20), str(head[1], 20)], lines }
       // 장면 자막이 너무 길면(화면을 가림) 한 번 더 써 보고, 그래도 길면 그대로 씀
@@ -446,6 +448,11 @@ async function writeMayVariant(
     if (shorter) script = shorter
   }
   script = notVisitedTone(tidyMayText(script), info.visited)
+  // 가 보지 않은 숙소를 다녀온 척하면 거짓 후기 → 그런 문장만 다시 쓰게 함
+  if (!info.visited && claimsVisit(script)) {
+    const honest = await askScript(apiKey, `${UNVISITED_PROMPT}\n\n${script}`).catch(() => "")
+    if (honest) script = notVisitedTone(tidyMayText(honest))
+  }
   const name = info.placeName.trim()
   if (info.hideName && name.length >= 2 && script.includes(name)) script = script.split(name).join("여기")
   const ids = photos.map((_, i) => String(i))

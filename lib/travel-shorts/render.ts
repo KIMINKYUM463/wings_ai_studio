@@ -1,5 +1,6 @@
 /** 여행쇼핑숏폼 프레임 — 미리보기·MP4·썸네일이 모두 이 그리기 함수 하나를 씁니다 */
 
+import { warpGrid, warpWithGl, type TravelDepth } from "@/lib/travel-shorts/depth-camera"
 import { EXTRA_COVERS, isExtraCover } from "@/lib/travel-shorts/covers"
 import {
   finalizeRecordedVideo,
@@ -103,7 +104,8 @@ function lookOf(style: TravelStyle | undefined): Look {
     ...(s.accent ? { accent: s.accent } : {}),
     ...(s.captionColor ? { color: s.captionColor } : {}),
     size: look.size * (s.captionScale ?? 1),
-    centerY: s.captionY ?? look.centerY,
+    // 여백 틀은 사진 아래쪽에 자막 (위 여백의 제목과 겹치지 않게)
+    centerY: s.captionY ?? (s.band ? 0.7 : look.centerY),
   }
 }
 
@@ -142,6 +144,8 @@ export type TravelFrameInput = {
   info: TravelInfo
   adLabel: boolean
   commentKeyword: string
+  /** 마지막 장면 안내 (travelEnding). "" = 안 띄움, 없으면 기본 안내 */
+  ending?: string
   style?: TravelStyle
   /** 채널 로고 (style.logo 를 불러 둔 것) */
   logo?: CanvasImageSource
@@ -151,6 +155,10 @@ export type TravelFrameInput = {
   clipDuration?: (photoId: string) => number | undefined
   /** 사진 id → 세로로 자를 때 주인공의 가로 위치(0 왼쪽 ~ 1 오른쪽). 없으면 가운데 */
   focusX?: Map<string, number>
+  /** 사진 id → 깊이 지도. 있으면 입체 카메라로 그림 */
+  depth?: Map<string, TravelDepth>
+  /** 서버 렌더: 깊이대로 옮겨 그리는 방법 (브라우저는 WebGL) */
+  warp?: typeof warpWithGl
   /** 영상 맨 앞 한 장면으로 넣는 썸네일 */
   firstFrame?: CanvasImageSource
 }
@@ -232,7 +240,7 @@ function contentBox(bmp: ImageBitmap): { sx: number; sy: number; sw: number; sh:
 }
 
 /** 단색 여백을 걷어낸 사진 */
-async function loadPhotoBitmap(blob: Blob): Promise<ImageBitmap> {
+export async function loadPhotoBitmap(blob: Blob): Promise<ImageBitmap> {
   const bmp = await createImageBitmap(blob)
   const box = contentBox(bmp)
   if (!box) return bmp
@@ -355,6 +363,9 @@ function motionTransform(motion: TravelMotion, p: number): { zoom: number; dx: n
   }
 }
 
+/** 깊이가 있으면 평평할 때보다 크게 움직여도 어색하지 않음 */
+const DEPTH_CAMERA = 1.5
+
 type SceneSource = ImageBitmap | HTMLVideoElement
 
 function sourceSize(src: SceneSource): [number, number] {
@@ -398,10 +409,12 @@ function drawPhoto(
   p: number,
   alpha: number,
   camera = 1,
-  focusX = 0.5
+  focusX = 0.5,
+  depth?: { map: TravelDepth; warp: typeof warpWithGl },
+  /** 사진이 차지하는 높이 (여백 틀이면 화면보다 낮음) */
+  H = ctx.canvas.height
 ) {
   const W = ctx.canvas.width
-  const H = ctx.canvas.height
   const [iw, ih] = img ? sourceSize(img) : [0, 0]
   if (!img || !iw || !ih) {
     ctx.fillStyle = "#1f2937"
@@ -409,6 +422,29 @@ function drawPhoto(
     return
   }
   const m = motionTransform(motion, p)
+  if (depth) {
+    const fit = Math.max(W / iw, H / ih)
+    const w = W / (iw * fit)
+    const h = H / (ih * fit)
+    const k = camera * DEPTH_CAMERA
+    const grid = warpGrid(depth.map, {
+      w,
+      h,
+      x: Math.min(1 - w, Math.max(0, focusX - w / 2)),
+      y: (1 - h) / 2,
+      zoom: 1 + (m.zoom - 1) * k,
+      dx: m.dx * k,
+      dy: m.dy * k,
+    })
+    const warped = depth.warp(img as ImageBitmap, grid, W, H)
+    if (warped) {
+      ctx.save()
+      ctx.globalAlpha = alpha
+      ctx.drawImage(warped, 0, 0, W, H)
+      ctx.restore()
+      return
+    }
+  }
   const zoom = 1 + (m.zoom - 1) * camera
   const dx = m.dx * camera
   const dy = m.dy * camera
@@ -680,7 +716,21 @@ function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number, a
   ctx.restore()
 }
 
-function drawCommentCta(ctx: CanvasRenderingContext2D, keyword: string, sinceStart: number, u: number, langId?: string) {
+/** 마무리 문구의 ?? 자리에 댓글 키워드를 넣음 */
+export const travelEnding = (ending: string | undefined, keyword: string | undefined) =>
+  ending?.replace(/\?\?/g, keyword?.trim() || "링크").trim()
+
+const bare = (s: string) => s.replace(/[\s.,!?'"‘’“”]/g, "")
+
+/** 긴 문구는 가운데와 가장 가까운 띄어쓰기에서 두 줄로 */
+function twoRows(text: string): [string, string] {
+  if (text.length <= 16) return [text, ""]
+  const spaces = [...text.matchAll(/\s/g)].map((m) => m.index!)
+  const cut = spaces.sort((a, b) => Math.abs(a - text.length / 2) - Math.abs(b - text.length / 2))[0]
+  return cut ? [text.slice(0, cut), text.slice(cut + 1)] : [text, ""]
+}
+
+function drawCommentCta(ctx: CanvasRenderingContext2D, keyword: string, sinceStart: number, u: number, langId?: string, ending?: string) {
   const lang = getTravelLang(langId)
   const font = uiFont(langId)
   const W = ctx.canvas.width
@@ -697,12 +747,12 @@ function drawCommentCta(ctx: CanvasRenderingContext2D, keyword: string, sinceSta
   ctx.fill()
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
-  const [top, sub] = lang?.cta(keyword) ?? [`댓글에 '${keyword}' 남겨주세요`, "예약 링크를 바로 보내드려요"]
+  const [top, sub] = ending ? twoRows(ending) : lang?.cta(keyword) ?? [`댓글에 '${keyword}' 남겨주세요`, "예약 링크를 바로 보내드려요"]
   ctx.fillStyle = "#111827"
   fitFont(ctx, top, 900, 46 * u, w - 48 * u, font)
-  ctx.fillText(top, W / 2, y + 54 * u)
-  fitFont(ctx, sub, 600, 32 * u, w - 48 * u, font)
-  ctx.fillStyle = "#4b5563"
+  ctx.fillText(top, W / 2, y + (sub ? 54 : 77) * u)
+  fitFont(ctx, sub, ending ? 900 : 600, (ending ? 46 : 32) * u, w - 48 * u, font)
+  if (!ending) ctx.fillStyle = "#4b5563"
   ctx.fillText(sub, W / 2, y + 108 * u)
   ctx.restore()
 }
@@ -713,6 +763,25 @@ function drawProgress(ctx: CanvasRenderingContext2D, ratio: number, u: number) {
   ctx.fillRect(0, 0, W, 6 * u)
   ctx.fillStyle = "#ffffff"
   ctx.fillRect(0, 0, W * Math.min(1, Math.max(0, ratio)), 6 * u)
+}
+
+/** 여백 틀: 사진이 시작하는 높이와 사진 높이 (1080 기준, 4:5) */
+const BAND_TOP = 400
+const BAND_PHOTO_H = 1350
+
+/** 위 여백의 제목 두 줄 */
+function drawBandTitle(ctx: CanvasRenderingContext2D, headline: [string, string], u: number, look: Look, white: boolean) {
+  const W = ctx.canvas.width
+  const flat: Look = { ...look, stroke: 0, glow: 0, minimal: false }
+  const weight = look.font === FONT ? 900 : look.weight
+  ctx.textAlign = "center"
+  ctx.textBaseline = "alphabetic"
+  fitFont(ctx, headline[0], weight, 92 * u, W * 0.9, look.font)
+  lookText(ctx, headline[0], W / 2, 236 * u, white ? "#0e1016" : "#ffffff", flat, u)
+  fitFont(ctx, headline[1], weight, 104 * u, W * 0.9, look.font)
+  // 흰 여백에서는 노랑·흰색 강조가 안 보여 청록으로
+  const accent = white && (look.accent === ACCENT || look.accent === "#ffffff") ? "#0a7c86" : look.accent === "#ffffff" ? ACCENT : look.accent
+  lookText(ctx, headline[1], W / 2, 350 * u, accent, flat, u)
 }
 
 /** @param live 재생·녹화 중이면 true — 클립을 재생시키고, 아니면 멈춘 채 해당 시각으로 이동 */
@@ -738,17 +807,33 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   syncSceneVideos(input, scene.photoId, clipSince, live, since > 0 ? clipSince / since : 1)
   const fx = (id: string) => input.focusX?.get(id) ?? 0.5
   const look = lookOf(input.style)
+  const band = input.style?.band
+  const photoH = band ? BAND_PHOTO_H * u : H
   // AI 클립은 스스로 움직이니 카메라 확대는 절반만 (두 번 움직여 어지럽지 않게)
   const cam = (id: string, src: SceneSource | undefined) => (src && src !== input.images.get(id) ? look.camera * 0.5 : look.camera)
+  // 움직이는 클립이 아닌 사진에만
+  const depthOf = (id: string, src: SceneSource | undefined) => {
+    const map = input.depth?.get(id)
+    return map && src === input.images.get(id) ? { map, warp: input.warp ?? warpWithGl } : undefined
+  }
   const curSrc = sceneSource(input, scene.photoId, clipSince)
-  const cur = () => drawPhoto(ctx, curSrc, scene.motion, p, 1, cam(scene.photoId, curSrc), fx(scene.photoId))
+  const cur = () => drawPhoto(ctx, curSrc, scene.motion, p, 1, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH)
 
+  ctx.save()
+  if (band) {
+    ctx.fillStyle = band === "white" ? "#ffffff" : "#000000"
+    ctx.fillRect(0, 0, W, H)
+    ctx.translate(0, BAND_TOP * u)
+    ctx.beginPath()
+    ctx.rect(0, 0, W, photoH)
+    ctx.clip()
+  }
   if (i > 0 && look.transition !== "cut" && since < FADE_SEC) {
     const prev = variant.scenes[i - 1]!
     const k = easeOut(since / FADE_SEC)
     const prevSec = timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]
-    const drawPrev = () =>
-      drawPhoto(ctx, sceneSource(input, prev.photoId, clipSinceFor(input, prev.photoId, prevSec, prevSec)), prev.motion, 1, 1, look.camera, fx(prev.photoId))
+    const prevSrc = sceneSource(input, prev.photoId, clipSinceFor(input, prev.photoId, prevSec, prevSec))
+    const drawPrev = () => drawPhoto(ctx, prevSrc, prev.motion, 1, 1, look.camera, fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH)
     ctx.save()
     if (look.transition === "slide") {
       ctx.translate(-k * W, 0)
@@ -763,23 +848,25 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
       cur()
     } else {
       drawPrev()
-      drawPhoto(ctx, curSrc, scene.motion, p, since / FADE_SEC, cam(scene.photoId, curSrc), fx(scene.photoId))
+      drawPhoto(ctx, curSrc, scene.motion, p, since / FADE_SEC, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH)
     }
     ctx.restore()
   } else {
     cur()
   }
+  ctx.restore()
 
-  drawGradients(ctx, look.minimal)
-  const full = !look.minimal
+  const full = !look.minimal && !band
+  if (band) drawBandTitle(ctx, variant.headline, u, look, band === "white")
+  else drawGradients(ctx, look.minimal)
   const chip = full && !info.hideName && info.region.trim()
   if (full) drawProgress(ctx, t / Math.max(0.01, timeline.durationSec), u)
-  if (look.headline) drawHeadline(ctx, variant.headline, u, false, look)
-  const logoTop = look.headline ? 40 : SAFE_TOP
+  if (look.headline && !band) drawHeadline(ctx, variant.headline, u, false, look)
+  const logoTop = band ? BAND_TOP + 24 : look.headline ? 40 : SAFE_TOP
   if (input.logo) drawLogo(ctx, input.logo, u, logoTop)
   if (input.adLabel) {
     // 지역 칩이 오른쪽 위를 쓰면 예전처럼 왼쪽 배지
-    if (look.adCorner && !chip) drawAdCorner(ctx, u, input.style?.lang)
+    if (look.adCorner && !chip && !band) drawAdCorner(ctx, u, input.style?.lang)
     else drawAdBadge(ctx, u, input.logo ? (LOGO_SIZE + 16) * u : 0, logoTop + 4, input.style?.lang)
   }
   if (chip) drawLocationChip(ctx, info.region.trim(), u, input.style?.lang)
@@ -788,7 +875,13 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
   if (full && info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent, input.style?.lang)
-  if (full && isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u, input.style?.lang)
+  if (!isLast) return
+  if (input.ending === undefined) {
+    if (full && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u, input.style?.lang)
+  } else if (input.ending && !bare(scene.line).includes(bare(input.ending))) {
+    // 대본이 이미 같은 말을 하면 화면에 두 번 나오지 않게
+    drawCommentCta(ctx, "", since, u, input.style?.lang, input.ending)
+  }
 }
 
 /** 썸네일 — 첫 장면 사진 + 큰 헤드카피 */

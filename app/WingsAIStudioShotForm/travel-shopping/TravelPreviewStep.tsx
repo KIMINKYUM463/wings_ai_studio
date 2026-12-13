@@ -42,6 +42,7 @@ import {
   recordTravelVideo,
   sceneIndexAt,
   travelCaptionY,
+  travelEnding,
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render";
@@ -70,6 +71,8 @@ import {
   type TravelStepProps,
 } from "./travel-ui";
 import { CoverPanel } from "./CoverPanel";
+import { EndingEditor } from "./EndingEditor";
+import { useTravelDepth } from "./useTravelDepth";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
 import { SfxPicker } from "./SfxPicker";
 import { TravelLocalizePanel } from "./TravelLocalizePanel";
@@ -147,6 +150,9 @@ export function TravelPreviewStep({
       ...p,
       style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), ...next },
     }));
+  const depth = useTravelDepth(project.photos, !style.flat, (id, map) =>
+    update((p) => ({ ...p, photos: p.photos.map((ph) => (ph.id === id ? { ...ph, depth: map } : ph)) })),
+  );
   const cover = style.cover ?? "auto";
   const [logoImg, setLogoImg] = useState<ImageBitmap | null>(null);
   useEffect(() => {
@@ -272,7 +278,11 @@ export function TravelPreviewStep({
             info: project.info,
             adLabel: project.adLabel,
             commentKeyword: project.publish?.commentKeyword ?? "",
+            ending: travelEnding(project.ending, project.publish?.commentKeyword),
             style,
+            depth: style.flat
+              ? undefined
+              : new Map(project.photos.flatMap((ph) => (ph.depth ? [[ph.id, ph.depth] as const] : []))),
             logo: logoImg ?? undefined,
             focusX: new Map(
               project.photos.flatMap((ph) => (typeof ph.focusX === "number" ? [[ph.id, ph.focusX] as const] : [])),
@@ -288,6 +298,7 @@ export function TravelPreviewStep({
       project.info,
       project.adLabel,
       project.publish?.commentKeyword,
+      project.ending,
       style,
       logoImg,
     ],
@@ -420,7 +431,7 @@ export function TravelPreviewStep({
     try {
       const blob = await renderTravelInCloud({
         // 편집 뒤 안 맞는 옛 소리가 들어가지 않게, 지금 장면과 맞는 것만
-        project: { ...project, audio },
+        project: { ...project, audio, photos: await depth.settle(project.photos) },
         variant,
         timeline,
         firstFrame,
@@ -882,6 +893,63 @@ export function TravelPreviewStep({
           title="자막 스타일"
           description="스타일을 고르면 한 번에 바뀌고, 글꼴·자막 크기·위치·색은 아래에서 따로 고칠 수 있어요. 미리보기에 바로 보여요."
         >
+          <p className={labelClass} id="style-band">
+            화면 틀
+          </p>
+          <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-labelledby="style-band">
+            {([
+              [undefined, "꽉 찬 화면"],
+              ["black", "검정 여백 + 제목"],
+              ["white", "흰 여백 + 제목"],
+            ] as const).map(([band, label]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => patchCaption({ band })}
+                aria-pressed={style.band === band}
+                className={`flex flex-col items-center gap-2 rounded-2xl border-2 px-2 py-3 text-center text-[15px] font-bold text-[#0e1016] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
+                  style.band === band ? "border-[#0a7c86] bg-[#eef7f8]" : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
+                }`}
+              >
+                {frameInput ? (
+                  <FrameThumb
+                    input={{ ...frameInput, style: { ...style, band } }}
+                    at={CAPTION_SHOWN_SEC}
+                    fontTick={coverFontTick}
+                    label=""
+                    className="block w-[72px] rounded-lg border border-[#e3e6ec]"
+                  />
+                ) : null}
+                {label}
+              </button>
+            ))}
+          </div>
+          {style.band ? (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {([0, 1] as const).map((row) => (
+                <label key={row} className={labelClass}>
+                  {row === 0 ? "제목 윗줄" : "제목 아랫줄 (강조 색)"}
+                  <input
+                    value={variant.headline[row]}
+                    maxLength={20}
+                    onChange={(e) =>
+                      update((p) => ({
+                        ...p,
+                        variants: p.variants.map((v, i) =>
+                          i === p.selectedVariant
+                            ? { ...v, headline: row === 0 ? [e.target.value, v.headline[1]] : [v.headline[0], e.target.value] }
+                            : v,
+                        ),
+                      }))
+                    }
+                    className={`${inputClass} w-full border`}
+                  />
+                </label>
+              ))}
+            </div>
+          ) : null}
+
+          <p className={`mb-2 mt-5 ${labelClass}`}>자막 스타일</p>
           <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="채널 스타일">
             {TRAVEL_LOOKS.map((l) => (
               <button
@@ -1037,6 +1105,10 @@ export function TravelPreviewStep({
             ))}
           </div>
 
+          <div className="mt-5">
+            <EndingEditor project={project} update={update} />
+          </div>
+
           <label htmlFor="style-handle" className={`mt-5 block ${labelClass}`}>
             채널 이름 워터마크 (선택)
           </label>
@@ -1075,8 +1147,39 @@ export function TravelPreviewStep({
         </StepCard>
               ) : null}
               {tab === "움직이는 영상" ? (
+        <>
         <StepCard
-          title="움직이는 영상"
+          title="입체 카메라"
+          description="사진의 깊이를 읽어 가까운 것은 크게, 먼 것은 작게 움직여요. 사진에 없던 것이 생기지 않고 비용도 들지 않아요."
+        >
+          <label className="flex cursor-pointer items-center gap-2.5 text-[15px] font-semibold text-[#0e1016]">
+            <input
+              type="checkbox"
+              checked={!style.flat}
+              onChange={(e) => patchStyle({ flat: e.target.checked ? undefined : true })}
+              className="h-5 w-5 shrink-0 accent-[#0a7c86]"
+            />
+            입체 카메라 쓰기
+          </label>
+          {style.flat ? null : (
+            <p className="mt-2 flex items-center gap-2 text-[15px] text-[#5c6170]" role="status">
+              {depth.busy ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}
+              {depth.busy
+                ? `사진 깊이 읽는 중 ${depth.ready}/${project.photos.length} (처음 한 번은 준비에 1분쯤 걸려요)`
+                : `사진 ${depth.ready}/${project.photos.length}장 준비됐어요. 재생하면 바로 보여요.`}
+            </p>
+          )}
+          {depth.error && !style.flat ? (
+            <>
+              <ErrorNote message={`깊이를 읽지 못한 사진은 평평하게 움직여요. (${depth.error})`} />
+              <Button type="button" variant="outline" className={`${btnGhost} mt-2`} onClick={depth.retry}>
+                다시 읽기
+              </Button>
+            </>
+          ) : null}
+        </StepCard>
+        <StepCard
+          title="AI 영상으로 바꾸기 (유료)"
           description="사진을 AI로 몇 초짜리 영상으로 바꿔요. 물결·커튼·구름처럼 장면에 있는 것만 자연스럽게 움직입니다."
         >
           <div className="flex flex-wrap items-center gap-2">
@@ -1155,6 +1258,7 @@ export function TravelPreviewStep({
             onRedo={() => void animatePhotos(true)}
           />
         </StepCard>
+        </>
               ) : null}
               {tab === "썸네일" && frameInput ? (
           <CoverPanel

@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { claimsVisit } from "../../lib/travel-shorts/may/script.ts"
 import {
   buildMayUserPrompt,
   cleanCoverText,
@@ -65,4 +66,11 @@ test("「담그고 있으면」 같은 보조 용언 앞에서는 장면을 나�
 test("장면을 더 나눌 때 구절 한가운데(몸 / 녹이기)보다 말이 이어지는 자리에서 자름", () => {
   const out = fillScenes(["정원 옆 온천에서 김 쐬며 몸 녹이기 딱 좋거든요.", "정원까지 딸려 있어 피로 풀기 딱 좋아요."], 4)
   assert.ok(!out.some((l) => /(몸|피로)$/.test(l)), JSON.stringify(out))
+})
+
+test("다녀온 척하는 말만 잡고, 권유하는 말은 놔둠", () => {
+  for (const t of ["지난주에 다녀왔는데 좋아요", "직접 가 봤는데", "하루 묵었어요", "해외에 온 기분이더라고요", "저희는 여기서 온종일 놀았어요", "여기서 푹 쉬었거든요"])
+    assert.ok(claimsVisit(t), t)
+  for (const t of ["꼭 한번 가 보세요", "물놀이하기 딱 좋아요", "바다가 바로 앞이거든요", "저녁에는 조명이 켜져요", "여기서 하루 묵으면 어떨까요", "아이랑 쉬다 가기 좋아요"])
+    assert.ok(!claimsVisit(t), t)
 })
