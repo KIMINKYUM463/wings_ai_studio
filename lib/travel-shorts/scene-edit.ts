@@ -55,25 +55,27 @@ export function sortPhotosByScenes<T extends { id: string }>(photos: T[], scenes
   return [...photos].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
 }
 
-/** 사진 한 장을 적어도 이만큼은 보여 줌 — 이보다 짧으면 정신없이 넘어가고 카메라 움직임도 안 보임 */
-export const CALM_SCENE_SEC = 2.2
+/** 사진 한 장을 평균 이만큼은 보여 줌 — 더 짧으면 정신없이 넘어가고 카메라 움직임도 안 보임 */
+const CALM_SCENE_SEC = 2.2
+/** 이보다 짧은 장면은 평균과 상관없이 합침 */
+const TINY_SCENE_SEC = 1.3
 
 /**
- * 너무 짧은 장면을 옆 장면과 합침: 말은 그대로 이어지고 사진만 더 오래 보여 준 쪽이 남음.
+ * 사진이 빨리 넘어가는 영상에서 짧은 이웃 장면을 합침: 말은 그대로 이어지고 사진만 더 오래 보여 준 쪽이 남음.
  * 같은 문장끼리 먼저 합치고, 길이를 직접 고른 장면은 건드리지 않음
  */
 export function calmScenes(v: Variant, audio: TravelAudio): { variant: Variant; audio: TravelAudio } {
   if (audio.sceneTimes.length !== v.scenes.length) return { variant: v, audio }
   const items = v.scenes.map((scene, i) => ({ scene, start: audio.sceneTimes[i]![0], end: audio.sceneTimes[i]![1] }))
   const len = (i: number) => items[i]!.end - items[i]!.start
-  // 앞 장면(i)에서 문장이 끝나면 다른 이야기라 뒤로 미룸
-  const cost = (i: number, other: number) =>
-    !items[other] || items[other]!.scene.sec ? Infinity : len(other) + (/[.?!…~。！？]\s*$/.test(items[Math.min(i, other)]!.scene.line) ? 1.5 : 0)
+  const goal = Math.max(1, Math.floor(audio.durationSec / CALM_SCENE_SEC))
+  /** i 와 다음 장면을 합쳤을 때 길이. 문장이 끝난 자리면 다른 이야기라 뒤로 미룸 */
+  const cost = (i: number) =>
+    items[i]!.scene.sec || items[i + 1]!.scene.sec ? Infinity : len(i) + len(i + 1) + (/[.?!…~。！？]\s*$/.test(items[i]!.scene.line) ? 1.5 : 0)
   for (;;) {
-    const short = items.map((_, i) => i).filter((i) => len(i) < CALM_SCENE_SEC && !items[i]!.scene.sec && Math.min(cost(i, i - 1), cost(i, i + 1)) < Infinity)
-    if (!short.length) break
-    const i = short.reduce((a, b) => (len(b) < len(a) ? b : a))
-    const at = cost(i, i - 1) < cost(i, i + 1) ? i - 1 : i
+    const pairs = items.slice(1).map((_, i) => i).filter((i) => cost(i) < Infinity && (items.length > goal || Math.min(len(i), len(i + 1)) < TINY_SCENE_SEC))
+    if (!pairs.length) break
+    const at = pairs.reduce((x, y) => (cost(y) < cost(x) ? y : x))
     const [a, b] = [items[at]!, items[at + 1]!]
     const lines = [a.scene.line.trim(), b.scene.line.trim()].filter(Boolean)
     const keep = len(at) >= len(at + 1) ? a.scene : b.scene
