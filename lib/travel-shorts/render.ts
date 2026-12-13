@@ -418,6 +418,7 @@ function drawPhoto(
   const y = (H - dh) / 2 + Math.max(-maxY, Math.min(maxY, dy * H))
   ctx.save()
   ctx.globalAlpha = alpha
+  ctx.imageSmoothingQuality = "high"
   ctx.drawImage(img, x, y, dw, dh)
   ctx.restore()
 }

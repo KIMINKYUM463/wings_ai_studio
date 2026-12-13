@@ -6,7 +6,7 @@ import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
-import { parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
+import { largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_MAX_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
@@ -177,7 +177,10 @@ export async function importCoupangTravel(
   const stamp = Date.now().toString(36)
   const downloaded = await Promise.all(
     chosen.map(async (p, i): Promise<TravelPhoto | null> => {
-      const res = await fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(p.url)}`).catch(() => null)
+      const get = (u: string) => fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(u)}`).catch(() => null)
+      const big = largePhotoUrl(p.url)
+      let res = await get(big)
+      if (!res?.ok && big !== p.url) res = await get(p.url)
       if (!res?.ok) return null
       return { id: `cp-${stamp}-${i}`, blob: await res.blob(), role: p.role, note: p.note || undefined }
     })

@@ -140,6 +140,13 @@ async function download(url: string, out: string): Promise<string> {
   return out
 }
 
+/** 화면보다 낮은 사진은 매 프레임 흐리게 늘리지 않고, 한 번만 정교하게 키우고 윤곽을 살림 */
+async function enlarge(file: string): Promise<Image> {
+  const out = `${file}-big.png`
+  await runFfmpeg(["-y", "-i", file, "-vf", `scale=-2:${TRAVEL_CANVAS_H}:flags=lanczos,unsharp=5:5:0.7:5:5:0`, "-frames:v", "1", out])
+  return loadImage(await fs.readFile(out))
+}
+
 /** 클립 → 30fps JPEG 프레임 폴더. 프레임 수를 돌려줌 */
 async function explodeClip(file: string, dir: string): Promise<number> {
   await fs.mkdir(dir, { recursive: true })
@@ -154,7 +161,8 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
   const images = new Map<string, Image>()
   const clips = new Map<string, { dir: string; count: number }>()
   for (const [i, p] of job.photos.entries()) {
-    images.set(p.id, await loadImage(await fs.readFile(await download(p.url, path.join(work, `photo-${i}`)))))
+    const photo = await loadImage(await fs.readFile(await download(p.url, path.join(work, `photo-${i}`))))
+    images.set(p.id, photo.height < TRAVEL_CANVAS_H ? await enlarge(path.join(work, `photo-${i}`)) : photo)
     if (p.videoUrl) {
       const file = await download(p.videoUrl, path.join(work, `clip-${i}`))
       const dir = path.join(work, `clip-${i}-frames`)
@@ -252,7 +260,9 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     "-f", "rawvideo", "-pix_fmt", "rgba", "-s", `${TRAVEL_CANVAS_W}x${TRAVEL_CANVAS_H}`, "-r", String(FPS), "-i", "pipe:0",
     ...audioInputs,
     ...audioArgs,
-    "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", String(FPS),
+    // HD 표준 색(bt709)으로 바꾸고 표시해 둠. 안 하면 휴대폰에서 색이 조금 다르게 보임
+    "-vf", "scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709",
+    "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-r", String(FPS),
     "-t", duration.toFixed(3), "-movflags", "+faststart",
     out,
   ])
