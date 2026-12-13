@@ -10,10 +10,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  alignScenesToPhotos,
-  classifyTravelPhotos,
-} from "@/lib/travel-shorts/ai-client";
+import { classifyTravelPhotos } from "@/lib/travel-shorts/ai-client";
+import { alignScenesToPhotos, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
 import { videoPosterBlob } from "@/lib/travel-shorts/render";
 import {
   TRAVEL_MAX_PHOTOS,
@@ -76,7 +74,7 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
     update((p) => ({
       ...p,
       photos: next,
-      variants: p.variants.map((v) => alignScenesToPhotos(v, next)),
+      variants: p.variants.map((v) => alignScenesToPhotos(v, p.photos, next)),
     }));
 
   const addFiles = async (files: FileList | null) => {
@@ -117,9 +115,12 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
   const move = (index: number, dir: -1 | 1) => {
     const target = index + dir;
     if (target < 0 || target >= photos.length) return;
-    const next = [...photos];
-    [next[index], next[target]] = [next[target]!, next[index]!];
-    setPhotos(next);
+    const [a, b] = [photos[index]!, photos[target]!];
+    update((p) => ({
+      ...p,
+      photos: photos.map((ph) => (ph === a ? b : ph === b ? a : ph)),
+      variants: p.variants.map((v) => swapScenePhotos(v, a.id, b.id)),
+    }));
   };
 
   const patchPhoto = (id: string, patch: Partial<TravelPhoto>) =>

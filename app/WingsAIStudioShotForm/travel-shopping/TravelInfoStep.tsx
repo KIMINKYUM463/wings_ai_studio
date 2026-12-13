@@ -7,9 +7,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  alignScenesToPhotos,
   importCoupangTravel,
 } from "@/lib/travel-shorts/ai-client";
+import { alignScenesToPhotos } from "@/lib/travel-shorts/scene-edit";
 import {
   TRAVEL_MAX_PHOTOS,
   TRAVEL_PLATFORMS,
@@ -54,7 +54,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
           ...p,
           info: mergeImportedInfo(p.info, imported.info),
           photos,
-          variants: p.variants.map((v) => alignScenesToPhotos(v, photos)),
+          variants: p.variants.map((v) => alignScenesToPhotos(v, p.photos, photos)),
         };
       });
       setLink("");

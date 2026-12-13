@@ -305,21 +305,5 @@ export async function generateTravelScripts(
   return { variants, publish: data.publish }
 }
 
-/** 대본을 만든 뒤 사진 순서가 바뀌면 장면 순서도 사진을 따라가게 맞춥니다 */
-export function alignScenesToPhotos(variant: TravelScriptVariant, photos: TravelPhoto[]): TravelScriptVariant {
-  const byPhoto = new Map(variant.scenes.map((s) => [s.photoId, s]))
-  const motions = motionsForPhotos(photos)
-  return {
-    ...variant,
-    scenes: photos.map((p, i) => ({
-      photoId: p.id,
-      line: byPhoto.get(p.id)?.line ?? "",
-      // 완성 단계에서 고른 움직임·길이를 지킴
-      motion: byPhoto.get(p.id)?.motion ?? motions[i]!,
-      ...(byPhoto.get(p.id)?.sec ? { sec: byPhoto.get(p.id)!.sec } : {}),
-    })),
-  }
-}
-
 export const TRAVEL_AFFILIATE_DISCLOSURE =
   "이 게시물은 제휴 마케팅 활동의 일환으로, 구매·예약 시 일정액의 수수료를 제공받을 수 있습니다."
