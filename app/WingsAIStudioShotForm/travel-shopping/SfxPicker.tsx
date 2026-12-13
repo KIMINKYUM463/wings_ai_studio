@@ -11,11 +11,35 @@ import { NO_SFX, librarySfxClip } from "@/lib/travel-shorts/sfx-plan";
 import { btnGhost, btnPrimary, chipClass, inputClass } from "./travel-ui";
 
 /** 여행 영상에 잘 맞는 것 먼저 (나머지는 전체·검색에서) */
-const TRAVEL_PICKS = ["304", "213", "214", "289", "303", "042", "223", "279", "067", "084", "278", "266", "286", "271", "175", "258", "293", "298", "273", "055", "160", "211"];
-const PICKS = TRAVEL_PICKS.flatMap((id) => STORY_SHOPPING_SFX_CATALOG.filter((s) => s.id === id));
+const PICKS = [
+  ["304", "휙 (부드럽게)"],
+  ["213", "휙 (장면 전환 1)"],
+  ["214", "휙 (장면 전환 2)"],
+  ["289", "슥 넘기기"],
+  ["303", "휘이익 (올라가는)"],
+  ["042", "뿅"],
+  ["223", "뽁"],
+  ["279", "팝"],
+  ["067", "뾰옥 (물방울)"],
+  ["084", "찰칵 (카메라)"],
+  ["278", "종이 넘기기"],
+  ["266", "띠링 (귀여운 종)"],
+  ["286", "반짝반짝"],
+  ["271", "요정 가루"],
+  ["175", "딩"],
+  ["258", "톡 (작은 종)"],
+  ["293", "말풍선"],
+  ["298", "톡톡 (자막)"],
+  ["273", "쿵 (부드럽게)"],
+  ["055", "둥 (큰북)"],
+  ["160", "천사 소리"],
+  ["211", "짜잔"],
+].map(([id, label]) => ({ id: id!, label: label! }));
+/** 영어 이름은 추천에 붙인 한국어 이름으로 보여 줌 */
+const LIBRARY = STORY_SHOPPING_SFX_CATALOG.map((s) => ({ id: s.id, label: PICKS.find((p) => p.id === s.id)?.label ?? s.label, name: s.label }));
 
 export const sfxLabel = (id?: string) =>
-  !id ? "자동" : id === NO_SFX ? "없음" : (STORY_SHOPPING_SFX_CATALOG.find((s) => s.id === id)?.label ?? "자동");
+  !id ? "자동" : id === NO_SFX ? "없음" : (LIBRARY.find((s) => s.id === id)?.label ?? "자동");
 
 /** 장면 효과음 고르기 — 누르면 바로 들려주고, 「이 효과음 넣기」로 정함 */
 export function SfxPicker({
@@ -82,10 +106,10 @@ export function SfxPicker({
 
   const q = query.trim().toLowerCase().replace(/\s/g, "");
   const list = q
-    ? STORY_SHOPPING_SFX_CATALOG.filter((s) => `${s.id}${s.label}`.toLowerCase().replace(/\s/g, "").includes(q))
+    ? LIBRARY.filter((s) => `${s.id}${s.label}${s.name}`.toLowerCase().replace(/\s/g, "").includes(q))
     : tab === "picks"
       ? PICKS
-      : STORY_SHOPPING_SFX_CATALOG;
+      : LIBRARY;
 
   return (
     <Dialog open={scene !== null} onOpenChange={(o) => !o && onClose()}>
@@ -110,7 +134,7 @@ export function SfxPicker({
               여행 추천 {PICKS.length}
             </button>
             <button type="button" aria-pressed={!q && tab === "all"} className={chipClass(!q && tab === "all")} onClick={() => { setTab("all"); setQuery(""); }}>
-              전체 {STORY_SHOPPING_SFX_CATALOG.length}
+              전체 {LIBRARY.length}
             </button>
           </div>
         </div>

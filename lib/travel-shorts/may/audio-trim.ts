@@ -9,7 +9,7 @@ export const NOISE_DB = -40
 /** silencedetect d= — 이보다 짧은 조용함은 무음으로 안 봄 */
 export const MIN_SILENCE_SEC = 0.08
 /** tts.ts 무음 삭제: 문장 안 쉼이 이보다 길면 KEEP_PAUSE_SEC 로 줄임 (메이 12/10) */
-export const MAX_PAUSE_SEC = 0.25
+export const MAX_PAUSE_SEC = 0.16
 export const KEEP_PAUSE_SEC = 0.12
 /** joinRanges: 이음매마다 12ms 로 소리를 올리고 내려 딸깍 소리 방지 */
 export const JOIN_RAMP_SEC = 0.012
@@ -107,7 +107,10 @@ export function trimAudioBuffer(buf: AudioBuffer, shortenPauses = true): AudioBu
   const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c))
   const peak = new Float32Array(buf.length)
   for (const d of chans) for (let i = 0; i < d.length; i += 1) peak[i] = Math.max(peak[i]!, Math.abs(d[i]!))
-  const ranges = keepRanges(detectSilences(peak, buf.sampleRate), buf.duration, shortenPauses)
+  // 우리 수정: 제미나이는 문장 중간에 숨소리(-32dB쯤)를 넣어 -40dB 로는 쉼이 안 잡힘 → 그 목소리 크기보다 30dB 작으면 쉼
+  const loudest = peak.reduce((a, b) => Math.max(a, b), 1e-4)
+  const noiseDb = Math.max(NOISE_DB, 20 * Math.log10(loudest) - 30)
+  const ranges = keepRanges(detectSilences(peak, buf.sampleRate, noiseDb), buf.duration, shortenPauses)
   if (!ranges) return buf
   const joined = chans.map((d) => joinRanges(d, buf.sampleRate, ranges))
   const out = new AudioBuffer({ numberOfChannels: chans.length, length: Math.max(1, joined[0]!.length), sampleRate: buf.sampleRate })
