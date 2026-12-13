@@ -9,13 +9,13 @@ test("지도에서 고른 숙소의 반응 기록을 알아본다", () => {
   assert.ok(!STAY_PROOF_PATTERN.test("조식 포함\n오션뷰"))
 })
 
-test("반응 기록·가격이 있으면 증명형·가격형을 먼저 고른다", () => {
-  assert.deepEqual(recommendHookAngles({ highlights: proofLine, priceText: "1박 8만원", hideName: false }), [
+test("반응 기록이 있으면 증명형을 먼저 고르고, 가격형은 저절로 고르지 않는다", () => {
+  assert.deepEqual(recommendHookAngles({ highlights: proofLine, hideName: false }), [
     "proof",
-    "price",
     "twist",
+    "condition",
   ])
-  assert.deepEqual(recommendHookAngles({ highlights: "", priceText: "", hideName: true }), ["curiosity", "condition", "secret"])
+  assert.deepEqual(recommendHookAngles({ highlights: "", hideName: true }), ["curiosity", "condition", "secret"])
 })
 
 test("훅 id 는 겹치지 않는다", () => {

@@ -15,9 +15,10 @@ import {
   Sparkles,
   Video,
   Maximize2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { TRAVEL_AFFILIATE_DISCLOSURE, translateReviewNote, writeTravelMotionPrompts } from "@/lib/travel-shorts/ai-client";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { TravelClipReview } from "./TravelClipReview";
@@ -580,7 +581,7 @@ export function TravelPreviewStep({
 
   if (!variant || !timeline) {
     return (
-      <StepCard eyebrow="5단계 · 완성" title="미리보기">
+      <StepCard eyebrow="6단계 · 완성" title="미리보기">
         <p className="text-[15px] text-[#5c6170]">
           대본을 먼저 만들어 주세요. 3단계에서 AI로 만들거나 직접 쓸 수 있어요.
         </p>
@@ -1075,7 +1076,7 @@ export function TravelPreviewStep({
           </div>
 
           <p className={`mt-5 ${labelClass}`} id="style-accent">
-            강조 색 (상단 둘째 줄·가격표)
+            강조 색 (상단 둘째 줄)
           </p>
           <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-accent">
             {[
@@ -1425,8 +1426,12 @@ export function TravelPreviewStep({
         </div>
       </div>
       <Dialog open={big} onOpenChange={setBig}>
-        <DialogContent className="w-auto max-w-none gap-0 rounded-[20px] border-[#e3e6ec] bg-white p-3 text-[#0e1016] sm:max-w-none sm:p-4">
-          <DialogTitle className="text-base font-bold">크게 보기</DialogTitle>
+        {/* 흰 창 없이 휴대폰과 재생 막대만. 바깥을 누르거나 X 로 닫음 */}
+        <DialogContent
+          showCloseButton={false}
+          className="w-auto max-w-none gap-0 border-0 bg-transparent p-0 text-[#0e1016] shadow-none sm:max-w-none"
+        >
+          <DialogTitle className="sr-only">크게 보기</DialogTitle>
           <DialogDescription className="sr-only">저장될 영상과 같은 크기로 그린 미리보기</DialogDescription>
           {/* 세로 화면 전체가 한눈에 들어오는 가장 큰 크기 */}
           <canvas
@@ -1435,13 +1440,21 @@ export function TravelPreviewStep({
             height={TRAVEL_CANVAS_H}
             onClick={() => setPlaying((v) => !v)}
             style={{
-              height: "min(calc(100dvh - 150px), calc((100vw - 56px) * 16 / 9))",
+              height: "min(calc(100dvh - 120px), calc((100vw - 52px) * 16 / 9))",
               aspectRatio: `${TRAVEL_CANVAS_W} / ${TRAVEL_CANVAS_H}`,
             }}
-            className="mx-auto mt-3 block cursor-pointer rounded-2xl bg-[#1b1e27]"
+            className="mx-auto block cursor-pointer rounded-[44px] border-[10px] border-[#0e1016] bg-[#1b1e27]"
             aria-label="큰 미리보기 화면. 누르면 재생하거나 멈춰요"
           />
-          {controls}
+          <div className="mx-auto mt-3 flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-2 [&>div]:mt-0">
+            {controls}
+            <DialogClose
+              aria-label="닫기"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5c6170] hover:bg-[#f0f2f5] hover:text-[#0e1016] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+            >
+              <X className="h-5 w-5" />
+            </DialogClose>
+          </div>
         </DialogContent>
       </Dialog>
       <SfxPicker

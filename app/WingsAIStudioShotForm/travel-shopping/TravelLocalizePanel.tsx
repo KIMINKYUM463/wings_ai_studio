@@ -65,7 +65,7 @@ export function TravelLocalizePanel({
   return (
     <StepCard
       title="해외버전 만들기"
-      description="같은 사진과 순서로 자막, 목소리, 가격표, 게시글을 현지 말로 새로 만들어요. 지금 영상은 그대로 있고 새 프로젝트로 저장돼요."
+      description="같은 사진과 순서로 자막, 목소리, 게시글을 현지 말로 새로 만들어요. 지금 영상은 그대로 있고 새 프로젝트로 저장돼요."
     >
       <ul className="grid gap-2.5 sm:grid-cols-2">
         {TRAVEL_LANGS.map((l) => {

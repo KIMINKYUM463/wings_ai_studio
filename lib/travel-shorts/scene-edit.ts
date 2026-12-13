@@ -1,6 +1,7 @@
 /** 완성 단계의 간단 편집 — 장면 순서·빼기·넣기·길이 (순수 함수) */
 
-import type { TravelScene, TravelScriptVariant } from "@/lib/travel-shorts/types"
+import { lineJoiner } from "./langs.ts"
+import { TRAVEL_NO_VOICE, travelScriptKey, type TravelAudio, type TravelProject, type TravelScene, type TravelScriptVariant } from "./types.ts"
 
 type Variant = TravelScriptVariant
 
@@ -52,4 +53,41 @@ export const restoreScenes = (now: Variant, before: Variant): Variant => ({
 export function sortPhotosByScenes<T extends { id: string }>(photos: T[], scenes: TravelScene[]): T[] {
   const at = new Map(scenes.map((s, i) => [s.photoId, i]))
   return [...photos].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9))
+}
+
+/** 사진 한 장을 적어도 이만큼은 보여 줌 — 이보다 짧으면 정신없이 넘어가고 카메라 움직임도 안 보임 */
+export const CALM_SCENE_SEC = 2.2
+
+/**
+ * 너무 짧은 장면을 옆 장면과 합침: 말은 그대로 이어지고 사진만 더 오래 보여 준 쪽이 남음.
+ * 같은 문장끼리 먼저 합치고, 길이를 직접 고른 장면은 건드리지 않음
+ */
+export function calmScenes(v: Variant, audio: TravelAudio): { variant: Variant; audio: TravelAudio } {
+  if (audio.sceneTimes.length !== v.scenes.length) return { variant: v, audio }
+  const items = v.scenes.map((scene, i) => ({ scene, start: audio.sceneTimes[i]![0], end: audio.sceneTimes[i]![1] }))
+  const len = (i: number) => items[i]!.end - items[i]!.start
+  // 앞 장면(i)에서 문장이 끝나면 다른 이야기라 뒤로 미룸
+  const cost = (i: number, other: number) =>
+    !items[other] || items[other]!.scene.sec ? Infinity : len(other) + (/[.?!…~。！？]\s*$/.test(items[Math.min(i, other)]!.scene.line) ? 1.5 : 0)
+  for (;;) {
+    const short = items.map((_, i) => i).filter((i) => len(i) < CALM_SCENE_SEC && !items[i]!.scene.sec && Math.min(cost(i, i - 1), cost(i, i + 1)) < Infinity)
+    if (!short.length) break
+    const i = short.reduce((a, b) => (len(b) < len(a) ? b : a))
+    const at = cost(i, i - 1) < cost(i, i + 1) ? i - 1 : i
+    const [a, b] = [items[at]!, items[at + 1]!]
+    const lines = [a.scene.line.trim(), b.scene.line.trim()].filter(Boolean)
+    const keep = len(at) >= len(at + 1) ? a.scene : b.scene
+    items.splice(at, 2, { scene: { ...keep, line: lines.join(lineJoiner(lines.join(""))) }, start: a.start, end: b.end })
+  }
+  const variant = { ...v, scenes: items.map((x) => x.scene) }
+  return { variant, audio: { ...audio, sceneTimes: items.map((x) => [x.start, x.end]), scriptKey: travelScriptKey(variant) } }
+}
+
+/** 새로 만든 목소리를 프로젝트에 넣으면서 짧은 장면을 합침 (그 사이 대본이 바뀌었으면 소리만 넣음) */
+export function withCalmAudio(p: TravelProject, audio: TravelAudio): TravelProject {
+  const at = p.variants[p.selectedVariant] ? p.selectedVariant : 0
+  const now = p.variants[at]
+  if (!now || p.voice.voiceId === TRAVEL_NO_VOICE || audio.scriptKey !== travelScriptKey(now)) return { ...p, audio }
+  const calm = calmScenes(now, audio)
+  return { ...p, audio: calm.audio, variants: p.variants.map((v, i) => (i === at ? calm.variant : v)), photos: sortPhotosByScenes(p.photos, calm.variant.scenes) }
 }

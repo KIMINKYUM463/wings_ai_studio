@@ -10,6 +10,7 @@ import { GEMINI_VOICES } from "@/lib/wings-shopping-v2/tts/gemini-voices";
 import { VOICE_PREVIEW_BGM_OPTIONS } from "@/lib/shotform-factory-voice-preview-bgm";
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers";
 import { buildTravelAudio, revokeIfBlob } from "@/lib/travel-shorts/audio";
+import { withCalmAudio } from "@/lib/travel-shorts/scene-edit";
 import {
   DEFAULT_TRAVEL_VOICE,
   TRAVEL_LENGTH_PRESETS,
@@ -67,7 +68,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
     setError("");
     try {
       const audio = await buildTravelAudio(variant, voice, setBusy);
-      update((p) => ({ ...p, audio }));
+      update((p) => withCalmAudio(p, audio));
     } catch (e) {
       setError(e instanceof Error ? e.message : "음성 생성 실패");
     } finally {
@@ -80,7 +81,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
 
   return (
     <StepCard
-      eyebrow="4단계 · 음성"
+      eyebrow="5단계 · 음성"
       title="목소리·배경음"
       description="장면마다 따로 읽은 뒤 이어 붙여서, 자막과 사진이 목소리에 딱 맞춰 넘어갑니다."
     >

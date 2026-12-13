@@ -6,7 +6,7 @@ import type {
   TravelPhotoRole,
   TravelPublishMeta,
 } from "@/lib/travel-shorts/types"
-import { STAY_PROOF_PATTERN, TRAVEL_HOOK_ANGLES, TRAVEL_MAX_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
+import { STAY_PROOF_PATTERN, TRAVEL_HOOK_ANGLES, TRAVEL_MAX_PHOTOS, TRAVEL_PICK_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
 import { fetchCoupangTravelProduct } from "@/lib/travel-shorts/coupang-travel"
 import {
   MAY_POLISH_PROMPT,
@@ -586,7 +586,7 @@ async function pickPhotos(body: PickPhotosBody, keys: AiKeys) {
   if (n < 2 || !body.sheet?.startsWith("data:image/")) return NextResponse.json({ error: "사진이 없습니다." }, { status: 400 })
   const raw = await callAi(
     keys,
-    [{ role: "user", content: [{ type: "text", text: PHOTO_PICK_PROMPT(n, TRAVEL_MAX_PHOTOS) }, { type: "image_url", image_url: { url: body.sheet, detail: "high" } }] }],
+    [{ role: "user", content: [{ type: "text", text: PHOTO_PICK_PROMPT(n, TRAVEL_PICK_PHOTOS) }, { type: "image_url", image_url: { url: body.sheet, detail: "high" } }] }],
     800,
     { pro: true }
   )
@@ -630,7 +630,8 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   const brief = [
     `숙소/상품: ${info.placeName || "(미입력)"}`,
     `지역: ${info.region || "(미입력)"}`,
-    `가격: ${info.priceText || "(없음)"}`,
+    // 가격은 날마다 달라져서, 가격형을 직접 고른 때만 대본에 알려 줌
+    `가격: ${(body.angles?.includes("price") && info.priceText) || "(없음 — 가격 이야기 금지)"}`,
     `사용자가 아는 장점:\n${info.highlights || "(없음)"}`,
     nameRule,
     "",

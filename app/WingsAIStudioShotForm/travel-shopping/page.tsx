@@ -52,6 +52,7 @@ import { TravelPhotosStep } from "./TravelPhotosStep";
 import { TravelPreviewStep } from "./TravelPreviewStep";
 import { TravelScriptStep } from "./TravelScriptStep";
 import { TravelVoiceStep } from "./TravelVoiceStep";
+import { TravelTemplateStep } from "./TravelTemplateStep";
 import {
   ErrorNote,
   assertPhotoOpens,
@@ -73,6 +74,8 @@ function stepDone(project: TravelProject, step: TravelStep): boolean {
       return project.photos.length >= 2;
     case "script":
       return project.variants.length > 0;
+    case "template":
+      return Boolean(project.audio) || project.step === "voice" || project.step === "preview";
     case "voice":
       return Boolean(project.audio);
     case "preview":
@@ -910,6 +913,7 @@ export default function TravelShoppingPage() {
         {project.step === "info" ? <TravelInfoStep {...stepProps} /> : null}
         {project.step === "photos" ? <TravelPhotosStep {...stepProps} /> : null}
         {project.step === "script" ? <TravelScriptStep {...stepProps} /> : null}
+        {project.step === "template" ? <TravelTemplateStep {...stepProps} /> : null}
         {project.step === "voice" ? <TravelVoiceStep {...stepProps} /> : null}
         {project.step === "preview" ? (
           <TravelPreviewStep

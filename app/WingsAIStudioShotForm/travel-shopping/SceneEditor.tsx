@@ -8,6 +8,7 @@ import { buildTravelAudio } from "@/lib/travel-shorts/audio";
 import { drawTravelFrame, type TravelFrameInput } from "@/lib/travel-shorts/render";
 import {
   addScene,
+  calmScenes,
   moveScene,
   patchScene,
   removeScene,
@@ -45,12 +46,15 @@ export function FrameThumb({
   fontTick,
   label,
   className,
+  scale = 1,
 }: {
   input: TravelFrameInput;
   at: number;
   fontTick: number;
   label: string;
   className: string;
+  /** 크게 보여 줄 때 또렷하게 */
+  scale?: number;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -58,7 +62,7 @@ export function FrameThumb({
     if (ctx) drawTravelFrame(ctx, { ...input, videos: undefined }, at);
   }, [input, at, fontTick]);
   return (
-    <canvas ref={ref} width={270} height={480} role="img" aria-label={label} className={className} />
+    <canvas ref={ref} width={270 * scale} height={480 * scale} role="img" aria-label={label} className={className} />
   );
 }
 
@@ -100,6 +104,7 @@ export function SceneEditor({
   const needsAudio = project.audio?.scriptKey !== travelScriptKey(variant);
   const sfxOn = (project.style ?? DEFAULT_TRAVEL_STYLE).sfx;
   const noVoice = project.voice.voiceId === TRAVEL_NO_VOICE;
+  const calm = project.audio && !needsAudio && !noVoice ? calmScenes(variant, project.audio) : null;
   const unused = project.photos.filter((p) => !variant.scenes.some((s) => s.photoId === p.id));
   const locked = disabled || Boolean(busy);
 
@@ -192,6 +197,25 @@ export function SceneEditor({
               </Button>
             ) : null}
           </div>
+        </div>
+      ) : null}
+      {calm && calm.variant.scenes.length < variant.scenes.length ? (
+        <div className="mb-5 rounded-xl border border-[#cfe5e7] bg-[#eef7f8] px-4 py-3" role="status">
+          <p className="text-[15px] leading-relaxed text-[#0e1016]">
+            사진이 빨리 넘어가요. 가장 짧은 장면이 {Math.min(...scenes.map(([a, b]) => b - a)).toFixed(1)}초예요.
+            목소리는 그대로 두고 짧은 장면만 합칠 수 있어요.
+          </p>
+          <Button
+            type="button"
+            className={`${btnInk} mt-3`}
+            disabled={locked}
+            onClick={() => {
+              edit(() => calm.variant);
+              update((p) => ({ ...p, audio: calm.audio }));
+            }}
+          >
+            사진 {calm.variant.scenes.length}장으로 천천히 넘기기
+          </Button>
         </div>
       ) : null}
       <ErrorNote message={error} />

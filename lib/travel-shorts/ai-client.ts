@@ -7,7 +7,7 @@ import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
 import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
-import { DEFAULT_TRAVEL_STYLE, TRAVEL_MAX_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
+import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -133,9 +133,9 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
 
 /** 사진이 많으면 작은 그림을 번호 붙여 한 장에 모아 AI 가 고름. AI 키가 없거나 실패하면 고르게 뽑음 */
 async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<T[]> {
-  if (all.length <= TRAVEL_MAX_PHOTOS) return all
+  if (all.length <= TRAVEL_PICK_PHOTOS) return all
   const list = spreadIndexes(all.length, 60).map((i) => all[i]!)
-  const spread = () => spreadIndexes(all.length, TRAVEL_MAX_PHOTOS).map((i) => all[i]!)
+  const spread = () => spreadIndexes(all.length, TRAVEL_PICK_PHOTOS).map((i) => all[i]!)
   if (!hasTravelAiKey()) return spread()
   try {
     const COLS = 8, W = 220, H = 165
@@ -162,7 +162,7 @@ async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<
       })
     )
     const { picks, bad } = await postTravelApi<{ picks: number[]; bad?: number[] }>({ action: "pickphotos", sheet: canvas.toDataURL("image/jpeg", 0.8), n: list.length })
-    return parsePhotoPicks({ picks, bad }, list.length, TRAVEL_MAX_PHOTOS).map((i) => list[i]!)
+    return parsePhotoPicks({ picks, bad }, list.length, TRAVEL_PICK_PHOTOS).map((i) => list[i]!)
   } catch {
     return spread()
   }

@@ -4,12 +4,13 @@ import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import type { TravelDepth } from "./depth-camera.ts"
 import { subtitleChunks } from "./may/script.ts"
-export type TravelStep = "info" | "photos" | "script" | "voice" | "preview"
+export type TravelStep = "info" | "photos" | "script" | "template" | "voice" | "preview"
 
 export const TRAVEL_STEPS: Array<{ id: TravelStep; label: string; description: string }> = [
   { id: "info", label: "숙소·상품", description: "이름·가격·링크" },
   { id: "photos", label: "사진", description: "업로드·AI 분류" },
   { id: "script", label: "대본", description: "후킹 3안" },
+  { id: "template", label: "템플릿", description: "영상 디자인" },
   { id: "voice", label: "음성", description: "TTS·배경음" },
   { id: "preview", label: "완성", description: "미리보기·내보내기" },
 ]
@@ -155,10 +156,8 @@ export const SEVEN_CUT_SLOTS: Array<{ role: TravelPhotoRole; count: number }> = 
 ]
 export const SEVEN_CUT_SIZE = 7
 /** 7장 공식 대본 3안: 안티형 · 감각몰입형 · 타깃저격형 */
-/** 인스타 여행 릴스에서 많이 쓰는 훅 순서 (해외비교·공감·안티). 가격을 넣었으면 첫 안은 가격형 */
-export function sevenCutAngles(info: { priceText: string }): TravelAngle[] {
-  return info.priceText.trim() ? ["price", "compare", "empathy"] : ["compare", "empathy", "anti"]
-}
+/** 인스타 여행 릴스에서 많이 쓰는 훅 순서 (해외비교·공감·안티) */
+export const SEVEN_CUT_ANGLES: TravelAngle[] = ["compare", "empathy", "anti"]
 
 /**
  * 7장 공식으로 고르고 순서를 정함: 물놀이 2컷으로 시작 → 여기만의 공간 → 객실 → 남은 물놀이로 마무리.
@@ -202,10 +201,9 @@ export function mergeImportedInfo(current: TravelInfo, imported: Partial<TravelI
 }
 
 /** 입력한 정보로 먼저 골라 둘 훅 3개 */
-export function recommendHookAngles(info: Pick<TravelInfo, "priceText" | "highlights" | "hideName">): TravelAngle[] {
+export function recommendHookAngles(info: Pick<TravelInfo, "highlights" | "hideName">): TravelAngle[] {
   const picks: TravelAngle[] = []
   if (STAY_PROOF_PATTERN.test(info.highlights)) picks.push("proof")
-  if (info.priceText.trim()) picks.push("price")
   picks.push(info.hideName ? "curiosity" : "twist", "condition", "secret")
   return [...new Set(picks)].slice(0, 3)
 }
@@ -304,7 +302,7 @@ export type TravelProject = {
 export type TravelLookId = "clean" | "jinny" | "runbi" | "may" | "emotional" | "deal" | "luxury"
 
 export const TRAVEL_LOOKS: Array<{ id: TravelLookId; label: string; description: string }> = [
-  { id: "clean", label: "클린 릴스형", description: "굵은 고딕 · 부드러운 그림자 · 가격표·진행바 없이 깔끔" },
+  { id: "clean", label: "클린 릴스형", description: "굵은 고딕 · 부드러운 그림자 · 진행바 없이 깔끔" },
   { id: "deal", label: "가성비 특가", description: "굵은 고딕 · 외곽선 · 밀어내는 전환" },
   { id: "emotional", label: "감성 스테이", description: "명조체 · 페이드 · 느린 카메라" },
   { id: "luxury", label: "럭셔리 호캉스", description: "얇은 고딕 · 골드 · 와이프 전환" },
@@ -337,7 +335,7 @@ export type TravelStyle = {
   captionScale?: number
   captionY?: number
   captionColor?: string
-  /** 상단 둘째 줄·가격표 색. 빈 문자열 = 스타일 기본색 */
+  /** 상단 둘째 줄 색. 빈 문자열 = 스타일 기본색 */
   accent: string
   /** 화면 아래 채널 이름 (예: @trip.wings). 빈 문자열 = 안 넣음 */
   handle: string
@@ -422,6 +420,8 @@ export const DEFAULT_TRAVEL_VOICE: TravelVoiceSettings = {
 }
 
 export const TRAVEL_MAX_PHOTOS = 10
+/** 링크에서 자동으로 고를 사진 수 — 20초 안팎 영상에서 한 장이 2~3초씩 보임 */
+export const TRAVEL_PICK_PHOTOS = 8
 
 export function newTravelProject(name: string): TravelProject {
   const now = Date.now()

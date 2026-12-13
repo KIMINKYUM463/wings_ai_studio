@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addScene, moveScene, patchScene, removeScene, restoreScenes, sortPhotosByScenes } from "../../lib/travel-shorts/scene-edit.ts"
+import { addScene, calmScenes, moveScene, patchScene, removeScene, restoreScenes, sortPhotosByScenes } from "../../lib/travel-shorts/scene-edit.ts"
 import { onlyCaptionsChanged, travelScriptKey, withSceneSecs, type TravelScriptVariant } from "../../lib/travel-shorts/types.ts"
 
 const v = {
@@ -43,4 +43,20 @@ test("자막 글만 고쳤을 때만 목소리를 그대로 쓸 수 있다", () 
   assert.equal(onlyCaptionsChanged(audio, removeScene(v, 2)), false)
   assert.equal(onlyCaptionsChanged(audio, patchScene(v, 1, { sec: 3 })), false)
   assert.equal(onlyCaptionsChanged(null, v), false)
+})
+
+test("짧은 장면 합치기: 말과 전체 길이는 그대로, 같은 문장끼리, 한 장이 2.2초 이상", () => {
+  const lines = ["통창 너머로", "바다가 보여요.", "사우나에서", "몸 녹이고", "수영도 해요."]
+  const secs = [1, 1.5, 0.8, 1.6, 3]
+  let t = 0
+  const times = secs.map((s) => [t, (t += s)] as [number, number])
+  const five = { ...v, scenes: lines.map((line, i) => ({ photoId: "abcde"[i]!, line, motion: "rise" })) } as TravelScriptVariant
+  const calm = calmScenes(five, { blob: new Blob(), durationSec: t, sceneTimes: times, scriptKey: travelScriptKey(five) })
+  assert.deepEqual(calm.variant.scenes.map((s) => s.line), ["통창 너머로 바다가 보여요.", "사우나에서 몸 녹이고", "수영도 해요."])
+  assert.equal(ids(calm.variant), "bde")
+  assert.ok(calm.audio.sceneTimes.every(([a, b]) => b - a >= 2.2))
+  assert.equal(calm.audio.sceneTimes.at(-1)![1], t)
+  assert.equal(calm.audio.scriptKey, travelScriptKey(calm.variant))
+  const fixed = { ...five, scenes: five.scenes.map((s) => ({ ...s, sec: 1 })) }
+  assert.equal(calmScenes(fixed, { blob: new Blob(), durationSec: t, sceneTimes: times, scriptKey: "" }).variant.scenes.length, 5)
 })

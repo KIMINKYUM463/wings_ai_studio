@@ -75,7 +75,7 @@ type Look = {
   transition: "fade" | "cut" | "slide" | "wipe"
   /** 카메라 움직임 배율 */
   camera: number
-  /** true = 진행바·가격표·지역 칩·끝 댓글 카드 없이 자막만 (클린 릴스형) */
+  /** true = 진행바·지역 칩·끝 댓글 카드 없이 자막만 (클린 릴스형) */
   minimal?: boolean
   /** true = '광고'를 오른쪽 위 작은 글씨로 */
   adCorner?: boolean
@@ -596,7 +596,7 @@ function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: num
   ctx.restore()
 }
 
-/** 광고 표시·지역·가격표 글꼴 (일본어·중국어는 한자가 있는 글꼴로) */
+/** 광고 표시·지역 글꼴 (일본어·중국어는 한자가 있는 글꼴로) */
 const uiFont = (langId?: string) => getTravelLang(langId)?.font ?? FONT
 
 /** 오른쪽 위 작은 '광고' 글씨 (인스타 여행 계정들이 쓰는 방식) */
@@ -694,25 +694,6 @@ function drawCaption(
     const y = (i - (rows.length - 1) / 2) * lineH
     lookText(ctx, row, 0, y, look.color, look, u)
   })
-  ctx.restore()
-}
-
-function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number, accent = ACCENT, langId?: string) {
-  const H = ctx.canvas.height
-  ctx.font = `900 ${44 * u}px ${uiFont(langId)}`
-  const w = ctx.measureText(price).width + 48 * u
-  const x = 40 * u
-  const y = H * 0.745
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(-0.04)
-  roundRect(ctx, 0, 0, w, 76 * u, 16 * u)
-  ctx.fillStyle = accent
-  ctx.fill()
-  ctx.fillStyle = "#111827"
-  ctx.textAlign = "left"
-  ctx.textBaseline = "middle"
-  ctx.fillText(price, 24 * u, 40 * u)
   ctx.restore()
 }
 
@@ -874,7 +855,6 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   drawCaption(ctx, scene.line, since, u, look, end - start, isLast)
   if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
-  if (full && info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent, input.style?.lang)
   if (!isLast) return
   if (input.ending === undefined) {
     if (full && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u, input.style?.lang)
@@ -898,7 +878,6 @@ export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: Travel
   const look = lookOf(input.style)
   drawHeadline(ctx, input.variant.headline, u, true, look)
   if (input.adLabel) drawAdBadge(ctx, u, 0, 44, input.style?.lang)
-  if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u, look.accent, input.style?.lang)
 }
 
 /** 썸네일용으로 고른 문구·사진·글꼴을 끼운 입력 (고른 사진이 첫 장면 자리로) */
@@ -923,6 +902,7 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
   const input = coverInput(source)
   const coverFont = source.style?.coverFont ? FONT_CHOICES[source.style.coverFont] : undefined
   const first = input.variant.scenes[0]
+  // 가격은 날마다 달라져서, 가격을 앞세운 썸네일(가격 강조·탑승권)을 고른 때만 넣음
   const price = input.info.priceText.trim()
   if (!first || cover === "auto" || cover === "custom" || (cover === "price" && !price)) return drawTravelThumbnail(ctx, input)
   const W = ctx.canvas.width
@@ -983,7 +963,6 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
     ctx.fill()
     text(h1, W / 2, H * 0.745, 62, { weight: 800, color: "#111827", maxW: 0.78 })
     text(h2, W / 2, H * 0.815, 84, { color: "#0a7c86", maxW: 0.78 })
-    text(price, W / 2, H * 0.858, 40, { weight: 700, color: "#4b5563", maxW: 0.78 })
   } else if (cover === "price") {
     photo(0, 0, W, H)
     shade(0.4)
@@ -996,7 +975,6 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
     photo(60 * u, 60 * u, W - 120 * u, H * 0.7)
     text(h1, W / 2, H * 0.825, 64, { weight: 700, color: "#111827" })
     text(h2, W / 2, H * 0.895, 96, { color: "#111827" })
-    text(price, W / 2, H * 0.945, 42, { weight: 700, color: "#0a7c86" })
   } else if (cover === "split") {
     ctx.fillStyle = "#0e1016"
     ctx.fillRect(0, 0, W, H)
@@ -1005,7 +983,6 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
     ctx.fillRect(80 * u, H * 0.655, 96 * u, 8 * u)
     text(h1, 80 * u, H * 0.74, 72, { weight: 800, align: "left", maxW: 0.84 })
     text(h2, 80 * u, H * 0.82, 104, { color: look.accent, align: "left", maxW: 0.84 })
-    text(price, 80 * u, H * 0.875, 44, { weight: 700, color: "#c9ced8", align: "left" })
   } else if (isExtraCover(cover)) {
     const pics = input.variant.scenes.flatMap((s) => {
       const img = input.images.get(s.photoId)

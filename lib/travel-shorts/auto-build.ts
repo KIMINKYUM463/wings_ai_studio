@@ -9,7 +9,8 @@ import {
 } from "@/lib/travel-shorts/ai-client"
 import { animateTravelPhotos } from "@/lib/travel-shorts/animate"
 import { buildTravelAudio } from "@/lib/travel-shorts/audio"
-import { DEFAULT_TRAVEL_STYLE, TRAVEL_NO_VOICE, sevenCutAngles, type TravelPhoto, type TravelProject } from "@/lib/travel-shorts/types"
+import { withCalmAudio } from "@/lib/travel-shorts/scene-edit"
+import { DEFAULT_TRAVEL_STYLE, SEVEN_CUT_ANGLES, TRAVEL_NO_VOICE, type TravelPhoto, type TravelProject } from "@/lib/travel-shorts/types"
 
 export const AUTO_BUILD_STAGES = [
   { id: "import", label: "숙소 정보·사진 불러오기" },
@@ -79,7 +80,7 @@ export async function autoBuildFromCoupang(
   if (!variant) return stop("대본이 비어 있습니다.")
   try {
     const audio = await buildTravelAudio(variant, project.voice, (detail) => hooks.onStage("voice", detail))
-    commit({ ...project, audio, step: "preview" })
+    commit({ ...withCalmAudio(project, audio), step: "preview" })
   } catch (e) {
     return stop(`음성 단계에서 멈췄어요: ${e instanceof Error ? e.message : "음성 생성 실패"}`)
   }
@@ -173,7 +174,7 @@ export async function autoBuildFromPhotos(
 
   hooks.onStage("script")
   try {
-    const generated = await generateTravelScripts(project, sevenCutAngles(project.info))
+    const generated = await generateTravelScripts(project, SEVEN_CUT_ANGLES)
     commit({ ...project, ...generated, selectedVariant: 0, step: "voice" })
   } catch (e) {
     commit({ ...project, step: "script" })
@@ -184,7 +185,7 @@ export async function autoBuildFromPhotos(
   if (!variant) return stop("대본이 비어 있습니다.")
   try {
     const audio = await buildTravelAudio(variant, project.voice, (detail) => hooks.onStage("voice", detail))
-    commit({ ...project, audio, step: "preview" })
+    commit({ ...withCalmAudio(project, audio), step: "preview" })
   } catch (e) {
     return stop(`음성 단계에서 멈췄어요: ${e instanceof Error ? e.message : "음성 생성 실패"}`)
   }
