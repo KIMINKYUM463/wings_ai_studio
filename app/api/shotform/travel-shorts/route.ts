@@ -6,7 +6,7 @@ import type {
   TravelPhotoRole,
   TravelPublishMeta,
 } from "@/lib/travel-shorts/types"
-import { STAY_PROOF_PATTERN, TRAVEL_HOOK_ANGLES, TRAVEL_MAX_PHOTOS, TRAVEL_PICK_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
+import { STAY_PROOF_PATTERN, TRAVEL_HOOK_ANGLES, TRAVEL_MAX_HASHTAGS, TRAVEL_MAX_PHOTOS, TRAVEL_PICK_PHOTOS, TRAVEL_PHOTO_ROLES } from "@/lib/travel-shorts/types"
 import { fetchCoupangTravelProduct } from "@/lib/travel-shorts/coupang-travel"
 import {
   MAY_POLISH_PROMPT,
@@ -178,7 +178,7 @@ const PUBLISH_SYSTEM = `너는 한국 인스타그램 릴스·유튜브 쇼츠 �
   4) 빈 줄 뒤 "숙소 정보가 궁금하시면 아무 댓글이나 남겨주세요. DM으로 바로 보내드려요"
   5) "팔로우가 안 되어 있으면 DM이 안 갈 수 있어요"
   6) "급하시면 프로필 링크에서 바로 확인하세요"
-- hashtags: # 없이 7개, 이 순서로: 계절+대상+여행, 핵심 시설, 대상+숙소, 둘째 시설, 셋째 시설, 도 단위 권역+여행(숙소 정보에 지역이 있을 때만, 없으면 국내여행), 계절+숙소 유형 (예: 겨울가족여행, 온수풀, 가족숙소, 노천탕, 키즈풀, 강원도여행, 겨울풀빌라). 시·군 이름과 숙소 이름은 태그로 쓰지 않는다. 「힐링·감성」 금지
+- hashtags: # 없이 5개, 이 순서로: 계절+대상+여행, 핵심 시설, 대상+숙소, 둘째 시설, 도 단위 권역+여행(숙소 정보에 지역이 있을 때만, 없으면 국내여행) (예: 겨울가족여행, 온수풀, 가족숙소, 노천탕, 강원도여행). 시·군 이름과 숙소 이름은 태그로 쓰지 않는다. 「힐링·감성」 금지
 - commentKeyword: 댓글로 받을 2자 이내 단어 — 대본의 핵심 소구점에서 (예: 온천, 풀). 지명 금지. 맞는 말이 없으면 '예약'
 사용자 메모에 없는 사실은 지어내지 않는다.
 JSON만 출력: {"titles":[],"caption":"","hashtags":[],"commentKeyword":""}`
@@ -371,7 +371,7 @@ async function writePublish(apiKey: AiKeys, brief: string): Promise<TravelPublis
     hashtags: (Array.isArray(pub.hashtags) ? pub.hashtags : [])
       .map((t) => str(t, 30).replace(/^#/, "").replace(/\s+/g, ""))
       .filter((t) => t && !BANNED_TAG.test(t))
-      .slice(0, 12),
+      .slice(0, TRAVEL_MAX_HASHTAGS),
     commentKeyword: str(pub.commentKeyword, 8) || "링크",
   }
 }
@@ -489,7 +489,7 @@ async function writeCover(apiKey: AiKeys, ref: string, script: string, features:
 /** 대본이 가격을 말할 때만 캡션·썸네일 문구에도 가격을 알려 줌 */
 const saysPrice = (script: string) => /\d\s*(천|만)?\s*원/.test(script)
 
-/** 릴스 캡션 (maystudio writeCaption): 💙 훅 / 요약 / ✔ 3줄 / 마무리 / 📌⚠️ 고정 줄 + 해시태그 7개 */
+/** 릴스 캡션 (maystudio writeCaption): 💙 훅 / 요약 / ✔ 3줄 / 마무리 / 📌⚠️ 고정 줄 + 해시태그 5개 */
 async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo): Promise<{ caption: string; hashtags: string[] } | null> {
   const user = [
     `[대본]\n${script}`,
@@ -526,7 +526,7 @@ async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo)
     "",
     ...commentLines(),
   ]
-  const hashtags = a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter((t) => t && !BANNED_TAG.test(t)).slice(0, 7)
+  const hashtags = a.hashtags.map((t) => t.replace(/^#+/, "").replace(/\s/g, "")).filter((t) => t && !BANNED_TAG.test(t)).slice(0, TRAVEL_MAX_HASHTAGS)
   const caption = lines.slice(0, -commentLines().length).map((l) => notVisitedTone(l, info.visited)).concat(commentLines())
   return { caption: caption.join("\n").replace(/\n{3,}/g, "\n\n").trim(), hashtags }
 }

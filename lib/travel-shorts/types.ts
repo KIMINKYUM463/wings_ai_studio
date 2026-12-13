@@ -422,6 +422,8 @@ export const DEFAULT_TRAVEL_VOICE: TravelVoiceSettings = {
 export const TRAVEL_MAX_PHOTOS = 10
 /** 링크에서 자동으로 고를 사진 수 — 20초 안팎 영상에서 한 장이 2~3초씩 보임 */
 export const TRAVEL_PICK_PHOTOS = 8
+/** 인스타그램이 게시글 하나에 받는 해시태그 수 */
+export const TRAVEL_MAX_HASHTAGS = 5
 
 export function newTravelProject(name: string): TravelProject {
   const now = Date.now()

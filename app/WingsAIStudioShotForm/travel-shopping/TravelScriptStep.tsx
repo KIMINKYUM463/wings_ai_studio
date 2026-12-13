@@ -17,6 +17,7 @@ import {
   TRAVEL_NO_VOICE,
   TRAVEL_ANGLE_LABELS,
   TRAVEL_HOOK_ANGLES,
+  TRAVEL_MAX_HASHTAGS,
   recommendHookAngles,
   type TravelAngle,
   type TravelPublishMeta,
@@ -60,14 +61,15 @@ function HashtagInput({
       id={id}
       value={text}
       onChange={(e) => setText(e.target.value)}
-      onBlur={() =>
-        onCommit(
-          text
-            .split(/[\s,]+/)
-            .map((h) => h.replace(/^#+/, ""))
-            .filter(Boolean),
-        )
-      }
+      onBlur={() => {
+        const next = text
+          .split(/[\s,]+/)
+          .map((h) => h.replace(/^#+/, ""))
+          .filter(Boolean)
+          .slice(0, TRAVEL_MAX_HASHTAGS);
+        setText(next.map((h) => `#${h}`).join(" "));
+        onCommit(next);
+      }}
       className={inputClass}
     />
   );
@@ -384,7 +386,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
               </div>
               <div>
                 <Label htmlFor="script-hashtags" className={labelClass}>
-                  해시태그 (띄어쓰기로 구분)
+                  해시태그 (띄어쓰기로 구분, 인스타 기준 {TRAVEL_MAX_HASHTAGS}개까지)
                 </Label>
                 <HashtagInput
                   id="script-hashtags"

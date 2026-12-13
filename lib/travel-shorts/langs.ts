@@ -105,7 +105,7 @@ Rules:
 - Keep only facts in the source. Never invent facilities, prices, rankings or a personal visit. Do not mention the price in "lines".
 - "headline": two very short on-screen lines (max 22 Latin letters or 9 Japanese/Chinese characters each).
 - "region": the place name a foreign traveller would recognise, written in ${lang.english} (in English it would be "Namhae, Korea").
-- "titles": 3 post titles. "caption": post text, 3 to 6 short lines, no links. "hashtags": 8 to 12 tags people in that market search, without #.
+- "titles": 3 post titles. "caption": post text, 3 to 6 short lines, no links. "hashtags": exactly 5 tags people in that market search, without #.
 - "keyword": one short word people can comment, like LINK (max 10 characters).
 - No emoji in "lines" and "headline" (they are read aloud or drawn on video).
 
@@ -130,7 +130,7 @@ export function parseLocalized(raw: unknown, count: number, lang?: TravelLangId)
     region: text(o.region, 40),
     titles: list(o.titles, 3, 100),
     caption: text(o.caption, 1500),
-    hashtags: list(o.hashtags, 12, 40).map((h) => h.replace(/^#|\s/g, "")),
+    hashtags: list(o.hashtags, 5, 40).map((h) => h.replace(/^#|\s/g, "")),
     keyword: text(o.keyword, 12) || "LINK",
   }
 }

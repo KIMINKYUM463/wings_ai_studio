@@ -29,6 +29,7 @@ test("외국어 버전: 가격은 금액 그대로, 줄 수가 다르거나 한�
   assert.equal(localPrice("1박 134,000원~", ja), "1泊 ₩134,000〜")
   assert.equal(localPrice("특가 문의", ja), "")
   const ok = { headline: ["A", "B"], lines: ["One.", "Two."], region: "Korea", titles: ["t"], caption: "c", hashtags: ["#k orea"], keyword: "" }
+  assert.equal(parseLocalized({ ...ok, hashtags: ["a", "b", "c", "d", "e", "f", "g"] }, 2)?.hashtags.length, 5)
   assert.deepEqual([parseLocalized(ok, 2)?.hashtags, parseLocalized(ok, 2)?.keyword], [["korea"], "LINK"])
   assert.equal(parseLocalized(ok, 3), null)
   assert.equal(parseLocalized({ ...ok, lines: ["One.", "바다"] }, 2), null)

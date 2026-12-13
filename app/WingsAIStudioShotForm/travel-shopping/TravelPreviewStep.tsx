@@ -55,6 +55,7 @@ import {
   TRAVEL_CAPTION_Y,
   TRAVEL_FONTS,
   TRAVEL_LOOKS,
+  TRAVEL_MAX_HASHTAGS,
   selectedTravelScript,
   travelScriptKey,
   type TravelStyle,
@@ -590,7 +591,7 @@ export function TravelPreviewStep({
   }
 
   const pub = project.publish;
-  const hashtags = pub?.hashtags.map((h) => `#${h}`).join(" ") ?? "";
+  const hashtags = pub?.hashtags.slice(0, TRAVEL_MAX_HASHTAGS).map((h) => `#${h}`).join(" ") ?? "";
   const lang = getTravelLang(style.lang);
   const disclosure = lang?.disclosure ?? TRAVEL_AFFILIATE_DISCLOSURE;
   const postText = [pub?.caption, hashtags, disclosure]
