@@ -1,5 +1,6 @@
 // maystudio 8cb9f02 src/lib/server/reel-collector.ts + src/lib/server/stay-map-live.ts 에서 가져옴 (서버 전용)
 import fs from "node:fs/promises"
+import { readFileSync } from "node:fs"
 import path from "node:path"
 import { tikhubApiKey } from "@/lib/wings-shopping-v2/tikhub-key"
 import {
@@ -77,8 +78,7 @@ export async function findIgUser(token: string, fetchImpl: Fetch = fetch): Promi
 
 /** 메타 Business Discovery: 공개 비즈니스·크리에이터 계정의 최근 25개 게시물 (무료, 시간당 호출 한도 있음) */
 async function discoverMeta(account: string, fetchImpl: Fetch): Promise<DiscoveredMedia[]> {
-  const token = process.env.TRAVEL_REELS_META_TOKEN!.trim()
-  const igUserId = process.env.TRAVEL_REELS_IG_USER_ID!.trim()
+  const { token, igUserId } = metaCreds()!
   const ask = (fields: string) =>
     graph<{ business_discovery?: { media?: { data?: DiscoveredMedia[] } } }>(
       igUserId,
@@ -102,8 +102,37 @@ async function discoverTikhub(account: string, fetchImpl: Fetch): Promise<Discov
   return tikhubItems(await res.json()).map(mediaFromTikhub).filter((m): m is DiscoveredMedia => m !== null)
 }
 
+const META_FILE = path.join(process.cwd(), "data", "travel-reels-meta.json")
+type MetaCreds = { token: string; igUserId: string; username?: string; savedAt?: string }
+
+/** 메타 연결: 환경변수 → 화면에서 붙여 넣어 저장한 파일 순 */
+function metaCreds(): MetaCreds | null {
+  const token = process.env.TRAVEL_REELS_META_TOKEN?.trim()
+  const igUserId = process.env.TRAVEL_REELS_IG_USER_ID?.trim()
+  if (token && igUserId) return { token, igUserId }
+  try {
+    const saved = JSON.parse(readFileSync(META_FILE, "utf8")) as MetaCreds
+    return saved.token && saved.igUserId ? saved : null
+  } catch {
+    return null
+  }
+}
+
+/** 화면에서 붙여 넣은 메타 토큰 확인 → 인스타 계정 찾아 서버에만 저장 (토큰은 다시 내보내지 않음) */
+export async function connectMeta(token: string): Promise<{ username: string }> {
+  const ig = await findIgUser(token.trim())
+  await fs.mkdir(path.dirname(META_FILE), { recursive: true })
+  await fs.writeFile(META_FILE, JSON.stringify({ token: token.trim(), igUserId: ig.id, username: ig.username, savedAt: new Date().toISOString() }), { mode: 0o600 })
+  return { username: ig.username }
+}
+
+export function metaAccount(): { username: string; savedAt?: string } | null {
+  const c = metaCreds()
+  return c ? { username: c.username ?? "", savedAt: c.savedAt } : null
+}
+
 export function reelSource(): "meta" | "tikhub" | "none" {
-  if (process.env.TRAVEL_REELS_META_TOKEN?.trim() && process.env.TRAVEL_REELS_IG_USER_ID?.trim()) return "meta"
+  if (metaCreds()) return "meta"
   return tikhubApiKey() ? "tikhub" : "none"
 }
 

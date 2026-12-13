@@ -31,6 +31,36 @@ export function HotReels({ onPickStay }: { onPickStay?: (name: string) => void }
   const [sort, setSort] = useState<SortKey>("ph");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
+  const [meta, setMeta] = useState<{ username: string } | null>(null);
+  const [token, setToken] = useState("");
+
+  const loadMeta = () =>
+    fetch("/api/shotform/travel-shorts/reels?view=status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { meta?: { username: string } | null } | null) => setMeta(d?.meta ?? null))
+      .catch(() => undefined);
+
+  // 메타 토큰은 서버에만 저장 (브라우저에 남기지 않음)
+  const connect = async () => {
+    setBusy(true);
+    setNote("");
+    try {
+      const res = await fetch("/api/shotform/travel-shorts/reels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "connect", token }),
+      });
+      const d = (await res.json().catch(() => ({}))) as { username?: string; error?: string };
+      if (!res.ok) setNote(d.error ?? "연결하지 못했어요.");
+      else {
+        setToken("");
+        setNote(`@${d.username} 계정으로 연결했어요. 이제 무료로 모아요.`);
+        await loadMeta();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const load = () =>
     fetch("/api/shotform/travel-shorts/reels", { cache: "no-store" })
@@ -39,6 +69,7 @@ export function HotReels({ onPickStay }: { onPickStay?: (name: string) => void }
       .catch(() => setFeed({ at: "", snaps: 0, items: [] }));
   useEffect(() => {
     void load();
+    void loadMeta();
   }, []);
 
   const collect = async () => {
@@ -99,6 +130,31 @@ export function HotReels({ onPickStay }: { onPickStay?: (name: string) => void }
           </button>
         ))}
       </div>
+      <details className="mt-3 text-sm">
+        <summary className="cursor-pointer text-[13px] text-[#5c6170]">
+          {meta ? `인스타 연결됨 · @${meta.username} (무료 수집)` : "인스타(메타) 연결하기 — 무료로 모으기"}
+        </summary>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <label htmlFor="meta-token" className="sr-only">메타 액세스 토큰</label>
+          <input
+            id="meta-token"
+            type="password"
+            autoComplete="off"
+            value={token}
+            onChange={(e) => setToken(e.target.value)}
+            placeholder="메타 액세스 토큰 붙여 넣기"
+            className="min-w-0 flex-1 rounded-lg border border-[#d5d9e0] px-3 py-1.5 text-[13px]"
+          />
+          <button
+            type="button"
+            onClick={() => void connect()}
+            disabled={busy || !token.trim()}
+            className="rounded-lg bg-[#0a7c86] px-3 py-1.5 text-[13px] font-semibold text-white disabled:opacity-50"
+          >
+            {meta ? "토큰 바꾸기" : "연결"}
+          </button>
+        </div>
+      </details>
       {note ? <p className="mt-2 text-sm text-[#a86a00]">{note}</p> : null}
       {!feed ? (
         <p className="mt-4 text-sm text-[#5c6170]">불러오는 중…</p>

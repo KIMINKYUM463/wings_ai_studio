@@ -9,8 +9,7 @@ import {
   liveStays,
   loadReelStore,
   reelSource,
-  watchedAccounts,
-} from "@/lib/travel-shorts/reel-collector"
+  watchedAccounts, connectMeta, metaAccount } from "@/lib/travel-shorts/reel-collector"
 import type { ReelStore } from "@/lib/travel-shorts/reels"
 
 export const runtime = "nodejs"
@@ -19,6 +18,7 @@ export const maxDuration = 300
 
 const status = (store: ReelStore) => ({
   source: reelSource(),
+  meta: metaAccount(),
   reels: Object.keys(store.reels).length,
   runs: store.runs,
   lastRun: store.lastRun ?? null,
@@ -60,7 +60,15 @@ export async function GET(request: Request) {
  * POST { action: "connect" }  TRAVEL_REELS_META_TOKEN 으로 인스타 계정 id 찾기 (TRAVEL_REELS_IG_USER_ID 에 넣을 값)
  */
 export async function POST(request: Request) {
-  const body = (await request.json().catch(() => ({}))) as { action?: string; accounts?: string }
+  const body = (await request.json().catch(() => ({}))) as { action?: string; accounts?: string; token?: string }
+  // 화면에서 붙여 넣은 메타 토큰: 메타에 확인돼야만 저장됨 (가짜 토큰은 저장 안 됨)
+  if (body.action === "connect" && typeof body.token === "string" && body.token.trim()) {
+    try {
+      return NextResponse.json(await connectMeta(body.token))
+    } catch (error) {
+      return NextResponse.json({ error: error instanceof Error ? error.message : String(error) }, { status: 400 })
+    }
+  }
   if (!isAuthorized(request)) {
     // 화면의 「새로 모으기」: 유료 호출이라 간격(기본 3시간)이 지났을 때만 수집 → 누가 눌러도 비용 상한이 정해짐
     if (body.action !== "collect") return NextResponse.json({ error: "권한이 없어요." }, { status: 401 })
