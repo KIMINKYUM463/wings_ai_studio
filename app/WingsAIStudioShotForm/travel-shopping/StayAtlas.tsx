@@ -354,6 +354,7 @@ export function StayAtlas({
               </div>
             </div>
             <HotReels
+              stays={stays ?? undefined}
               onPickStay={(name) => {
                 const s = stays?.find((x) => x.name === name);
                 if (s) pick(s);
