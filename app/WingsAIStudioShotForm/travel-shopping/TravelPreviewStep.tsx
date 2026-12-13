@@ -38,10 +38,12 @@ import {
   loadTravelVideos,
   prepareTravelSfx,
   recordTravelVideo,
+  sceneIndexAt,
   travelCaptionY,
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render";
+import { getTravelLang } from "@/lib/travel-shorts/langs";
 import { travelSfxPlan } from "@/lib/travel-shorts/sfx-plan";
 import {
   DEFAULT_TRAVEL_STYLE,
@@ -67,8 +69,12 @@ import {
 } from "./travel-ui";
 import { CoverPanel } from "./CoverPanel";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
+import { TravelLocalizePanel } from "./TravelLocalizePanel";
+import { TravelTimelineBar } from "./TravelTimelineBar";
 
 const PREVIEW_W = 360;
+const EDIT_TABS = ["장면", "자막 스타일", "썸네일", "움직이는 영상", "업로드", "해외버전"] as const;
+type EditTab = (typeof EDIT_TABS)[number];
 /** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
 const CAPTION_SHOWN_SEC = 0.5;
 
@@ -110,7 +116,10 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
 export function TravelPreviewStep({
   project,
   update,
-}: Omit<TravelStepProps, "onNext">) {
+  onOpenProject,
+}: Omit<TravelStepProps, "onNext"> & { onOpenProject: (id: string) => void }) {
+  const [tab, setTab] = useState<EditTab>("장면");
+  const [sfxAt, setSfxAt] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const rafRef = useRef(0);
@@ -526,20 +535,22 @@ export function TravelPreviewStep({
 
   const pub = project.publish;
   const hashtags = pub?.hashtags.map((h) => `#${h}`).join(" ") ?? "";
-  const postText = [pub?.caption, hashtags, TRAVEL_AFFILIATE_DISCLOSURE]
+  const lang = getTravelLang(style.lang);
+  const disclosure = lang?.disclosure ?? TRAVEL_AFFILIATE_DISCLOSURE;
+  const postText = [pub?.caption, hashtags, disclosure]
     .filter(Boolean)
     .join("\n\n");
   const keyword = pub?.commentKeyword.trim() || "링크";
-  const pinnedComment = `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
+  const pinnedComment = lang?.pinned(keyword) ?? `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
   const dmReply = project.info.bookingUrl.trim()
     ? [
-        `안녕하세요! 영상 속 숙소는 ${project.info.placeName.trim() || "여기"}예요 👇`,
+        lang?.dm ?? `안녕하세요! 영상 속 숙소는 ${project.info.placeName.trim() || "여기"}예요 👇`,
         project.info.bookingUrl.trim(),
         project.info.priceText.trim()
-          ? `💰 ${project.info.priceText.trim()} (날짜별로 가격이 달라요)`
+          ? `💰 ${project.info.priceText.trim()}${lang ? "" : " (날짜별로 가격이 달라요)"}`
           : "",
         "",
-        TRAVEL_AFFILIATE_DISCLOSURE,
+        disclosure,
       ]
         .filter((line, i, arr) => line !== "" || arr[i - 1] !== "")
         .join("\n")
@@ -551,7 +562,7 @@ export function TravelPreviewStep({
       label: "모든 장면에 대본이 있어요",
     },
     {
-      ok: firstLine.replace(/\s/g, "").length <= 22 && Boolean(firstLine),
+      ok: (Boolean(lang) || firstLine.replace(/\s/g, "").length <= 22) && Boolean(firstLine),
       label: "첫 장면 훅이 짧아요 (22자 이내)",
     },
     {
@@ -580,24 +591,106 @@ export function TravelPreviewStep({
   ];
   const checklistDone = checklist.filter((c) => c.ok).length;
 
+  const current = sceneIndexAt(timeline, time);
+  /** @param stay 글을 고치는 중이면 화면을 움직이지 않음 */
+  const seek = (sec: number, stay = false) => {
+    setPlaying(false);
+    setTime(sec);
+    // 휴대폰에서는 미리보기가 화면 위로 벗어나 있음 (다 보이면 움직이지 않음)
+    if (!stay) canvasRef.current?.scrollIntoView({ block: "nearest" });
+  };
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,420px)_1fr]">
-      {/* 화면이 낮으면 고정하지 않음: 고정하면 재생 버튼이 화면 밖에 갇힘 */}
-      <div className="lg:self-start lg:[@media(min-height:900px)]:sticky lg:[@media(min-height:900px)]:top-44">
-        <StepCard
-          eyebrow="5단계 · 완성"
-          title="미리보기"
-          description={
-            audio
-              ? "음성에 맞춰 재생됩니다."
-              : "음성이 없어 예상 길이로 재생합니다."
-          }
-        >
+    <div className="space-y-4">
+      <section className="rounded-[20px] border border-[#e3e6ec] bg-white px-5 py-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="text-xl font-black tracking-[-0.02em]">{lang ? `${lang.name} 버전 완성` : "영상 완성"}</h2>
+            <p className="mt-0.5 text-sm text-[#5c6170]">
+              고화질 저장은 1~3분 걸리고 다른 탭을 봐도 돼요. 빠른 저장은 확인용이에요.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {cloud === null ? (
+              <Button
+                type="button"
+                disabled={!frameInput || exporting !== null}
+                onClick={() => void exportCloud()}
+                className={btnPrimary}
+              >
+                <Video className="mr-2 h-4 w-4" />
+                고화질 저장
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className={btnGhost}
+                onClick={() => cloudAbortRef.current?.abort()}
+              >
+                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                {cloud.label}
+                {cloud.ratio > 0 ? ` ${Math.round(cloud.ratio * 100)}%` : ""} · 취소
+              </Button>
+            )}
+            {exporting === null ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!frameInput || cloud !== null}
+                onClick={() => void exportVideo()}
+                className={btnGhost}
+              >
+                <Video className="mr-2 h-4 w-4" />
+                빠른 저장
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                className={btnGhost}
+                onClick={() => abortRef.current?.abort()}
+              >
+                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                녹화 중 {Math.round(exporting * 100)}% · 취소
+              </Button>
+            )}
+          </div>
+        </div>
+          {exporting !== null ? (
+            <div
+              className="mt-4 h-2 overflow-hidden rounded-full bg-[#eceef3]"
+              role="progressbar"
+              aria-label="영상 녹화 진행"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(exporting * 100)}
+            >
+              <div
+                className="h-full rounded-full bg-[#0a7c86] transition-[width] motion-reduce:transition-none"
+                style={{ width: `${exporting * 100}%` }}
+              />
+            </div>
+          ) : null}
+          {!audio ? (
+            <p
+              role="status"
+              className="mt-4 rounded-xl border border-[#f0dcae] bg-[#fdf8ec] px-4 py-3 text-sm text-[#7a5410]"
+            >
+              <Download className="mr-1 inline h-3.5 w-3.5" />
+              음성이 없거나 대본과 맞지 않아요. 지금 저장하면 소리 없는 영상이
+              됩니다.
+            </p>
+          ) : null}
+          <ErrorNote message={error} />
+      </section>
+
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[324px_minmax(0,1fr)]">
+        <section aria-label="미리보기" className="min-w-0 rounded-[20px] border border-[#e3e6ec] bg-white p-4">
           {/* 폰 프레임 */}
           <div
             className="mx-auto w-full rounded-[44px] bg-[#0e1016] p-2.5 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.6)]"
-            // 화면 높이에 맞춰 폰을 줄여 재생 버튼까지 한 화면에 들어오게
-            style={{ maxWidth: `min(${PREVIEW_W + 20}px, max(240px, calc((100vh - 560px) * 0.5625 + 20px)))` }}
+            style={{ maxWidth: 290 }}
           >
             <div className="relative">
               <span
@@ -621,7 +714,7 @@ export function TravelPreviewStep({
             <audio ref={audioRef} src={audioUrl} preload="auto" />
           ) : null}
           <div
-            className="mx-auto mt-5 flex w-full items-center gap-3"
+            className="mx-auto mt-4 flex w-full items-center gap-3"
             style={{ maxWidth: PREVIEW_W + 20 }}
           >
             <Button
@@ -644,8 +737,7 @@ export function TravelPreviewStep({
               max={timeline.durationSec}
               step={0.05}
               value={time}
-              disabled={playing}
-              onChange={(e) => setTime(Number(e.target.value))}
+              onChange={(e) => seek(Number(e.target.value), true)}
               className="w-full accent-[#0a7c86] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
               aria-label="재생 위치"
             />
@@ -654,7 +746,7 @@ export function TravelPreviewStep({
             </span>
           </div>
           <label
-            className="mx-auto mt-4 flex w-full cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]"
+            className="mx-auto mt-3 flex w-full cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]"
             style={{ maxWidth: PREVIEW_W + 20 }}
           >
             <input
@@ -667,34 +759,53 @@ export function TravelPreviewStep({
             />
             화면에 &apos;광고&apos; 표시 (제휴 링크를 쓰면 켜 두세요)
           </label>
-          <div className="mx-auto mt-4" style={{ maxWidth: PREVIEW_W + 20 }}>
-            <Button asChild variant="outline" className={`${btnGhost} w-full`}>
-              <a href="#travel-export">저장하러 가기</a>
-            </Button>
-          </div>
-        </StepCard>
-      </div>
+        </section>
 
-      <div className="space-y-6">
-        {frameInput ? (
-          <SceneEditor
-            project={project}
-            variant={variant}
-            frameInput={frameInput}
-            fontTick={coverFontTick}
-            disabled={exporting !== null || cloud !== null || !!animating}
-            update={update}
-            onSeek={(sec) => {
-              setPlaying(false);
-              setTime(sec);
-              // 휴대폰에서는 미리보기가 화면 위로 벗어나 있음 (다 보이면 움직이지 않음)
-              canvasRef.current?.scrollIntoView({ block: "nearest" });
-            }}
-          />
-        ) : null}
-
+        {/* 넓은 화면: 높이는 미리보기에 맞추고 안에서 스크롤. 휴대폰: 타임라인 아래로 */}
+        <section className="order-3 min-w-0 overflow-hidden rounded-[20px] border border-[#e3e6ec] bg-white lg:relative lg:order-2">
+          <div className="flex min-h-0 flex-col lg:absolute lg:inset-0">
+            <div
+              className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-[#e3e6ec] px-4 py-3 [scrollbar-width:none]"
+              role="tablist"
+              aria-label="편집 메뉴"
+            >
+              {EDIT_TABS.map((x) => (
+                <button
+                  key={x}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === x}
+                  onClick={() => setTab(x)}
+                  className={`shrink-0 ${chipClass(tab === x)}`}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
+            <div
+              data-tab-scroll
+              role="tabpanel"
+              aria-label={tab}
+              className="min-h-0 min-w-0 flex-1 overflow-y-auto [&>section+section]:border-t [&>section]:rounded-none [&>section]:border-0 [&>section]:!p-5 [&>section]:shadow-none"
+            >
+              {tab === "장면" && frameInput ? (
+                <SceneEditor
+                  project={project}
+                  variant={variant}
+                  frameInput={frameInput}
+                  fontTick={coverFontTick}
+                  disabled={exporting !== null || cloud !== null || !!animating}
+                  update={update}
+                  onSeek={seek}
+                  current={current}
+                  playing={playing}
+                  sfxAt={sfxAt}
+                  setSfxAt={setSfxAt}
+                />
+              ) : null}
+              {tab === "자막 스타일" ? (
         <StepCard
-          title="채널 스타일"
+          title="자막 스타일"
           description="스타일을 고르면 한 번에 바뀌고, 글꼴·자막 크기·위치·색은 아래에서 따로 고칠 수 있어요. 미리보기에 바로 보여요."
         >
           <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="채널 스타일">
@@ -887,18 +998,9 @@ export function TravelPreviewStep({
               </>
             ) : null}
           </div>
-
-          <label className="mt-5 flex cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]">
-            <input
-              type="checkbox"
-              checked={style.sfx}
-              onChange={(e) => patchStyle({ sfx: e.target.checked })}
-              className="h-5 w-5 shrink-0 accent-[#0a7c86]"
-            />
-            효과음 넣기 (안 고른 장면은 첫 장면 쿵, 장면 전환 휙, 마지막 딩). 장면마다 「장면 편집」에서 바꿀 수 있어요
-          </label>
         </StepCard>
-
+              ) : null}
+              {tab === "움직이는 영상" ? (
         <StepCard
           title="움직이는 영상"
           description="사진을 AI로 몇 초짜리 영상으로 바꿔요. 물결·커튼·구름처럼 장면에 있는 것만 자연스럽게 움직입니다."
@@ -979,8 +1081,8 @@ export function TravelPreviewStep({
             onRedo={() => void animatePhotos(true)}
           />
         </StepCard>
-
-        {frameInput ? (
+              ) : null}
+              {tab === "썸네일" && frameInput ? (
           <CoverPanel
             project={project}
             input={frameInput}
@@ -990,58 +1092,14 @@ export function TravelPreviewStep({
             patchStyle={patchStyle}
             onSave={exportThumbnail}
           />
-        ) : null}
-
-        <div id="travel-export" className="scroll-mt-44">
+              ) : null}
+              {tab === "업로드" ? (
+                <>
         <StepCard
-          title="내보내기"
-          description="고화질 저장은 클라우드 PC가 1080×1920 30fps로 다시 그려요(1~3분, 다른 탭을 봐도 돼요). 빠른 저장은 이 PC에서 실제 길이만큼 녹화해요(확인용 · 저장하는 동안 탭을 그대로 두세요)."
+          title="따로 받기"
+          description="영상은 위의 고화질 저장으로 받아요. 썸네일, 사진 여러 장 게시물, 자막, 소리만 필요하면 여기서 받으세요."
         >
           <div className="flex flex-wrap gap-2">
-            {cloud === null ? (
-              <Button
-                type="button"
-                disabled={!frameInput || exporting !== null}
-                onClick={() => void exportCloud()}
-                className={btnPrimary}
-              >
-                <Video className="mr-2 h-4 w-4" />
-                고화질 저장
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                className={btnGhost}
-                onClick={() => cloudAbortRef.current?.abort()}
-              >
-                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                {cloud.label}
-                {cloud.ratio > 0 ? ` ${Math.round(cloud.ratio * 100)}%` : ""} · 취소
-              </Button>
-            )}
-            {exporting === null ? (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={!frameInput || cloud !== null}
-                onClick={() => void exportVideo()}
-                className={btnGhost}
-              >
-                <Video className="mr-2 h-4 w-4" />
-                빠른 저장
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                className={btnGhost}
-                onClick={() => abortRef.current?.abort()}
-              >
-                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                녹화 중 {Math.round(exporting * 100)}% · 취소
-              </Button>
-            )}
             <Button
               type="button"
               variant="outline"
@@ -1068,7 +1126,7 @@ export function TravelPreviewStep({
               className={btnGhost}
               onClick={() =>
                 downloadBlob(
-                  new Blob([buildTravelSrt(variant, timeline, style)], {
+                  new Blob([buildTravelSrt(variant, timeline)], {
                     type: "text/plain;charset=utf-8",
                   }),
                   `${project.name || "travel"}.srt`,
@@ -1095,35 +1153,7 @@ export function TravelPreviewStep({
               음성 WAV
             </Button>
           </div>
-          {exporting !== null ? (
-            <div
-              className="mt-4 h-2 overflow-hidden rounded-full bg-[#eceef3]"
-              role="progressbar"
-              aria-label="영상 녹화 진행"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(exporting * 100)}
-            >
-              <div
-                className="h-full rounded-full bg-[#0a7c86] transition-[width] motion-reduce:transition-none"
-                style={{ width: `${exporting * 100}%` }}
-              />
-            </div>
-          ) : null}
-          {!audio ? (
-            <p
-              role="status"
-              className="mt-4 rounded-xl border border-[#f0dcae] bg-[#fdf8ec] px-4 py-3 text-sm text-[#7a5410]"
-            >
-              <Download className="mr-1 inline h-3.5 w-3.5" />
-              음성이 없거나 대본과 맞지 않아요. 지금 저장하면 소리 없는 영상이
-              됩니다.
-            </p>
-          ) : null}
-          <ErrorNote message={error} />
         </StepCard>
-        </div>
-
         <StepCard
           title={`업로드 전 체크 ${checklistDone}/${checklist.length}`}
           description="빠진 게 있어도 올릴 수는 있어요. 주황색 항목만 한 번 더 봐 주세요."
@@ -1176,6 +1206,32 @@ export function TravelPreviewStep({
             ) : null}
           </div>
         </StepCard>
+                </>
+              ) : null}
+              {tab === "해외버전" ? (
+                <TravelLocalizePanel project={project} variant={variant} onOpen={onOpenProject} />
+              ) : null}
+            </div>
+          </div>
+        </section>
+
+        <div className="order-2 min-w-0 lg:order-3 lg:col-span-2">
+          <TravelTimelineBar
+            variant={variant}
+            timeline={timeline}
+            photos={project.photos}
+            audio={audio}
+            sfxOn={style.sfx}
+            time={time}
+            current={current}
+            onSeek={(sec) => seek(sec)}
+            onSfx={(scene) => {
+              setTab("장면");
+              seek((timeline.scenes[scene]?.[0] ?? 0) + 0.3, true);
+              setSfxAt(scene);
+            }}
+          />
+        </div>
       </div>
     </div>
   );

@@ -20,6 +20,7 @@ import {
   type TravelScriptVariant,
   type TravelStyle,
 } from "@/lib/travel-shorts/types"
+import { getTravelLang } from "@/lib/travel-shorts/langs"
 import { travelSfxPlan, type SfxCue } from "@/lib/travel-shorts/sfx-plan"
 
 export const TRAVEL_CANVAS_W = 1080
@@ -82,9 +83,9 @@ type Look = {
 /** maystudio remotion/theme.ts 수치를 캔버스로 옮김 */
 const LOOKS: Record<TravelLookId, Look> = {
   clean: { font: FONT, weight: 800, size: 84, centerY: 0.46, stroke: 0, glow: 14, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 0.7, minimal: true, adCorner: true },
-  deal: { font: DISPLAY, weight: 400, size: 74, centerY: 0.66, stroke: 14, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: true, transition: "slide", camera: 1.5 },
-  emotional: { font: SERIF, weight: 800, size: 64, centerY: 0.66, stroke: 0, glow: 24, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: true, transition: "fade", camera: 0.8 },
-  luxury: { font: FONT, weight: 600, size: 60, centerY: 0.68, stroke: 0, glow: 18, color: "#f6ebd9", letterSpacing: 2, accent: "#d8b46a", headline: true, transition: "wipe", camera: 0.8 },
+  deal: { font: DISPLAY, weight: 400, size: 84, centerY: 0.66, stroke: 15, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: true, transition: "slide", camera: 1.5 },
+  emotional: { font: SERIF, weight: 800, size: 74, centerY: 0.66, stroke: 0, glow: 24, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: true, transition: "fade", camera: 0.8 },
+  luxury: { font: FONT, weight: 600, size: 70, centerY: 0.68, stroke: 0, glow: 18, color: "#f6ebd9", letterSpacing: 2, accent: "#d8b46a", headline: true, transition: "wipe", camera: 0.8 },
   jinny: { font: SERIF, weight: 800, size: 84, centerY: 0.42, stroke: 4, glow: 14, color: "#ffffff", letterSpacing: 0, accent: "#ffffff", headline: false, transition: "cut", camera: 0.6 },
   runbi: { font: DISPLAY, weight: 400, size: 92, centerY: 0.5, stroke: 16, glow: 0, color: "#ffffff", letterSpacing: -1, accent: ACCENT, headline: false, transition: "cut", camera: 1.4, adCorner: true },
   may: { font: KONKON, weight: 700, size: 96, centerY: 561 / 1920, stroke: 28, glow: 16, color: "#ffffff", letterSpacing: 8, accent: ACCENT, headline: false, transition: "cut", camera: 1 },
@@ -93,9 +94,12 @@ const LOOKS: Record<TravelLookId, Look> = {
 function lookOf(style: TravelStyle | undefined): Look {
   const s = style ?? DEFAULT_TRAVEL_STYLE
   const look = LOOKS[s.look] ?? LOOKS.deal
+  const lang = getTravelLang(s.lang)
   return {
     ...look,
     ...(s.font ? FONT_CHOICES[s.font] : {}),
+    // 한글 꾸밈 글꼴에는 다른 나라 글자가 없음
+    ...(lang ? { font: lang.font ?? FONT, weight: 800, letterSpacing: 0 } : {}),
     ...(s.accent ? { accent: s.accent } : {}),
     ...(s.captionColor ? { color: s.captionColor } : {}),
     size: look.size * (s.captionScale ?? 1),
@@ -550,22 +554,25 @@ function drawLogo(ctx: CanvasRenderingContext2D, logo: CanvasImageSource, u: num
   ctx.restore()
 }
 
+/** 광고 표시·지역·가격표 글꼴 (일본어·중국어는 한자가 있는 글꼴로) */
+const uiFont = (langId?: string) => getTravelLang(langId)?.font ?? FONT
+
 /** 오른쪽 위 작은 '광고' 글씨 (인스타 여행 계정들이 쓰는 방식) */
-function drawAdCorner(ctx: CanvasRenderingContext2D, u: number) {
+function drawAdCorner(ctx: CanvasRenderingContext2D, u: number, langId?: string) {
   ctx.save()
-  ctx.font = `700 ${32 * u}px ${FONT}`
+  ctx.font = `700 ${32 * u}px ${uiFont(langId)}`
   ctx.textAlign = "right"
   ctx.textBaseline = "top"
   ctx.shadowColor = "rgba(0,0,0,0.7)"
   ctx.shadowBlur = 8 * u
   ctx.fillStyle = "rgba(255,255,255,0.92)"
-  ctx.fillText("[광고]", ctx.canvas.width - 40 * u, (SAFE_TOP + 6) * u)
+  ctx.fillText(`[${getTravelLang(langId)?.ad ?? "광고"}]`, ctx.canvas.width - 40 * u, (SAFE_TOP + 6) * u)
   ctx.restore()
 }
 
-function drawAdBadge(ctx: CanvasRenderingContext2D, u: number, left = 0, top = 44) {
-  ctx.font = `700 ${30 * u}px ${FONT}`
-  const label = "광고"
+function drawAdBadge(ctx: CanvasRenderingContext2D, u: number, left = 0, top = 44, langId?: string) {
+  ctx.font = `700 ${30 * u}px ${uiFont(langId)}`
+  const label = getTravelLang(langId)?.ad ?? "광고"
   const w = ctx.measureText(label).width + 28 * u
   const x = 36 * u + left
   const y = top * u
@@ -578,8 +585,8 @@ function drawAdBadge(ctx: CanvasRenderingContext2D, u: number, left = 0, top = 4
   ctx.fillText(label, x + 14 * u, y + 24 * u)
 }
 
-function drawLocationChip(ctx: CanvasRenderingContext2D, text: string, u: number) {
-  ctx.font = `700 ${30 * u}px ${FONT}`
+function drawLocationChip(ctx: CanvasRenderingContext2D, text: string, u: number, langId?: string) {
+  ctx.font = `700 ${30 * u}px ${uiFont(langId)}`
   // 서버에는 이모지 글꼴이 없어 핀은 직접 그림
   const pin = 22 * u
   const w = ctx.measureText(text).width + 32 * u + pin
@@ -606,9 +613,9 @@ function drawLocationChip(ctx: CanvasRenderingContext2D, text: string, u: number
   ctx.fillText(text, x + 16 * u + pin + 6 * u, y + 24 * u)
 }
 
-/** 말자막 스타일(상단 고정 문구 없음)은 장면 대본을 짧은 조각으로 나눠 차례로 띄움 */
-function speechChunks(line: string, sceneSec: number, isLast: boolean) {
-  return captionChunkTimes(splitCaption(line), sceneSec, { minSec: 0.8, lastMinSec: isLast ? 1.6 : 0.8 })
+/** 장면 대본을 짧은 조각으로 나눠 차례로 띄움 (긴 줄을 한 번에 띄우면 글자가 작아짐) */
+export function speechChunks(line: string, sceneSec: number, isLast: boolean) {
+  return captionChunkTimes(splitCaption(line), sceneSec, { minSec: 0.7, lastMinSec: isLast ? 1.4 : 0.7 })
 }
 
 function drawCaption(
@@ -622,14 +629,10 @@ function drawCaption(
 ) {
   const W = ctx.canvas.width
   const H = ctx.canvas.height
-  let rows = line.split("\n").map((r) => r.trim()).filter(Boolean)
-  let since = sinceStart
-  if (!look.headline) {
-    const chunks = speechChunks(line, sceneSec, isLast)
-    const cur = chunks.find((c) => sinceStart < c.end) ?? chunks[chunks.length - 1]!
-    rows = cur.text.split("\n").filter(Boolean)
-    since = sinceStart - cur.start
-  }
+  const chunks = speechChunks(line, sceneSec, isLast)
+  const cur = chunks.find((c) => sinceStart < c.end) ?? chunks[chunks.length - 1]!
+  const rows = cur.text.split("\n").filter(Boolean)
+  const since = sinceStart - cur.start
   if (!rows.length) return
   const k = easeOut(since / (look.minimal ? 0.15 : CAPTION_POP_SEC))
   const scale = look.minimal ? 0.94 + 0.06 * k : 0.86 + 0.14 * k
@@ -652,9 +655,9 @@ function drawCaption(
   ctx.restore()
 }
 
-function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number, accent = ACCENT) {
+function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number, accent = ACCENT, langId?: string) {
   const H = ctx.canvas.height
-  ctx.font = `900 ${44 * u}px ${FONT}`
+  ctx.font = `900 ${44 * u}px ${uiFont(langId)}`
   const w = ctx.measureText(price).width + 48 * u
   const x = 40 * u
   const y = H * 0.745
@@ -671,7 +674,9 @@ function drawPriceTag(ctx: CanvasRenderingContext2D, price: string, u: number, a
   ctx.restore()
 }
 
-function drawCommentCta(ctx: CanvasRenderingContext2D, keyword: string, sinceStart: number, u: number) {
+function drawCommentCta(ctx: CanvasRenderingContext2D, keyword: string, sinceStart: number, u: number, langId?: string) {
+  const lang = getTravelLang(langId)
+  const font = uiFont(langId)
   const W = ctx.canvas.width
   const H = ctx.canvas.height
   const k = easeOut(sinceStart / 0.4)
@@ -686,13 +691,13 @@ function drawCommentCta(ctx: CanvasRenderingContext2D, keyword: string, sinceSta
   ctx.fill()
   ctx.textAlign = "center"
   ctx.textBaseline = "middle"
-  const top = `댓글에 '${keyword}' 남겨주세요`
+  const [top, sub] = lang?.cta(keyword) ?? [`댓글에 '${keyword}' 남겨주세요`, "예약 링크를 바로 보내드려요"]
   ctx.fillStyle = "#111827"
-  fitFont(ctx, top, 900, 46 * u, w - 48 * u)
+  fitFont(ctx, top, 900, 46 * u, w - 48 * u, font)
   ctx.fillText(top, W / 2, y + 54 * u)
-  ctx.font = `600 ${32 * u}px ${FONT}`
+  fitFont(ctx, sub, 600, 32 * u, w - 48 * u, font)
   ctx.fillStyle = "#4b5563"
-  ctx.fillText("예약 링크를 바로 보내드려요", W / 2, y + 108 * u)
+  ctx.fillText(sub, W / 2, y + 108 * u)
   ctx.restore()
 }
 
@@ -764,16 +769,16 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   if (input.logo) drawLogo(ctx, input.logo, u, logoTop)
   if (input.adLabel) {
     // 지역 칩이 오른쪽 위를 쓰면 예전처럼 왼쪽 배지
-    if (look.adCorner && !chip) drawAdCorner(ctx, u)
-    else drawAdBadge(ctx, u, input.logo ? (LOGO_SIZE + 16) * u : 0, logoTop + 4)
+    if (look.adCorner && !chip) drawAdCorner(ctx, u, input.style?.lang)
+    else drawAdBadge(ctx, u, input.logo ? (LOGO_SIZE + 16) * u : 0, logoTop + 4, input.style?.lang)
   }
-  if (chip) drawLocationChip(ctx, info.region.trim(), u)
+  if (chip) drawLocationChip(ctx, info.region.trim(), u, input.style?.lang)
   const isLast = i === variant.scenes.length - 1
   drawCaption(ctx, scene.line, since, u, look, end - start, isLast)
   if (input.style?.handle.trim()) drawHandle(ctx, input.style.handle.trim(), u)
 
-  if (full && info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent)
-  if (full && isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u)
+  if (full && info.priceText.trim() && (i === 0 || isLast)) drawPriceTag(ctx, info.priceText.trim(), u, look.accent, input.style?.lang)
+  if (full && isLast && input.commentKeyword.trim()) drawCommentCta(ctx, input.commentKeyword.trim(), since, u, input.style?.lang)
 }
 
 /** 썸네일 — 첫 장면 사진 + 큰 헤드카피 */
@@ -789,8 +794,8 @@ export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: Travel
   ctx.fillRect(0, 0, W, H)
   const look = lookOf(input.style)
   drawHeadline(ctx, input.variant.headline, u, true, look)
-  if (input.adLabel) drawAdBadge(ctx, u)
-  if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u, look.accent)
+  if (input.adLabel) drawAdBadge(ctx, u, 0, 44, input.style?.lang)
+  if (input.info.priceText.trim()) drawPriceTag(ctx, input.info.priceText.trim(), u, look.accent, input.style?.lang)
 }
 
 /** 썸네일용으로 고른 문구·사진·글꼴을 끼운 입력 (고른 사진이 첫 장면 자리로) */
@@ -914,7 +919,7 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
     text(h1, W / 2, H * 0.29, 128, { font: KONKON, weight: 700, stroke: 34, glow: 16 })
     text(h2, W / 2, H * 0.375, 128, { font: KONKON, weight: 700, stroke: 34, glow: 16, color: look.accent })
   }
-  if (input.adLabel) drawAdBadge(ctx, u)
+  if (input.adLabel) drawAdBadge(ctx, u, 0, 44, input.style?.lang)
 }
 
 /** 커버에 쓰는 글꼴을 모두 불러 둠 (커버는 스타일과 다른 글꼴도 씀) */
@@ -934,11 +939,9 @@ const srtTime = (sec: number) => {
   return `${pad(Math.floor(ms / 3600000))}:${pad(Math.floor(ms / 60000) % 60)}:${pad(Math.floor(ms / 1000) % 60)},${pad(ms % 1000, 3)}`
 }
 
-export function buildTravelSrt(variant: TravelScriptVariant, timeline: TravelTimeline, style?: TravelStyle): string {
-  const speech = !lookOf(style).headline
+export function buildTravelSrt(variant: TravelScriptVariant, timeline: TravelTimeline): string {
   const cues = variant.scenes.flatMap((scene, i) => {
     const [s, e] = timeline.scenes[i] ?? [0, 0]
-    if (!speech) return [{ s, e, text: scene.line.trim() }]
     // 화면과 같은 조각으로
     return speechChunks(scene.line, e - s, i === variant.scenes.length - 1).map((c) => ({ s: s + c.start, e: s + c.end, text: c.text }))
   })

@@ -4,8 +4,10 @@ import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
+import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
+import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
 import { parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
-import { TRAVEL_MAX_PHOTOS, TRAVEL_NO_VOICE, pickSevenCuts } from "@/lib/travel-shorts/types"
+import { DEFAULT_TRAVEL_STYLE, TRAVEL_MAX_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
   TravelInfo,
@@ -86,6 +88,39 @@ async function postTravelApi<T>(body: Record<string, unknown>): Promise<T> {
   const geminiApiKey = shotformGeminiKey()
   if (!openaiApiKey && !geminiApiKey) throw new Error(OPENAI_KEY_MISSING)
   return postJson<T>({ ...body, openaiApiKey, geminiApiKey })
+}
+
+/** 한국어 프로젝트 → 외국어 버전 새 프로젝트 (사진·효과음·순서는 그대로, 글과 목소리만 새로). 소리는 아직 없음 */
+export async function localizeTravelProject(project: TravelProject, variant: TravelScriptVariant, lang: TravelLang): Promise<TravelProject> {
+  const note = new Map(project.photos.map((p) => [p.id, p.note ?? ""]))
+  const out = await postTravelApi<TravelLocalized>({
+    action: "localize",
+    lang: lang.id,
+    info: project.info,
+    headline: variant.headline,
+    lines: variant.scenes.map((s) => ({ text: s.line.trim(), photo: note.get(s.photoId) })),
+    publish: project.publish,
+  })
+  const fresh = newTravelProject(`[${lang.name}] ${project.name}`)
+  const { voiceId } = project.voice
+  // 타입캐스트 등 한국어 목소리는 외국어를 못 읽음
+  const speaksAll = voiceId === TRAVEL_NO_VOICE || voiceId.startsWith(GEMINI_VOICE_PREFIX) || voiceId.startsWith("elevenlabs")
+  return {
+    ...project,
+    id: fresh.id,
+    name: fresh.name,
+    createdAt: fresh.createdAt,
+    updatedAt: fresh.updatedAt,
+    step: "preview",
+    sourceId: project.id,
+    info: { ...project.info, region: out.region, priceText: localPrice(project.info.priceText, lang) },
+    variants: [{ ...variant, headline: out.headline, scenes: variant.scenes.map((s, i) => ({ ...s, line: out.lines[i]! })) }],
+    selectedVariant: 0,
+    publish: { titles: out.titles, caption: out.caption, hashtags: out.hashtags, commentKeyword: out.keyword },
+    voice: speaksAll ? project.voice : { ...project.voice, voiceId: fresh.voice.voiceId, style: undefined },
+    audio: null,
+    style: { ...(project.style ?? DEFAULT_TRAVEL_STYLE), lang: lang.id, coverText: undefined },
+  }
 }
 
 /** 사진이 많으면 작은 그림을 번호 붙여 한 장에 모아 AI 가 고름. AI 키가 없거나 실패하면 고르게 뽑음 */

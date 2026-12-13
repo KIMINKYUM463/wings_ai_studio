@@ -29,6 +29,7 @@ import {
   type ScriptFrame,
 } from "@/lib/travel-shorts/may/script"
 import { PHOTO_PICK_PROMPT } from "@/lib/travel-shorts/photo-pick"
+import { LOCALIZE_PROMPT, getTravelLang, parseLocalized } from "@/lib/travel-shorts/langs"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_MATCH_PROMPT, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { PHOTO_PROMPTS_PROMPT, parsePhotoPrompts, photoPromptLines, reelPhotos } from "@/lib/travel-shorts/may/photo-prompts"
@@ -52,6 +53,18 @@ type MediaBody = {
 
 /** 번호 붙인 사진 모음 한 장 → 쓸 사진 번호(1부터) */
 type PickPhotosBody = { action: "pickphotos"; openaiApiKey?: string; geminiApiKey?: string; sheet?: string; n?: number }
+
+/** 한국어 대본 → 외국어 버전 문구 */
+type LocalizeBody = {
+  action: "localize"
+  openaiApiKey?: string
+  geminiApiKey?: string
+  lang?: string
+  info?: TravelInfo
+  headline?: [string, string]
+  lines?: Array<{ text: string; photo?: string }>
+  publish?: TravelPublishMeta | null
+}
 
 /** 검수 메모(한국어) → 영상 AI 에 붙일 영어 지시 한 줄 */
 type TranslateBody = { action: "translate"; openaiApiKey?: string; geminiApiKey?: string; text?: string }
@@ -538,6 +551,27 @@ const visionParts = (photos: Array<{ dataUrl: string }>): ChatPart[] =>
     { type: "image_url", image_url: { url: p.dataUrl, detail: "low" } } as ChatPart,
   ])
 
+async function localize(body: LocalizeBody, keys: AiKeys) {
+  const lang = getTravelLang(body.lang)
+  const lines = (Array.isArray(body.lines) ? body.lines : []).slice(0, 12).map((l) => ({ line: str(l?.text, 200), photo: str(l?.photo, 120) }))
+  if (!lang || !lines.length || lines.some((l) => !l.line)) {
+    return NextResponse.json({ error: "빈 자막이 있으면 외국어 버전을 만들 수 없어요. 자막을 채워 주세요." }, { status: 400 })
+  }
+  const src = {
+    place: body.info?.hideName ? "" : str(body.info?.placeName, 80),
+    region: str(body.info?.region, 40),
+    headline: body.headline ?? ["", ""],
+    lines,
+    titles: body.publish?.titles ?? [],
+    caption: str(body.publish?.caption, 1500),
+  }
+  const ask = () => callAi(keys, [{ role: "user", content: LOCALIZE_PROMPT(lang, src, lines.length) }], 3000, { pro: true })
+  // 줄 수가 어긋나면 한 번 더
+  const out = parseLocalized(await ask(), lines.length) ?? parseLocalized(await ask(), lines.length)
+  if (!out) return NextResponse.json({ error: "번역이 장면 수와 맞지 않아요. 다시 눌러 주세요." }, { status: 502 })
+  return NextResponse.json(out)
+}
+
 async function pickPhotos(body: PickPhotosBody, keys: AiKeys) {
   const n = Math.min(120, Math.floor(Number(body.n) || 0))
   if (n < 2 || !body.sheet?.startsWith("data:image/")) return NextResponse.json({ error: "사진이 없습니다." }, { status: 400 })
@@ -619,7 +653,7 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | CoverIdeasBody | PickPhotosBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | CoverIdeasBody | PickPhotosBody | LocalizeBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -634,6 +668,7 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "classify") return await classify(body, apiKey)
     if (body.action === "pickphotos") return await pickPhotos(body, apiKey)
+    if (body.action === "localize") return await localize(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)
     if (body.action === "coverideas") return await coverIdeas(body, apiKey)
     if (body.action === "shotmatch") return await shotMatch(body, apiKey)

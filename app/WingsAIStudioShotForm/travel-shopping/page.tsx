@@ -317,6 +317,14 @@ export default function TravelShoppingPage() {
     }
   };
 
+  /** 지금 프로젝트를 저장하고 다른 프로젝트로 (외국어 버전과 원본 오가기) */
+  const openOther = async (id: string) => {
+    if (project && dirtyRef.current) await saveTravelProject(project);
+    dirtyRef.current = false;
+    await open(id);
+    window.scrollTo(0, 0);
+  };
+
   const remove = async (id: string) => {
     if (
       !window.confirm(
@@ -904,7 +912,12 @@ export default function TravelShoppingPage() {
         {project.step === "script" ? <TravelScriptStep {...stepProps} /> : null}
         {project.step === "voice" ? <TravelVoiceStep {...stepProps} /> : null}
         {project.step === "preview" ? (
-          <TravelPreviewStep project={project} update={update} />
+          <TravelPreviewStep
+            key={project.id}
+            project={project}
+            update={update}
+            onOpenProject={(id) => void openOther(id)}
+          />
         ) : null}
       </main>
     </div>

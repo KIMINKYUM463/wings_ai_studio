@@ -74,6 +74,10 @@ export function SceneEditor({
   disabled,
   update,
   onSeek,
+  current,
+  playing,
+  sfxAt,
+  setSfxAt,
 }: {
   project: TravelProject;
   variant: TravelScriptVariant;
@@ -81,13 +85,18 @@ export function SceneEditor({
   fontTick: number;
   disabled: boolean;
   update: TravelStepProps["update"];
-  /** 큰 미리보기를 이 시각으로 */
-  onSeek: (sec: number) => void;
+  /** 큰 미리보기를 이 시각으로. stay = 글을 고치는 중이라 화면은 움직이지 않음 */
+  onSeek: (sec: number, stay?: boolean) => void;
+  /** 재생 막대가 있는 장면 (이 장면만 펼쳐서 고침) */
+  current: number;
+  playing: boolean;
+  /** 효과음 고르는 창이 열린 장면 (타임라인에서도 엶) */
+  sfxAt: number | null;
+  setSfxAt: (scene: number | null) => void;
 }) {
   const [undo, setUndo] = useState<TravelScriptVariant[]>([]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  const [sfxAt, setSfxAt] = useState<number | null>(null);
   const urls = usePhotoUrls(project.photos);
   const { scenes } = frameInput.timeline;
   const needsAudio = project.audio?.scriptKey !== travelScriptKey(variant);
@@ -113,6 +122,17 @@ export function SceneEditor({
   // 대본 안을 바꾸고 오면 예전 안의 기록으로 되돌아가지 않게
   useEffect(() => setUndo([]), [project.selectedVariant]);
 
+  // 타임라인에서 고른 장면이 목록 밖이면 목록 안에서만 스크롤 (페이지는 안 움직임)
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const row = list.current?.children[current] as HTMLElement | undefined;
+    const box = row?.closest<HTMLElement>("[data-tab-scroll]");
+    if (!row || !box || box.scrollHeight <= box.clientHeight) return;
+    const r = row.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (r.top < b.top || r.bottom > b.bottom) box.scrollTop += r.top - b.top - 12;
+  }, [current, playing]);
+
   const rebuildAudio = async () => {
     setError("");
     setBusy("준비 중");
@@ -129,7 +149,7 @@ export function SceneEditor({
   return (
     <StepCard
       title="장면 편집"
-      description="자막을 고치고, 순서와 길이를 바꾸고, 필요 없는 장면은 빼세요. 그림을 누르면 미리보기가 그 장면으로 가요."
+      description="장면을 누르면 미리보기가 그 장면으로 가고, 길이와 움직임, 효과음이 펼쳐져요."
       actions={
         <Button
           type="button"
@@ -178,20 +198,34 @@ export function SceneEditor({
       ) : null}
       <ErrorNote message={error} />
 
-      <ol className="space-y-3">
+      <label className="mb-4 flex cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]">
+        <input
+          type="checkbox"
+          checked={sfxOn}
+          onChange={(e) =>
+            update((p) => ({ ...p, style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), sfx: e.target.checked } }))
+          }
+          className="h-5 w-5 shrink-0 accent-[#0a7c86]"
+        />
+        효과음 넣기 (안 고른 장면은 쿵, 휙, 딩이 자동으로 들어가요)
+      </label>
+
+      <ol ref={list} className="space-y-2.5">
         {variant.scenes.map((scene, i) => {
           const [start, end] = scenes[i] ?? [0, 0];
           const photo = project.photos.find((p) => p.id === scene.photoId);
           const bmp = frameInput.images.get(scene.photoId);
           const at = start + Math.min(0.5, (end - start) * 0.6);
           const n = i + 1;
+          const on = i === current;
+          const open = on && !playing;
           return (
-            <li key={scene.photoId} className="rounded-2xl border border-[#e3e6ec] p-3 focus-within:border-[#0a7c86] sm:p-4">
+            <li key={scene.photoId} className={`rounded-2xl border p-3 ${on ? "border-[#0a7c86] bg-[#f6fbfb]" : "border-[#e3e6ec] hover:border-[#c9ced8]"}`}>
               <div className="flex gap-3">
                 <button
                   type="button"
                   onClick={() => onSeek(at)}
-                  className="relative w-[84px] shrink-0 self-start overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+                  className="relative w-[72px] shrink-0 self-start overflow-hidden rounded-xl focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
                   aria-label={`${n}번 장면을 미리보기에서 보기`}
                 >
                   <FrameThumb input={frameInput} at={at} fontTick={fontTick} label="" className="block w-full" />
@@ -200,15 +234,30 @@ export function SceneEditor({
                   </span>
                 </button>
                 <div className="min-w-0 flex-1">
+                  <p className="mb-1.5 flex items-center gap-2 text-[13px] tabular-nums text-[#5c6170]">
+                    <span className="shrink-0">
+                      {start.toFixed(1)}~{end.toFixed(1)}초
+                    </span>
+                    {sfxOn && scene.sfx && !open ? (
+                      <span className="flex min-w-0 items-center gap-1">
+                        <Music2 className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{sfxLabel(scene.sfx)}</span>
+                      </span>
+                    ) : null}
+                  </p>
                   <Textarea
                     value={scene.line}
                     rows={2}
                     disabled={locked}
+                    onFocus={() => {
+                      if (!on) onSeek(at, true);
+                    }}
                     onChange={(e) => write((v) => patchScene(v, i, { line: e.target.value }))}
                     aria-label={`${n}번 장면 자막`}
                     placeholder="자막을 적어 주세요"
                     className={`${textareaClass} mt-0 resize-none`}
                   />
+                  {open ? (
                   <div className="mt-2 flex gap-2">
                     <button type="button" className={iconBtn} disabled={locked || i === 0} aria-label={`${n}번 장면 앞으로`} onClick={() => edit((v) => moveScene(v, i, -1))}>
                       <ArrowUp className="h-4 w-4" />
@@ -220,8 +269,11 @@ export function SceneEditor({
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
+                  ) : null}
                 </div>
               </div>
+              {open ? (
+              <>
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <label className={labelClass}>
                   길이 (지금 {(end - start).toFixed(1)}초)
@@ -287,6 +339,8 @@ export function SceneEditor({
                     className="mt-1 h-11 w-full accent-[#0a7c86]"
                   />
                 </label>
+              ) : null}
+              </>
               ) : null}
             </li>
           );

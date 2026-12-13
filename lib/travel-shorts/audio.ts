@@ -3,6 +3,7 @@
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
 import { voicePreviewBgmSrc } from "@/lib/shotform-factory-voice-preview-bgm"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
+import { lineJoiner } from "@/lib/travel-shorts/langs"
 import { trimAudioBuffer } from "@/lib/travel-shorts/may/audio-trim"
 import { TRAVEL_MIN_SCENE_SEC } from "@/lib/travel-shorts/render"
 import { splitByChars, voiceGroups } from "@/lib/travel-shorts/voice-groups"
@@ -104,7 +105,8 @@ export async function buildTravelAudio(
     const groups = voiceGroups(scenes)
     for (const [g, ids] of groups.entries()) {
       onStatus?.(`문장 ${g + 1}/${groups.length} 음성 만드는 중`)
-      const text = ids.map((i) => scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim()).join(" ")
+      const lines = ids.map((i) => scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim())
+      const text = lines.join(lineJoiner(lines.join("")))
       const url = await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed })
       lineUrls.push(await trimLineUrl(url, scenes[ids[0]!]!.sec))
     }

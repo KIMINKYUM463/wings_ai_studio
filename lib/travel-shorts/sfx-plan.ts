@@ -24,10 +24,10 @@ export function librarySfxClip(id: string): Omit<SfxCue, "at"> | null {
 }
 
 /** 고른 효과음이 없으면 첫 장면 쿵, 장면이 바뀌기 0.2초 전 휙, 마지막 장면 딩 (maystudio motion.tsx 와 같은 배치·크기) */
-export function travelSfxPlan(timeline: { scenes: Array<[number, number]> }, scenes: Array<{ sfx?: string }>): SfxCue[] {
+export function travelSfxPlan(timeline: { scenes: Array<[number, number]> }, scenes: Array<{ sfx?: string }>): Array<SfxCue & { scene: number }> {
   const last = timeline.scenes.length - 1
   let lastWhoosh = 0
-  return timeline.scenes.flatMap(([start], i): SfxCue[] => {
+  const cues = timeline.scenes.map(([start], i): SfxCue[] => {
     const pick = scenes[i]?.sfx
     if (pick === NO_SFX) return []
     const own = pick ? librarySfxClip(pick) : null
@@ -38,4 +38,5 @@ export function travelSfxPlan(timeline: { scenes: Array<[number, number]> }, sce
     lastWhoosh = start
     return [{ src: "/sfx/travel/sfx-whoosh.mp3", at: Math.max(0, start - 0.2), gain: 0.35, from: 0, dur: MAX_SFX_SEC }]
   })
+  return cues.flatMap((list, scene) => list.map((c) => ({ ...c, scene })))
 }

@@ -1,5 +1,6 @@
 /** AI 여행쇼핑숏폼 — 숙소·여행상품 사진 몇 장으로 세로 숏폼을 만드는 프로젝트 데이터 */
 
+import type { TravelLangId } from "./langs.ts"
 import { subtitleChunks } from "./may/script.ts"
 export type TravelStep = "info" | "photos" | "script" | "voice" | "preview"
 
@@ -283,6 +284,8 @@ export type TravelProject = {
   style?: TravelStyle
   /** "seven" = 사진 7장 공식으로 만든 프로젝트 (대본을 다시 써도 같은 흐름) */
   formula?: "seven"
+  /** 외국어 버전이면 원본(한국어) 프로젝트 id */
+  sourceId?: string
   /** AI 영상에 사람(커플·가족·손) 등장 연출 허용 */
   animatePeople?: boolean
 }
@@ -336,6 +339,8 @@ export type TravelStyle = {
   coverText?: [string, string]
   coverPhotoId?: string
   coverFont?: TravelFontId
+  /** 외국어 버전이면 그 나라 말 — 글꼴과 화면 고정 문구(광고·댓글 안내)가 바뀜 */
+  lang?: TravelLangId
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
   logo?: string
 }
@@ -446,18 +451,42 @@ export function onlyCaptionsChanged(audio: TravelAudio | null, variant: TravelSc
   })
 }
 
-/** 말자막 한 조각 최대 글자 수(공백 제외) — 인스타 여행 릴스는 6~14자씩 끊어 보여 줌 */
-export const CAPTION_CHUNK_MAX = 14
+/** 말자막 한 조각 최대 글자 수(공백 제외) — 이보다 길면 글자를 줄여야 한 줄에 들어가서 작아 보임 */
+export const CAPTION_CHUNK_MAX = 10
 const CAPTION_CHUNK_TINY = 4
 const CAPTION_CHUNKS_PER_SCENE = 3
 const chars = (s: string) => s.replace(/\s/g, "").length
+
+/** 외국어 한 줄 → 조각. 라틴 글자는 한글 반 폭으로 세고, 띄어쓰기 없는 일본어·중국어도 단어 중간은 안 끊음 */
+function foreignChunks(row: string): string[] {
+  const width = (s: string) => [...s].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.5), 0)
+  const cjk = /[\u3040-\u30ff\u4e00-\u9fff]/.test(row)
+  const words: string[] = []
+  if (cjk) {
+    for (const s of new Intl.Segmenter("ja", { granularity: "word" }).segment(row)) {
+      // 문장부호와 조사·어미(히라가나 조각)는 앞말에 붙임
+      if (words.length && (!s.isWordLike || /^[\u3040-\u309f]{1,3}$/.test(s.segment))) words[words.length - 1] += s.segment
+      else words.push(s.segment)
+    }
+  } else words.push(...row.split(/\s+/))
+  const out: string[] = []
+  for (const w of words) {
+    const prev = out[out.length - 1]
+    const joined = prev === undefined ? w : cjk ? prev + w : `${prev} ${w}`
+    // 쉼표·마침표 뒤는 새 조각
+    if (prev !== undefined && (width(joined) > CAPTION_CHUNK_MAX + 0.5 || (/[,.!?、。，！？]$/.test(prev) && width(prev) >= 5))) out.push(w)
+    else out[Math.max(0, out.length - 1)] = joined
+  }
+  return out
+}
 
 /** 장면 대본 → 한 화면에 띄울 조각들 (줄바꿈마다, 길면 어절 단위로, 너무 짧은 조각은 앞에 붙임). 합친 조각은 \n 으로 두 줄 */
 export function splitCaption(line: string): string[] {
   const pieces: string[] = []
   for (const row of line.split("\n").map((r) => r.trim()).filter(Boolean)) {
     // 긴 줄은 maystudio 자막 끊기(조사·어미 뒤에서 끊고 「먹을 / 수」「딱 / 좋은」은 안 끊음)
-    if (chars(row) > CAPTION_CHUNK_MAX) pieces.push(...subtitleChunks(row, CAPTION_CHUNK_MAX))
+    if (!/[가-힣]/.test(row)) pieces.push(...foreignChunks(row))
+    else if (chars(row) > CAPTION_CHUNK_MAX) pieces.push(...subtitleChunks(row, CAPTION_CHUNK_MAX))
     else pieces.push(row)
   }
   const merged: string[] = []

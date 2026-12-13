@@ -6,7 +6,7 @@ export function voiceGroups(scenes: Array<{ line: string; sec?: number }>): numb
   const groups: number[][] = []
   scenes.forEach((s, i) => {
     const prev = scenes[i - 1]
-    const apart = !prev || /[.?!…~][\s"'”’]*$/.test(prev.line) || prev.sec || s.sec
+    const apart = !prev || /[.?!…~。！？][\s"'”’]*$/.test(prev.line) || prev.sec || s.sec
     if (apart) groups.push([i])
     else groups[groups.length - 1]!.push(i)
   })

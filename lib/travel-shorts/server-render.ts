@@ -15,6 +15,7 @@ import {
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render"
+import { getTravelLang } from "@/lib/travel-shorts/langs"
 import { NO_SFX, isLibrarySfx, travelSfxPlan } from "@/lib/travel-shorts/sfx-plan"
 import {
   TRAVEL_LOOKS,
@@ -108,6 +109,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
       handle: str(b?.style?.handle, 24),
       sfx: b?.style?.sfx !== false,
       ...readCaptionStyle(b?.style),
+      ...(getTravelLang(b?.style?.lang) ? { lang: b.style.lang } : {}),
       ...(typeof b?.style?.logo === "string" && b.style.logo.length <= MAX_LOGO_CHARS && LOGO_DATA_URL.test(b.style.logo) ? { logo: b.style.logo } : {}),
     },
     photos: outPhotos,
