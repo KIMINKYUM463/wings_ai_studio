@@ -31,7 +31,7 @@ import {
 import { PHOTO_PICK_PROMPT } from "@/lib/travel-shorts/photo-pick"
 import { LOCALIZE_PROMPT, getTravelLang, parseLocalized } from "@/lib/travel-shorts/langs"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
-import { SHOT_MATCH_PROMPT, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
+import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { PHOTO_PROMPTS_PROMPT, parsePhotoPrompts, photoPromptLines, reelPhotos } from "@/lib/travel-shorts/may/photo-prompts"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
@@ -590,8 +590,12 @@ async function shotMatch(body: MediaBody, keys: AiKeys) {
   if (photos.length < 2 || !scenes.length) return NextResponse.json({ picks: {} })
   const { lines, names } = shotMatchInputs(scenes, photos)
   // 첫 장면 사진도 AI가 고름 (첫 문장 소구점을 가장 잘 보여 주는 사진이 커버)
-  const raw = await callAi(keys, [{ role: "user", content: [{ type: "text", text: `${SHOT_MATCH_PROMPT(lines, names, -1)}` }, ...visionParts(photos)] }], 800)
-  return NextResponse.json({ picks: parseShotPicks(raw) })
+  const raw = await callAi(keys, [{ role: "user", content: [{ type: "text", text: `${SHOT_MATCH_PROMPT(lines, names, -1)}\n${SHOT_LINE_RULES}` }, ...visionParts(photos)] }], 2000, { pro: true })
+  const fixes = parseLineFixes(raw, scenes.map((s) => str(s.line, 200)))
+  return NextResponse.json({
+    picks: parseShotPicks(raw),
+    fixes: Object.fromEntries(Object.entries(fixes).map(([k, line]) => [k, notVisitedTone(tidyMayText(line))])),
+  })
 }
 
 async function photoPrompts(body: MediaBody, keys: AiKeys) {

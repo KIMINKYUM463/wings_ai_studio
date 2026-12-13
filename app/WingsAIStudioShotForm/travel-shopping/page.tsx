@@ -181,7 +181,7 @@ export default function TravelShoppingPage() {
     stage: SevenCutStageId;
     detail?: string;
   } | null>(null);
-  const [sevenAnimate, setSevenAnimate] = useState(true);
+  const [sevenAnimate, setSevenAnimate] = useState(false);
   const [sevenVoice, setSevenVoice] = useState(false);
   const [hasReplicate, setHasReplicate] = useState(false);
   const sevenInput = useRef<HTMLInputElement>(null);

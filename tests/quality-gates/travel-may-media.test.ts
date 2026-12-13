@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { applyPicks, applyTravelPicks, parseShotPicks, shotMatchInputs, SHOT_MATCH_PROMPT } from "../../lib/travel-shorts/may/shot-match.ts"
+import { applyPicks, applyTravelPicks, parseLineFixes, parseShotPicks, shotMatchInputs, SHOT_MATCH_PROMPT } from "../../lib/travel-shorts/may/shot-match.ts"
 import { detectSilences, joinRanges, keepRanges, parseSilences, speechWindow } from "../../lib/travel-shorts/may/audio-trim.ts"
 import { buildSeasonPrompt, isIndoorLabel, resolveSeason } from "../../lib/travel-shorts/may/season-prompts.ts"
 import { detectPromptType, travelVideoPrompt } from "../../lib/travel-shorts/may/video-prompts.ts"
@@ -50,6 +50,13 @@ test("shot-match: 프롬프트·답 파싱", () => {
   assert.match(SHOT_MATCH_PROMPT(lines, names, -1), /pick the photo that best SHOWS/)
   assert.deepEqual(parseShotPicks({ scenes: { "1": [0, -1, 1.5, "2"], "2": "x" } }), { "1": [0] })
   assert.deepEqual(parseShotPicks(null), {})
+})
+
+test("shot-match(우리): 사진과 안 맞는 문장만 고치고, 빈 글·없는 장면·너무 긴 글은 버림", () => {
+  const lines = ["수영장에서", "피트니스까지 챙기면", "쉬기 좋아요"]
+  const fixes = { "2": " 넓은  로비부터\n시원해서 ", "1": "", "9": "없는 장면", "3": "가".repeat(40) }
+  assert.deepEqual(parseLineFixes({ fixes }, lines), { "2": "넓은 로비부터 시원해서" })
+  assert.deepEqual(parseLineFixes({ scenes: {} }, lines), {})
 })
 
 // --- maystudio tests/season-and-trim.test.ts 의 무음 자르기 그대로 ---

@@ -228,11 +228,12 @@ async function photoPayload(photos: TravelPhoto[]) {
 
 /**
  * maystudio shot-match: 문장마다 그 내용을 보여 주는 사진을 AI 가 보고 고름 (첫 장면 = 첫 문장 소구점 사진).
+ * 맞는 사진이 없는 문장은 배정된 사진 얘기로 고쳐 씀.
  * 실패하면 대본 그대로
  */
-export async function matchTravelShots(photos: TravelPhoto[], variant: TravelScriptVariant): Promise<TravelScriptVariant> {
+async function matchTravelShots(photos: TravelPhoto[], variant: TravelScriptVariant): Promise<TravelScriptVariant> {
   try {
-    const { picks } = await postTravelApi<{ picks: Record<string, number[]> }>({
+    const { picks, fixes } = await postTravelApi<{ picks: Record<string, number[]>; fixes?: Record<string, string> }>({
       action: "shotmatch",
       photos: await photoPayload(photos),
       scenes: variant.scenes,
@@ -240,7 +241,7 @@ export async function matchTravelShots(photos: TravelPhoto[], variant: TravelScr
     const matched = applyTravelPicks(variant.scenes, picks, photos.map((p) => p.id), true)
     const byId = new Map(photos.map((p) => [p.id, p]))
     const motions = motionsForPhotos(matched.map((s) => byId.get(s.photoId)!))
-    return { ...variant, scenes: matched.map((s, i) => ({ ...s, motion: motions[i]! })) }
+    return { ...variant, scenes: matched.map((s, i) => ({ ...s, line: fixes?.[String(i + 1)] || s.line, motion: motions[i]! })) }
   } catch {
     return variant
   }
@@ -281,11 +282,22 @@ export async function translateReviewNote(text: string): Promise<string> {
   }
 }
 
+/**
+ * 대본 3가지. 어느 길로 만들든 사진과 문장이 맞게: 분석 안 한 사진은 먼저 분석하고(안 하면 AI 가 짐작으로 씀),
+ * 목소리 대본은 문장 순서로 쓰므로 문장마다 맞는 사진을 다시 고름. 설명이 채워진 photos 도 저장할 것
+ */
 export async function generateTravelScripts(
-  project: TravelProject,
+  source: TravelProject,
   angles?: TravelAngle[],
   frames?: string[]
-): Promise<{ variants: TravelScriptVariant[]; publish: TravelPublishMeta }> {
+): Promise<{ photos: TravelPhoto[]; variants: TravelScriptVariant[]; publish: TravelPublishMeta }> {
+  let project = source
+  if (source.photos.some((p) => !p.note || typeof p.focusX !== "number")) {
+    const seen = new Map((await classifyTravelPhotos(source.photos).catch(() => [])).map((p) => [p.id, p]))
+    // 사진 순서는 사용자가 정한 그대로
+    project = { ...source, photos: source.photos.map((p) => seen.get(p.id) ?? p) }
+  }
+  const bgmOnly = project.voice.voiceId === TRAVEL_NO_VOICE
   const data = await postTravelApi<{
     variants: Array<{ angle: TravelAngle; frame?: string; headline: [string, string]; lines: string[] }>
     publish: TravelPublishMeta
@@ -294,7 +306,7 @@ export async function generateTravelScripts(
     angles,
     frames,
     formula: project.formula,
-    bgmOnly: project.voice.voiceId === TRAVEL_NO_VOICE,
+    bgmOnly,
     info: project.info,
     photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note })),
   })
@@ -305,7 +317,11 @@ export async function generateTravelScripts(
     headline: v.headline,
     scenes: project.photos.map((p, i) => ({ photoId: p.id, line: v.lines[i] ?? "", motion: motions[i]! })),
   }))
-  return { variants, publish: data.publish }
+  return {
+    photos: project.photos,
+    variants: bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v))),
+    publish: data.publish,
+  }
 }
 
 export const TRAVEL_AFFILIATE_DISCLOSURE =

@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   TRAVEL_AFFILIATE_DISCLOSURE,
   generateTravelScripts,
-  matchTravelShots,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
 import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, type ScriptFrame } from "@/lib/travel-shorts/may/script";
@@ -98,12 +97,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     setError("");
     try {
       const generated = await generateTravelScripts(project, angles, voiceMode ? frames : undefined);
-      const { publish } = generated;
-      // 목소리 대본은 문장 순서로 써서 사진과 안 맞을 수 있음 → AI가 사진을 보고 문장마다 맞는 사진을 고름
-      const variants = voiceMode
-        ? await Promise.all(generated.variants.map((v) => matchTravelShots(project.photos, v)))
-        : generated.variants;
-      update((p) => ({ ...p, variants, publish, selectedVariant: 0 }));
+      update((p) => ({ ...p, ...generated, selectedVariant: 0 }));
     } catch (e) {
       setError(e instanceof Error ? e.message : "대본 생성에 실패했습니다.");
     } finally {

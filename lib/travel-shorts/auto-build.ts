@@ -3,7 +3,6 @@
 import {
   classifyTravelPhotos,
   generateTravelScripts,
-  matchTravelShots,
   hasTravelAiKey,
   importCoupangTravel,
   OPENAI_KEY_MISSING,
@@ -69,8 +68,8 @@ export async function autoBuildFromCoupang(
 
   hooks.onStage("script")
   try {
-    const { variants, publish } = await generateTravelScripts(project)
-    commit({ ...project, variants, publish, selectedVariant: 0, step: "voice" })
+    const generated = await generateTravelScripts(project)
+    commit({ ...project, ...generated, selectedVariant: 0, step: "voice" })
   } catch (e) {
     commit({ ...project, step: "script" })
     return stop(e instanceof Error ? e.message : "대본 생성에 실패했습니다.")
@@ -175,11 +174,7 @@ export async function autoBuildFromPhotos(
   hooks.onStage("script")
   try {
     const generated = await generateTravelScripts(project, sevenCutAngles(project.info))
-    // 목소리 영상은 maystudio 대본(문장 순서) → 사진을 보고 문장마다 맞는 사진으로
-    const variants = opts.voice
-      ? await Promise.all(generated.variants.map((v) => matchTravelShots(project.photos, v)))
-      : generated.variants
-    commit({ ...project, variants, publish: generated.publish, selectedVariant: 0, step: "voice" })
+    commit({ ...project, ...generated, selectedVariant: 0, step: "voice" })
   } catch (e) {
     commit({ ...project, step: "script" })
     return stop(e instanceof Error ? e.message : "대본 생성에 실패했습니다.")

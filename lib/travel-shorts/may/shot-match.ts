@@ -21,6 +21,31 @@ Lines:
 ${lines}
 Output JSON only: {"scenes":{"<id>":[photo numbers in order]}}`
 
+/**
+ * 우리 규칙 (원문 뒤에 붙임): 맞는 사진이 없는 문장은 배정된 사진 얘기로 고쳐 씀.
+ * 대본은 숙소 정보(피트니스·조식 등)로 쓰여서 사진에 없는 시설을 말할 때가 있음 → 고르기만으로는 못 맞춤
+ */
+export const SHOT_LINE_RULES = `
+Every photo is used exactly once when the number of lines equals the number of photos, so plan the whole reel before you answer:
+1. "photos": write what each photo really shows in a few Korean words (야외 수영장 / 실내 온탕 / 로비 / 객실 창가 ...).
+2. Give photos first to the lines that name a concrete place or thing (수영장, 사우나, 객실, 바다, 카페, 조식 ...). General lines (hook, price, "푹 쉬기 좋아요") take the photos that are left.
+3. Then read every line against its own photo. If the line names a place, facility or thing that its photo does not show, the viewer feels the mistake: rewrite that line in "fixes" so it talks about what that photo shows. Example: line "피트니스까지 챙기면" on a lobby photo → "넓은 로비부터 시원해서".
+Rewriting rules: natural spoken Korean in the same 해요체 tone, about the same length (never more than 5 characters longer), no line breaks. One sentence often runs over two or three lines, so all lines read in order must still be correct, flowing Korean; rewrite a neighbouring line too when the grammar needs it. Say only what is visible in the photo, invent nothing, no place names, no brand names. Do not repeat a word that another line already sells. Keep the hook idea of the first line and the closing call of the last line. Leave every line that already fits, or names nothing specific, out of "fixes".
+Output JSON only: {"photos":{"0":"..."},"scenes":{"<id>":[photo number]},"fixes":{"<id>":"rewritten line"}}`
+
+/** AI JSON → 고친 문장 (장면 번호 → 글). 빈 글·모르는 번호·너무 긴 글은 버리고 원래 문장을 씀 */
+export function parseLineFixes(raw: unknown, lines: string[]): Record<string, string> {
+  const fixes = (raw as { fixes?: unknown } | null)?.fixes
+  if (!fixes || typeof fixes !== "object" || Array.isArray(fixes)) return {}
+  const out: Record<string, string> = {}
+  for (const [k, v] of Object.entries(fixes as Record<string, unknown>)) {
+    const before = lines[Number(k) - 1]
+    const after = typeof v === "string" ? v.replace(/\s+/g, " ").trim() : ""
+    if (before && after && after.length <= before.length + 12) out[k] = after
+  }
+  return out
+}
+
 /** 원본 Scene 중 applyPicks 가 쓰는 부분 */
 export type PickScene = { id: string; assetId: string; extraAssetIds: string[] }
 
