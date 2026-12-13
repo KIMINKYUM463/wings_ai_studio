@@ -164,7 +164,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
 
   return (
     <StepCard
-      eyebrow="Step 03 · 대본"
+      eyebrow="3단계 · 대본"
       title="대본 고르기"
       description="첫 3초에서 승부가 납니다. 훅을 고르면 훅마다 대본을 하나씩 써요. 하나를 골라 다듬으세요."
       actions={

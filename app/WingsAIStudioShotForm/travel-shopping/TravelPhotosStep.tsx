@@ -141,7 +141,7 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
 
   return (
     <StepCard
-      eyebrow={`Step 02 · 사진 ${photos.length}/${TRAVEL_MAX_PHOTOS}`}
+      eyebrow={`2단계 · 사진 ${photos.length}/${TRAVEL_MAX_PHOTOS}`}
       title="사진 넣기"
       description="숙소 상세페이지·직접 찍은 사진을 넣으세요. 사진 한 장이 장면 하나가 됩니다."
       actions={

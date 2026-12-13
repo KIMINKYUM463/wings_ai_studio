@@ -69,7 +69,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
 
   return (
     <StepCard
-      eyebrow="Step 01 · 숙소·상품"
+      eyebrow="1단계 · 숙소·상품"
       title="어떤 숙소·여행상품인가요?"
       description="입력한 내용만 대본에 씁니다. 모르는 칸은 비워 두면 AI가 지어내지 않아요."
     >

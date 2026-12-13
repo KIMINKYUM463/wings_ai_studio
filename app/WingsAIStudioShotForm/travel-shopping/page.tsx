@@ -350,7 +350,7 @@ export default function TravelShoppingPage() {
     return (
       <div className="light-keep min-h-screen bg-[#f5f6fa] text-[#0e1016] antialiased">
         <div className="mx-auto max-w-6xl px-4 pb-24 pt-6 sm:px-6 md:pt-8">
-          <div className="flex items-center justify-between">
+          <div>
             <Link
               href="/WingsAIStudioShotForm"
               className={`inline-flex items-center gap-1.5 rounded-lg text-sm font-medium text-[#5c6170] hover:text-[#0e1016] ${focusRing}`}
@@ -358,162 +358,31 @@ export default function TravelShoppingPage() {
               <ArrowLeft className="h-4 w-4" />
               숏폼 홈
             </Link>
-            <span className="hidden text-xs font-bold uppercase tracking-[0.18em] text-[#9aa0ad] sm:block">
-              Travel Shorts Studio
-            </span>
           </div>
 
           <header className="mt-10 md:mt-14">
             <p className="text-sm font-bold text-[#0a7c86]">AI 여행쇼핑숏폼</p>
             <h1 className="mt-3 text-[38px] font-black leading-[1.08] tracking-[-0.04em] sm:text-5xl md:text-[60px]">
-              지도에서 숙소를 고르면,
+              숙소 사진만 올리면,
               <br />
               <span className="text-[#5c6170]">떠나고 싶어지는 숏폼.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-[#5c6170]">
-              프로젝트를 만들고 1단계에서 다른 채널에서 반응이 터진 숙소를 지도로
-              골라요. 사진·대본·목소리까지 이어서 세로 영상으로 완성합니다.
+              AI가 사진 순서와 대본, 배경음까지 맞춰 세로 영상으로 만들어요. 아직 숙소를
+              못 정했다면 아래 지도에서 다른 채널 반응이 터진 곳을 골라 보세요.
             </p>
           </header>
-
-          {/* 보딩패스 — 메인: 프로젝트 만들기 → 1단계 숙소 지도 */}
-          <section
-            aria-label="새 프로젝트 만들기"
-            className="relative mt-10 grid overflow-hidden rounded-[24px] bg-white shadow-[0_1px_2px_rgba(14,16,22,0.05),0_30px_60px_-30px_rgba(14,16,22,0.28)] md:grid-cols-[1fr_260px]"
-          >
-            <div className="p-6 sm:p-8">
-              <div className="flex items-center justify-between text-xs font-bold uppercase tracking-[0.16em] text-[#9aa0ad]">
-                <span>Boarding pass</span>
-                <span>9:16 · Shorts / Reels</span>
-              </div>
-
-              <div className="mt-5 flex items-end gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-[#9aa0ad]">출발</p>
-                  <p className="text-3xl font-black tracking-[-0.03em] sm:text-4xl">
-                    MAP
-                  </p>
-                </div>
-                <div className="relative mb-3 flex-1 border-t-2 border-dashed border-[#d5d9e1]">
-                  <Plane className="absolute -top-[11px] left-1/2 h-5 w-5 -translate-x-1/2 rotate-45 bg-white text-[#0a7c86]" />
-                </div>
-                <div className="text-right">
-                  <p className="text-xs font-semibold text-[#9aa0ad]">도착</p>
-                  <p className="text-3xl font-black tracking-[-0.03em] sm:text-4xl">
-                    SHORTS
-                  </p>
-                </div>
-              </div>
-
-              <label
-                htmlFor="travel-new-name"
-                className="mt-7 block text-[13px] font-semibold text-[#2a2e38]"
-              >
-                프로젝트 이름{" "}
-                <span className="font-normal text-[#5c6170]">
-                  · 비워 두면 &apos;새 여행 숏폼&apos;
-                </span>
-              </label>
-              <Input
-                id="travel-new-name"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void create()}
-                className={`${inputClass} h-14 text-base md:text-base`}
-                placeholder="예: 12월 강원 풀빌라 숏폼"
-              />
-              <p className="mt-3 text-sm text-[#5c6170]">
-                만들면 바로 1단계 숙소 지도가 열려요. 숙소를 고른 뒤 사진·대본·목소리
-                순서로 이어 갑니다.
-              </p>
-            </div>
-
-            {/* 절취선 + 스텁 */}
-            <div className="relative flex flex-col justify-between gap-6 border-t-2 border-dashed border-[#e3e6ec] bg-[#0a7c86] p-6 text-white sm:p-8 md:border-l-2 md:border-t-0 md:border-[#f5f6fa]/0">
-              <span
-                aria-hidden
-                className="absolute -left-3 -top-3 hidden h-6 w-6 rounded-full bg-[#f5f6fa] md:block"
-              />
-              <span
-                aria-hidden
-                className="absolute -bottom-3 -left-3 hidden h-6 w-6 rounded-full bg-[#f5f6fa] md:block"
-              />
-              <span
-                aria-hidden
-                className="absolute inset-y-4 left-0 hidden border-l-2 border-dashed border-white/40 md:block"
-              />
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/60">
-                  Gate
-                </p>
-                <p className="mt-1 text-[34px] font-black leading-none tracking-[-0.03em]">
-                  → 숙소 지도
-                </p>
-                <p className="mt-3 text-sm leading-relaxed text-white/75">
-                  프로젝트는 이 브라우저에 저장돼요.
-                </p>
-              </div>
-              <Button
-                type="button"
-                disabled={building !== null || sevenBuilding !== null}
-                onClick={() => void create()}
-                className={`h-14 w-full rounded-2xl bg-white text-base font-black text-[#0e1016] hover:bg-[#f0f7f8] disabled:bg-white/80 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50`}
-              >
-                <PlaneTakeoff className="mr-2 h-5 w-5 text-[#0a7c86]" aria-hidden />
-                프로젝트 만들기
-              </Button>
-            </div>
-          </section>
-
-          {/* 보조: 쿠팡 링크가 이미 있으면 자동으로 끝까지 */}
-          <div className="mt-4 rounded-2xl border border-[#e3e6ec] bg-white/60 p-3 sm:pl-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <span className="shrink-0 text-sm font-semibold text-[#2a2e38]">
-                쿠팡 링크로 자동 완성
-              </span>
-              <Input
-                id="travel-link"
-                value={linkUrl}
-                disabled={building !== null}
-                onChange={(e) => setLinkUrl(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void buildFromLink()}
-                className={`${inputClass} mt-0`}
-                placeholder="https://trip.coupang.com/tp/products/... (사진·대본·음성까지 한 번에)"
-                aria-label="쿠팡 트래블 링크"
-              />
-              <Button
-                type="button"
-                disabled={building !== null || !linkUrl.trim()}
-                onClick={() => void buildFromLink()}
-                className={`${btnGhost} shrink-0`}
-              >
-                {building ? (
-                  <Loader2 className="mr-1 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Link2 className="mr-1 h-4 w-4" />
-                )}
-                {building ? "만드는 중" : "자동으로 만들기"}
-              </Button>
-            </div>
-              {building ? (
-                <StageList
-                  stages={AUTO_BUILD_STAGES}
-                  current={building.stage}
-                  detail={building.detail}
-                />
-              ) : null}
-          </div>
 
           {/* 사진만 올리면 끝 — 물놀이 3 · 여기만의 공간 2 · 객실 2 */}
           <section
             aria-labelledby="seven-cut-title"
-            className="mt-4 rounded-2xl border border-[#cfe7ea] bg-white p-5 sm:p-6"
+            className="mt-10 rounded-[24px] border-2 border-[#0a7c86] bg-white p-6 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.28)] sm:p-8"
           >
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <h2
                   id="seven-cut-title"
-                  className="text-lg font-black tracking-[-0.02em]"
+                  className="text-2xl font-black tracking-[-0.03em]"
                 >
                   숙소 사진만 올리면 영상 완성
                 </h2>
@@ -566,7 +435,7 @@ export default function TravelShoppingPage() {
                 type="button"
                 disabled={building !== null || sevenBuilding !== null}
                 onClick={() => sevenInput.current?.click()}
-                className="h-12 shrink-0 rounded-xl bg-[#0a7c86] px-5 text-base font-bold text-white hover:bg-[#086a73]"
+                className="h-14 shrink-0 rounded-2xl bg-[#0a7c86] px-7 text-base font-black text-white hover:bg-[#086a73]"
               >
                 {sevenBuilding ? (
                   <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
@@ -585,7 +454,134 @@ export default function TravelShoppingPage() {
             ) : null}
           </section>
 
+          {/* 보조: 쿠팡 링크가 이미 있으면 자동으로 끝까지 */}
+          <div className="mt-4 rounded-2xl border border-[#e3e6ec] bg-white/60 p-3 sm:pl-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <span className="shrink-0 text-sm font-semibold text-[#2a2e38]">
+                쿠팡 링크로 자동 완성
+              </span>
+              <Input
+                id="travel-link"
+                value={linkUrl}
+                disabled={building !== null}
+                onChange={(e) => setLinkUrl(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void buildFromLink()}
+                className={`${inputClass} mt-0`}
+                placeholder="https://trip.coupang.com/tp/products/... (사진·대본·음성까지 한 번에)"
+                aria-label="쿠팡 트래블 링크"
+              />
+              <Button
+                type="button"
+                disabled={building !== null || !linkUrl.trim()}
+                onClick={() => void buildFromLink()}
+                className={`${btnGhost} shrink-0`}
+              >
+                {building ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                ) : (
+                  <Link2 className="mr-1 h-4 w-4" />
+                )}
+                {building ? "만드는 중" : "자동으로 만들기"}
+              </Button>
+            </div>
+              {building ? (
+                <StageList
+                  stages={AUTO_BUILD_STAGES}
+                  current={building.stage}
+                  detail={building.detail}
+                />
+              ) : null}
+          </div>
+
           <ErrorNote message={error} />
+
+          {/* 보딩패스 — 숙소를 아직 못 정한 경우: 프로젝트 만들기 → 1단계 숙소 지도 */}
+          <section
+            aria-labelledby="map-start-title"
+            className="relative mt-10 grid overflow-hidden rounded-[24px] bg-white shadow-[0_1px_2px_rgba(14,16,22,0.05),0_30px_60px_-30px_rgba(14,16,22,0.28)] md:grid-cols-[1fr_260px]"
+          >
+            <div className="p-6 sm:p-8">
+              <h2
+                id="map-start-title"
+                className="text-xl font-black tracking-[-0.02em]"
+              >
+                숙소부터 고르고 싶다면
+              </h2>
+
+              <div className="mt-5 flex items-end gap-4">
+                <div>
+                  <p className="text-xs font-semibold text-[#9aa0ad]">출발</p>
+                  <p className="text-3xl font-black tracking-[-0.03em] sm:text-4xl">
+                    숙소 지도
+                  </p>
+                </div>
+                <div className="relative mb-3 flex-1 border-t-2 border-dashed border-[#d5d9e1]">
+                  <Plane className="absolute -top-[11px] left-1/2 h-5 w-5 -translate-x-1/2 rotate-45 bg-white text-[#0a7c86]" />
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-semibold text-[#9aa0ad]">도착</p>
+                  <p className="text-3xl font-black tracking-[-0.03em] sm:text-4xl">
+                    숏폼
+                  </p>
+                </div>
+              </div>
+
+              <label
+                htmlFor="travel-new-name"
+                className="mt-7 block text-[13px] font-semibold text-[#2a2e38]"
+              >
+                프로젝트 이름{" "}
+                <span className="font-normal text-[#5c6170]">
+                  · 비워 두면 &apos;새 여행 숏폼&apos;
+                </span>
+              </label>
+              <Input
+                id="travel-new-name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void create()}
+                className={`${inputClass} h-14 text-base md:text-base`}
+                placeholder="예: 12월 강원 풀빌라 숏폼"
+              />
+              <p className="mt-3 text-sm text-[#5c6170]">
+                만들면 바로 1단계 숙소 지도가 열려요. 숙소를 고른 뒤 사진·대본·목소리
+                순서로 이어 갑니다.
+              </p>
+            </div>
+
+            {/* 절취선 + 스텁 */}
+            <div className="relative flex flex-col justify-between gap-6 border-t-2 border-dashed border-[#e3e6ec] bg-[#0a7c86] p-6 text-white sm:p-8 md:border-l-2 md:border-t-0 md:border-[#f5f6fa]/0">
+              <span
+                aria-hidden
+                className="absolute -left-3 -top-3 hidden h-6 w-6 rounded-full bg-[#f5f6fa] md:block"
+              />
+              <span
+                aria-hidden
+                className="absolute -bottom-3 -left-3 hidden h-6 w-6 rounded-full bg-[#f5f6fa] md:block"
+              />
+              <span
+                aria-hidden
+                className="absolute inset-y-4 left-0 hidden border-l-2 border-dashed border-white/40 md:block"
+              />
+              <div>
+                <p className="text-[28px] font-black leading-tight tracking-[-0.03em]">
+                  지도에서 시작
+                </p>
+                <p className="mt-3 text-sm leading-relaxed text-white/75">
+                  프로젝트는 이 브라우저에 저장돼요.
+                </p>
+              </div>
+              <Button
+                type="button"
+                disabled={building !== null || sevenBuilding !== null}
+                onClick={() => void create()}
+                className={`h-14 w-full rounded-2xl bg-white text-base font-black text-[#0e1016] hover:bg-[#f0f7f8] disabled:bg-white/80 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50`}
+              >
+                <PlaneTakeoff className="mr-2 h-5 w-5 text-[#0a7c86]" aria-hidden />
+                프로젝트 만들기
+              </Button>
+            </div>
+          </section>
 
           <section className="mt-16" aria-labelledby="travel-projects">
             <div className="mb-5 flex items-end justify-between gap-3 border-b border-[#e3e6ec] pb-4">
@@ -633,7 +629,7 @@ export default function TravelShoppingPage() {
                   아직 떠난 여행이 없어요
                 </p>
                 <p className="mt-1 text-sm text-[#5c6170]">
-                  위에서 프로젝트를 만들거나 사진을 올리면 첫 숏폼이 여기에 쌓입니다.
+                  위에서 사진을 올리거나 지도에서 시작하면 첫 숏폼이 여기에 쌓입니다.
                 </p>
               </div>
             ) : (

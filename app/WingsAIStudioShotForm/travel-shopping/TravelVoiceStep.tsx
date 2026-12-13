@@ -123,7 +123,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
 
   return (
     <StepCard
-      eyebrow="Step 04 · 음성"
+      eyebrow="4단계 · 음성"
       title="목소리·배경음"
       description="장면마다 따로 읽은 뒤 이어 붙여서, 자막과 사진이 목소리에 딱 맞춰 넘어갑니다."
     >

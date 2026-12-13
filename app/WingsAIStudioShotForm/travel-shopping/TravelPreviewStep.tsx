@@ -499,7 +499,7 @@ export function TravelPreviewStep({
 
   if (!variant || !timeline) {
     return (
-      <StepCard eyebrow="Step 05 · 완성" title="미리보기">
+      <StepCard eyebrow="5단계 · 완성" title="미리보기">
         <p className="text-[15px] text-[#5c6170]">
           대본을 먼저 만들어 주세요. 3단계에서 AI로 만들거나 직접 쓸 수 있어요.
         </p>
@@ -568,7 +568,7 @@ export function TravelPreviewStep({
       {/* 화면이 낮으면 고정하지 않음: 고정하면 재생 버튼이 화면 밖에 갇힘 */}
       <div className="lg:self-start lg:[@media(min-height:900px)]:sticky lg:[@media(min-height:900px)]:top-44">
         <StepCard
-          eyebrow="Step 05 · 완성"
+          eyebrow="5단계 · 완성"
           title="미리보기"
           description={
             audio
