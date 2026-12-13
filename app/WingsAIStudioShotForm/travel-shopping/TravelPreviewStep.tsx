@@ -1090,6 +1090,7 @@ export function TravelPreviewStep({
 
         {frameInput ? (
           <CoverPanel
+            project={project}
             input={frameInput}
             style={style}
             photos={usedPhotos}

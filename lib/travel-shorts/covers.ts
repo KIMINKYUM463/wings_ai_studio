@@ -1,8 +1,8 @@
-/** 썸네일 추가 디자인 8종. 글자는 render.ts 의 text() 로 그려 글꼴 선택이 그대로 먹음 (좌표는 1080×1920 기준) */
+/** 썸네일 추가 디자인 12종. 글자는 render.ts 의 text() 로 그려 글꼴 선택이 그대로 먹음 (좌표는 1080×1920 기준) */
 
 import type { TravelCoverId } from "@/lib/travel-shorts/types"
 
-type ExtraCoverId = "band" | "highlight" | "bubble" | "polaroid" | "duo" | "grid" | "ticket" | "memo"
+type ExtraCoverId = "hot" | "hotTop" | "hotPrice" | "hotLow" | "band" | "highlight" | "bubble" | "polaroid" | "duo" | "grid" | "ticket" | "memo"
 
 type CoverTools = {
   ctx: CanvasRenderingContext2D
@@ -28,6 +28,10 @@ type CoverTools = {
 
 const INK = "#111827"
 const DISPLAY = "'TravelDisplay', 'Pretendard', sans-serif"
+const GMARKET = "'TravelGmarket', 'Pretendard', sans-serif"
+/** 인기 릴스 글자: 흰 굵은 고딕 + 얇은 검정 테두리 + 넓고 부드러운 검정 번짐 (사진은 어둡게 하지 않음) */
+const HOT = { font: GMARKET, weight: 400, stroke: 16, glow: 46 }
+const YELLOW = "#ffe14d"
 const KONKON = "'TravelKonKon', 'Pretendard', sans-serif"
 
 /** n번째 사진을 칸에 꽉 채움. 사진이 모자라면 처음부터 다시 씀 */
@@ -68,7 +72,43 @@ function tilted({ ctx }: CoverTools, cx: number, cy: number, rad: number, draw: 
   ctx.restore()
 }
 
+/** 오른쪽으로 기울인 글자 (원점 = 글자 기준선) */
+function slanted({ ctx }: CoverTools, x: number, y: number, draw: () => void) {
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.transform(1, 0, -0.16, 1, 0, 0)
+  draw()
+  ctx.restore()
+}
+
 export const EXTRA_COVERS: Record<ExtraCoverId, (t: CoverTools) => void> = {
+  // 인기 4종: 글자는 격자(4:5·3:4)로 잘려도 남는 화면 위쪽 1/3 지점
+  hot: (t) => {
+    const { W, H } = t
+    pic(t, 0, 0, 0, W, H)
+    slanted(t, W / 2, H * 0.345, () => t.text(t.h1, 0, 0, 134, { ...HOT, maxW: 0.84 }))
+    slanted(t, W / 2, H * 0.425, () => t.text(t.h2, 0, 0, 156, { ...HOT, maxW: 0.84 }))
+  },
+  hotTop: (t) => {
+    const { W, H } = t
+    pic(t, 0, 0, 0, W, H)
+    t.text(t.h1, W / 2, H * 0.355, 190, { ...HOT, maxW: 0.84 })
+    t.text(t.h2, W / 2, H * 0.415, 104, { ...HOT, maxW: 0.84 })
+  },
+  hotPrice: (t) => {
+    const { W, H } = t
+    pic(t, 0, 0, 0, W, H)
+    const numbered = [t.h1, t.h2].some((l) => /\d/.test(l))
+    const color = (l: string, fallback: boolean) => ((numbered ? /\d/.test(l) : fallback) ? YELLOW : "#ffffff")
+    slanted(t, W / 2, H * 0.345, () => t.text(t.h1, 0, 0, 134, { ...HOT, color: color(t.h1, false), maxW: 0.84 }))
+    slanted(t, W / 2, H * 0.425, () => t.text(t.h2, 0, 0, 156, { ...HOT, color: color(t.h2, true), maxW: 0.84 }))
+  },
+  hotLow: (t) => {
+    const { W, H, u } = t
+    pic(t, 0, 0, 0, W, H)
+    t.text(t.h1, 84 * u, H * 0.695, 104, { ...HOT, align: "left", maxW: 0.8 })
+    t.text(t.h2, 84 * u, H * 0.76, 104, { ...HOT, align: "left", maxW: 0.8 })
+  },
   band: (t) => {
     const { ctx, W, H, u } = t
     pic(t, 0, 0, 0, W, H)

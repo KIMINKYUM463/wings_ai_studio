@@ -809,7 +809,7 @@ function coverInput(input: TravelFrameInput): TravelFrameInput {
   }
 }
 
-/** 커버 16종 — 앞 8종은 maystudio covers.tsx 구성, 나머지는 covers.ts. auto 는 채널 스타일을 따르는 기본 썸네일 */
+/** 커버 20종 — 앞 8종은 maystudio covers.tsx 구성, 나머지는 covers.ts. auto 는 채널 스타일을 따르는 기본 썸네일 */
 export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFrameInput, cover: TravelCoverId = "auto") {
   const input = coverInput(source)
   const coverFont = source.style?.coverFont ? FONT_CHOICES[source.style.coverFont] : undefined
@@ -921,7 +921,7 @@ export function ensureTravelCoverFonts(style?: TravelStyle): Promise<void> {
   if (typeof FontFace === "undefined") return Promise.resolve()
   return Promise.all(
     [
-      ...(["jinny", "runbi", "may"] as const).map((look) => ({ ...DEFAULT_TRAVEL_STYLE, look })),
+      ...(["serif", "display", "konkon", "gmarket"] as const).map((font) => ({ ...DEFAULT_TRAVEL_STYLE, font })),
       ...(style ? [style, { ...style, font: style.coverFont ?? style.font }] : []),
     ].map(ensureTravelFonts)
   ).then(() => undefined)

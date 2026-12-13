@@ -1,17 +1,20 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Image as ImageIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Image as ImageIcon, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { hasTravelAiKey, OPENAI_KEY_MISSING, suggestCoverTexts } from "@/lib/travel-shorts/ai-client";
+import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas";
 import { drawTravelCover, type TravelFrameInput } from "@/lib/travel-shorts/render";
 import {
   TRAVEL_COVERS,
   TRAVEL_FONTS,
   type TravelCoverId,
   type TravelPhoto,
+  type TravelProject,
   type TravelStyle,
 } from "@/lib/travel-shorts/types";
-import { StepCard, btnInk, chipClass, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
+import { ErrorNote, StepCard, btnGhost, btnInk, chipClass, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
 
 /** 커버 한 장 미리보기 (고르는 버튼) */
 function CoverThumb({
@@ -56,6 +59,7 @@ function CoverThumb({
 }
 
 export function CoverPanel({
+  project,
   input,
   style,
   photos,
@@ -63,6 +67,7 @@ export function CoverPanel({
   patchStyle,
   onSave,
 }: {
+  project: TravelProject;
   input: TravelFrameInput;
   style: TravelStyle;
   /** 영상에 쓰는 사진 */
@@ -73,6 +78,21 @@ export function CoverPanel({
 }) {
   const urls = usePhotoUrls(photos);
   const text = style.coverText ?? ["", ""];
+  const [ideas, setIdeas] = useState<CoverIdea[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const suggest = async () => {
+    if (!hasTravelAiKey()) return setError(OPENAI_KEY_MISSING);
+    setBusy(true);
+    setError("");
+    try {
+      setIdeas(await suggestCoverTexts(project, input.variant));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "문구를 추천하지 못했어요.");
+    } finally {
+      setBusy(false);
+    }
+  };
   const coverPhoto = photos.some((p) => p.id === style.coverPhotoId)
     ? style.coverPhotoId
     : input.variant.scenes[0]?.photoId;
@@ -103,6 +123,39 @@ export function CoverPanel({
           </label>
         ))}
       </div>
+
+      <Button type="button" variant="outline" className={`${btnGhost} mt-3`} disabled={busy} onClick={() => void suggest()}>
+        {busy ? (
+          <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+        ) : (
+          <Sparkles className="mr-2 h-4 w-4" />
+        )}
+        {busy ? "문구 쓰는 중" : ideas.length ? "문구 다시 추천" : "AI 문구 추천"}
+      </Button>
+      <ErrorNote message={error} />
+      {ideas.length ? (
+        <div className="mt-3 grid gap-2 sm:grid-cols-2" role="group" aria-label="추천 문구">
+          {ideas.map((idea) => {
+            const on = text[0] === idea.lines[0] && text[1] === idea.lines[1];
+            return (
+              <button
+                key={idea.lines.join("/")}
+                type="button"
+                aria-pressed={on}
+                onClick={() => patchStyle({ coverText: idea.lines })}
+                className={`rounded-xl border-2 px-3.5 py-2.5 text-left text-[15px] font-bold leading-snug text-[#0e1016] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 ${
+                  on ? "border-[#0a7c86] bg-[#eef7f8]" : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
+                }`}
+              >
+                {idea.kind ? <span className="mb-0.5 block text-xs font-semibold text-[#5c6170]">{idea.kind}</span> : null}
+                {idea.lines[0]}
+                <br />
+                {idea.lines[1]}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
 
       <p className={`mt-5 ${labelClass}`} id="cover-photo">
         사진
@@ -144,20 +197,31 @@ export function CoverPanel({
         ))}
       </div>
 
-      <p className={`mt-5 ${labelClass}`}>디자인</p>
-      <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="썸네일 디자인">
-        {TRAVEL_COVERS.map((c) => (
-          <CoverThumb
-            key={c.id}
-            input={input}
-            cover={c.id}
-            label={c.label}
-            active={(style.cover ?? "auto") === c.id}
-            fontTick={fontTick}
-            onPick={() => patchStyle({ cover: c.id })}
-          />
-        ))}
-      </div>
+      {[
+        { title: "조회수 상위 숙소 릴스에서 쓰는 틀", list: TRAVEL_COVERS.filter((c) => c.hot) },
+        { title: "다른 디자인", list: TRAVEL_COVERS.filter((c) => !c.hot) },
+      ].map(({ title, list }) => (
+        <div key={title}>
+          <p className={`mt-5 ${labelClass}`}>{title}</p>
+          <div
+            className={`mt-2 grid gap-2 ${list.length === 4 ? "grid-cols-2" : "grid-cols-3"} sm:grid-cols-4`}
+            role="group"
+            aria-label={title}
+          >
+            {list.map((c) => (
+              <CoverThumb
+                key={c.id}
+                input={input}
+                cover={c.id}
+                label={c.label}
+                active={(style.cover ?? "auto") === c.id}
+                fontTick={fontTick}
+                onPick={() => patchStyle({ cover: c.id })}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
     </StepCard>
   );
 }

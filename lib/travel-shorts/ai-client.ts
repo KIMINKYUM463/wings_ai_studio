@@ -1,5 +1,6 @@
 /** 여행쇼핑숏폼 AI 호출 + 사진 순서·카메라 움직임 규칙 (브라우저 전용) */
 
+import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
@@ -180,6 +181,17 @@ export async function writeTravelMotionPrompts(photos: TravelPhoto[], variant: T
   } catch {
     return new Map()
   }
+}
+
+/** 썸네일 문구 추천 (조회수 상위 썸네일 방식) */
+export async function suggestCoverTexts(project: TravelProject, variant: TravelScriptVariant): Promise<CoverIdea[]> {
+  const { ideas } = await postTravelApi<{ ideas: CoverIdea[] }>({
+    action: "coverideas",
+    info: project.info,
+    script: variant.scenes.map((s) => s.line.replace(/\n/g, " ")).filter(Boolean).join(" "),
+    notes: project.photos.map((p) => p.note ?? ""),
+  })
+  return ideas
 }
 
 /** 검수 메모(한국어) → 영어 지시 (실패하면 원문 그대로) */

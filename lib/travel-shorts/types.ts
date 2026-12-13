@@ -350,9 +350,15 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
 
 export type TravelCoverId =
   | "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"
+  | "hot" | "hotTop" | "hotPrice" | "hotLow"
   | "band" | "highlight" | "bubble" | "polaroid" | "duo" | "grid" | "ticket" | "memo"
 
-export const TRAVEL_COVERS: Array<{ id: TravelCoverId; label: string }> = [
+export const TRAVEL_COVERS: Array<{ id: TravelCoverId; label: string; hot?: boolean }> = [
+  // 앞 4종은 조회수 상위 숙소 릴스 썸네일에서 실제로 본 틀 (docs/travel-shorts-thumbnail-2026-12.md)
+  { id: "hot", label: "기울인 두 줄", hot: true },
+  { id: "hotTop", label: "윗줄 크게", hot: true },
+  { id: "hotPrice", label: "숫자 노랑", hot: true },
+  { id: "hotLow", label: "아래 두 줄", hot: true },
   { id: "auto", label: "스타일 따라" },
   { id: "bold", label: "큰 글씨" },
   { id: "magazine", label: "매거진" },
@@ -408,7 +414,7 @@ export function newTravelProject(name: string): TravelProject {
     voice: { ...DEFAULT_TRAVEL_VOICE },
     audio: null,
     adLabel: true,
-    style: { ...DEFAULT_TRAVEL_STYLE },
+    style: { ...DEFAULT_TRAVEL_STYLE, cover: "hot" },
   }
 }
 

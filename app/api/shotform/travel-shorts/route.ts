@@ -27,6 +27,7 @@ import {
   tidyMayText,
   type ScriptFrame,
 } from "@/lib/travel-shorts/may/script"
+import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_MATCH_PROMPT, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { PHOTO_PROMPTS_PROMPT, parsePhotoPrompts, photoPromptLines, reelPhotos } from "@/lib/travel-shorts/may/photo-prompts"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
@@ -49,6 +50,15 @@ type MediaBody = {
 
 /** 검수 메모(한국어) → 영상 AI 에 붙일 영어 지시 한 줄 */
 type TranslateBody = { action: "translate"; openaiApiKey?: string; geminiApiKey?: string; text?: string }
+
+type CoverIdeasBody = {
+  action: "coverideas"
+  openaiApiKey?: string
+  geminiApiKey?: string
+  info?: TravelInfo
+  script?: string
+  notes?: string[]
+}
 
 type ClassifyBody = {
   action: "classify"
@@ -484,6 +494,33 @@ async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo)
   return { caption: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim(), hashtags }
 }
 
+/** 썸네일 문구 여러 개 (조회수 상위 썸네일에서 본 방식) */
+async function coverIdeas(body: CoverIdeasBody, keys: AiKeys) {
+  const info = body.info
+  const script = str(body.script, 1200)
+  if (!info || !script) return NextResponse.json({ error: "대본을 먼저 만들어 주세요." }, { status: 400 })
+  const raw = await callAi(
+    keys,
+    [
+      { role: "system", content: COVER_IDEAS_SYSTEM },
+      {
+        role: "user",
+        content: [
+          `지역: ${info.hideName ? "(쓰지 않음)" : info.region || "(없음)"}`,
+          `가격: ${info.priceText || "(없음 — 가격 이야기 금지)"}`,
+          `장점: ${info.highlights.replace(/\n+/g, ", ") || "(없음)"}`,
+          `대본: ${script}`,
+          `사진: ${(body.notes ?? []).map((n) => str(n, 120)).filter(Boolean).slice(0, TRAVEL_MAX_PHOTOS).join(" / ") || "(설명 없음)"}`,
+        ].join("\n"),
+      },
+    ],
+    900
+  )
+  const ideas = parseCoverIdeas(raw, { hasPrice: Boolean(info.priceText.trim()), placeName: info.placeName })
+  if (!ideas.length) return NextResponse.json({ error: "쓸 만한 문구가 안 나왔어요. 다시 눌러 주세요." }, { status: 422 })
+  return NextResponse.json({ ideas })
+}
+
 const visionParts = (photos: Array<{ dataUrl: string }>): ChatPart[] =>
   photos.flatMap((p, i) => [
     { type: "text", text: `index ${i}` } as ChatPart,
@@ -559,7 +596,7 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | CoverIdeasBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -574,6 +611,7 @@ export async function POST(request: NextRequest) {
     }
     if (body.action === "classify") return await classify(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)
+    if (body.action === "coverideas") return await coverIdeas(body, apiKey)
     if (body.action === "shotmatch") return await shotMatch(body, apiKey)
     if (body.action === "photoprompts") return await photoPrompts(body, apiKey)
     if (body.action === "translate") {
