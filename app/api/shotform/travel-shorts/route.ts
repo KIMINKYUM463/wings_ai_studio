@@ -92,7 +92,7 @@ const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다
 focus: 이 사진을 세로 9:16 화면(가로의 약 1/3)으로 자를 때 주인공(탕·수영장·침대·바다 등 note 의 대상)이 통째로 가운데 오는 가로 위치. 0=왼쪽 끝, 1=오른쪽 끝. 기둥·벽·빈 정원보다 주인공 우선.
 motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 스스로 움직이는 것(김·물·불·파도)이 없으면 카메라가 천천히, 눈에 보이게 움직인다(slow push-in, slow truck sideways, slow orbit, slow rise up, slow pull-back, slow tilt down, slow pan 중 하나). 커튼은 움직이지 않는다. 드론·낙엽·떠다니는 입자 금지. 사람·물건을 새로 넣지 않는다.
 JSON만 출력:
-{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0.5,"motion":"one English sentence"}]}`
+{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0~1(사진마다 주인공의 실제 가로 위치를 보고 소수 둘째 자리까지),"motion":"one English sentence"}]}`
 
 const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케터다. 사진 순서대로 장면마다 나레이션 한 마디를 쓴다.
 규칙:
@@ -271,14 +271,14 @@ async function classify(body: ClassifyBody, apiKey: AiKeys) {
     content.push({ type: "text", text: `id: ${p.id}` })
     content.push({ type: "image_url", image_url: { url: p.dataUrl, detail: "low" } })
   }
-  const raw = await callAi(
-    apiKey,
-    [
-      { role: "system", content: CLASSIFY_SYSTEM },
-      { role: "user", content },
-    ],
-    1400
-  )
+  const messages: ChatMessage[] = [
+    { role: "system", content: CLASSIFY_SYSTEM },
+    { role: "user", content },
+  ]
+  // OpenAI 작은 모델은 주인공 위치(focus)를 못 보고 늘 0.5 를 줌 → 위치를 잘 보는 Gemini 먼저
+  const raw = apiKey.gemini
+    ? await callGemini(apiKey.gemini, messages, 4000).catch(() => callAi(apiKey, messages, 1400))
+    : await callAi(apiKey, messages, 1400)
   const known = new Set(photos.map((p) => p.id))
   const list = Array.isArray(raw.photos) ? raw.photos : []
   const result = list
