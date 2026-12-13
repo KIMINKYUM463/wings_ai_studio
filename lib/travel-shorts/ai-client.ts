@@ -7,7 +7,7 @@ import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
-import { dayToNight, localSeasonNote, seasonNote } from "@/lib/travel-shorts/caption-marks"
+import { dayToNight, endAtNight, localSeasonNote, seasonNote } from "@/lib/travel-shorts/caption-marks"
 import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
@@ -329,9 +329,10 @@ export async function generateTravelScripts(
     scenes: project.photos.map((p, i) => ({ photoId: p.id, line: v.lines[i] ?? "", motion: motions[i]! })),
   }))
   const noteOf = new Map(project.photos.map((p) => [p.id, p.note ?? ""]))
+  const timeOf = new Map(project.photos.map((p) => [p.id, p.time]))
   const withNotes = (v: TravelScriptVariant): TravelScriptVariant => ({
     ...v,
-    scenes: v.scenes.map((s) => {
+    scenes: (bgmOnly ? v.scenes : endAtNight(v.scenes, (id) => timeOf.get(id))).map((s) => {
       const badge = seasonNote(project.info.highlights, `${s.line} ${noteOf.get(s.photoId)}`)
       return badge ? { ...s, badge } : s
     }),

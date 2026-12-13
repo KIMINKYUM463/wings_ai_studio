@@ -1,7 +1,7 @@
 /** 자막의 핵심 단어 색, 시설 운영 조건 안내, 낮 → 밤 사진 순서 (순수 함수) */
 
 import type { TravelLangId } from "./langs.ts"
-import type { TravelPhoto } from "./types.ts"
+import type { TravelPhoto, TravelScene } from "./types.ts"
 
 /** 사람들이 숙소를 고르는 이유가 되는 말 — 긴 말이 앞에 와야 통째로 잡힘 */
 const KEYWORD =
@@ -57,6 +57,17 @@ const TIME_RANK = { day: 0, sunset: 1, night: 2 }
 export function dayToNight<T extends Pick<TravelPhoto, "time">>(photos: T[]): T[] {
   const rank = (p: T) => TIME_RANK[p.time ?? "day"]
   return [...photos.slice(0, 1), ...photos.slice(1).sort((a, b) => rank(a) - rank(b))]
+}
+
+/**
+ * 밤 장면까지 온 뒤 「꼭 가 보세요」 같은 마무리 말에서 낮 사진으로 되돌아가면, 밤 사진을 그대로 이어서 보여 줌.
+ * 마무리 말이 시설을 말하면 그 사진이 필요하니 그대로 둠
+ */
+export function endAtNight(scenes: TravelScene[], timeOf: (photoId: string) => TravelPhoto["time"]): TravelScene[] {
+  const [prev, last] = scenes.slice(-2)
+  const late = prev && ["sunset", "night"].includes(timeOf(prev.photoId) ?? "")
+  if (!last || !late || timeOf(last.photoId) !== "day" || keywordSpan(last.line)) return scenes
+  return [...scenes.slice(0, -2), { ...prev, line: `${prev.line.trim()} ${last.line.trim()}`.trim() }]
 }
 
 /** 대본·사진 맞추기 AI 에 주는 사진 이름. 노을·밤이면 표시를 붙임 */

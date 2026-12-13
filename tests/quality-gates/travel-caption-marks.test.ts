@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { dayToNight, keywordSpan, localSeasonNote, photoLabel, seasonNote } from "../../lib/travel-shorts/caption-marks.ts"
+import { dayToNight, endAtNight, keywordSpan, localSeasonNote, photoLabel, seasonNote } from "../../lib/travel-shorts/caption-marks.ts"
 
 const word = (row: string) => {
   const s = keywordSpan(row)
@@ -31,6 +31,15 @@ test("외국어 안내에는 한국어가 남지 않음", () => {
   assert.equal(localSeasonNote("여름 시즌 운영", "en"), "Summer only")
   assert.equal(localSeasonNote("6~9월 운영", "ja"), "季節限定")
   assert.equal(localSeasonNote("2025년 리모델링", "en"), undefined)
+})
+
+test("밤 장면 뒤 마무리 말은 밤 사진 그대로", () => {
+  const time = (id: string) => (id === "n" ? "night" : "day") as "night" | "day"
+  const s = (photoId: string, line: string) => ({ photoId, line, motion: "rise" as const })
+  const joined = endAtNight([s("a", "낮"), s("n", "야경 보기 좋으니까"), s("b", "꼭 가 보세요.")], time)
+  assert.deepEqual(joined.map((x) => x.line), ["낮", "야경 보기 좋으니까 꼭 가 보세요."])
+  assert.equal(endAtNight([s("n", "야경"), s("b", "수영장도 가 보세요.")], time).length, 2)
+  assert.equal(endAtNight([s("a", "낮"), s("b", "가 보세요.")], time).length, 2)
 })
 
 test("첫 사진은 그대로, 나머지는 낮 → 노을 → 밤", () => {
