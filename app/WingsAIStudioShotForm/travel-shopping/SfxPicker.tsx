@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Input } from "@/components/ui/input";
 import { STORY_SHOPPING_SFX_CATALOG } from "@/lib/story-shopping-sfx-catalog";
 import { prepareTravelSfx } from "@/lib/travel-shorts/render";
-import { NO_SFX, librarySfxClip } from "@/lib/travel-shorts/sfx-plan";
+import { NO_SFX, librarySfxClip, type SfxCue } from "@/lib/travel-shorts/sfx-plan";
 import { btnGhost, btnPrimary, chipClass, inputClass } from "./travel-ui";
 
 /** 여행 영상에 잘 맞는 것 먼저 (나머지는 전체·검색에서) */
@@ -41,6 +41,50 @@ const LIBRARY = STORY_SHOPPING_SFX_CATALOG.map((s) => ({ id: s.id, label: PICKS.
 export const sfxLabel = (id?: string) =>
   !id ? "자동" : id === NO_SFX ? "없음" : (LIBRARY.find((s) => s.id === id)?.label ?? "자동");
 
+/** 효과음 하나 들어 보기. 새로 누르면 앞의 소리는 멈춤 */
+export function useSfxPlayer() {
+  const [playing, setPlaying] = useState("");
+  const ctxRef = useRef<AudioContext | null>(null);
+  const nodeRef = useRef<AudioBufferSourceNode | null>(null);
+  const wanted = useRef("");
+
+  const stop = () => {
+    wanted.current = "";
+    try {
+      nodeRef.current?.stop();
+    } catch {
+      // 이미 끝남
+    }
+    nodeRef.current = null;
+    setPlaying("");
+  };
+  useEffect(
+    () => () => {
+      wanted.current = "";
+      void ctxRef.current?.close();
+    },
+    [],
+  );
+
+  const play = async (key: string, clip: Omit<SfxCue, "at"> | null) => {
+    stop();
+    if (!clip) return;
+    wanted.current = key;
+    setPlaying(key);
+    const ctx = (ctxRef.current ??= new AudioContext());
+    await ctx.resume();
+    const start = await prepareTravelSfx(ctx, ctx.destination, [{ ...clip, at: 0 }]);
+    if (wanted.current !== key) return;
+    const [node] = start(ctx.currentTime);
+    if (!node) return setPlaying("");
+    nodeRef.current = node;
+    node.onended = () => {
+      if (nodeRef.current === node) setPlaying("");
+    };
+  };
+  return { playing, play, stop };
+}
+
 /** 장면 효과음 고르기 — 누르면 바로 들려주고, 「이 효과음 넣기」로 정함 */
 export function SfxPicker({
   scene,
@@ -57,53 +101,14 @@ export function SfxPicker({
   const [draft, setDraft] = useState<string | undefined>(value);
   const [tab, setTab] = useState<"picks" | "all">("picks");
   const [query, setQuery] = useState("");
-  const [playing, setPlaying] = useState("");
-  const ctxRef = useRef<AudioContext | null>(null);
-  const nodeRef = useRef<AudioBufferSourceNode | null>(null);
-  const wanted = useRef("");
+  const { playing, play, stop } = useSfxPlayer();
 
-  const stop = () => {
-    wanted.current = "";
-    try {
-      nodeRef.current?.stop();
-    } catch {
-      // 이미 끝남
-    }
-    nodeRef.current = null;
-    setPlaying("");
-  };
   useEffect(() => {
     setDraft(value);
     setQuery("");
     if (scene === null) stop();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene]);
-  useEffect(
-    () => () => {
-      wanted.current = "";
-      void ctxRef.current?.close();
-    },
-    [],
-  );
-
-  const play = async (id: string) => {
-    stop();
-    const clip = librarySfxClip(id);
-    if (!clip) return;
-    wanted.current = id;
-    setPlaying(id);
-    const ctx = (ctxRef.current ??= new AudioContext());
-    await ctx.resume();
-    const start = await prepareTravelSfx(ctx, ctx.destination, [{ ...clip, at: 0 }]);
-    if (wanted.current !== id) return;
-    const [node] = start(ctx.currentTime);
-    if (!node) return setPlaying("");
-    nodeRef.current = node;
-    node.onended = () => {
-      if (nodeRef.current === node) setPlaying("");
-    };
-  };
-
   const q = query.trim().toLowerCase().replace(/\s/g, "");
   const list = q
     ? LIBRARY.filter((s) => `${s.id}${s.label}${s.name}`.toLowerCase().replace(/\s/g, "").includes(q))
@@ -151,7 +156,7 @@ export function SfxPicker({
                   onClick={() => {
                     setDraft(s.id);
                     if (sounding) stop();
-                    else void play(s.id);
+                    else void play(s.id, librarySfxClip(s.id));
                   }}
                   className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 ${on ? "bg-[#eef7f8]" : "hover:bg-[#f5f6fa]"}`}
                 >

@@ -25,7 +25,7 @@ import {
   type TravelProject,
   type TravelScriptVariant,
 } from "@/lib/travel-shorts/types";
-import { SfxPicker, sfxLabel } from "./SfxPicker";
+import { sfxLabel } from "./SfxPicker";
 import {
   ErrorNote,
   StepCard,
@@ -76,8 +76,7 @@ export function SceneEditor({
   onSeek,
   current,
   playing,
-  sfxAt,
-  setSfxAt,
+  onSfx,
 }: {
   project: TravelProject;
   variant: TravelScriptVariant;
@@ -90,9 +89,8 @@ export function SceneEditor({
   /** 재생 막대가 있는 장면 (이 장면만 펼쳐서 고침) */
   current: number;
   playing: boolean;
-  /** 효과음 고르는 창이 열린 장면 (타임라인에서도 엶) */
-  sfxAt: number | null;
-  setSfxAt: (scene: number | null) => void;
+  /** 이 장면의 효과음 고르는 창 열기 */
+  onSfx: (scene: number) => void;
 }) {
   const [undo, setUndo] = useState<TravelScriptVariant[]>([]);
   const [busy, setBusy] = useState("");
@@ -198,18 +196,6 @@ export function SceneEditor({
       ) : null}
       <ErrorNote message={error} />
 
-      <label className="mb-4 flex cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]">
-        <input
-          type="checkbox"
-          checked={sfxOn}
-          onChange={(e) =>
-            update((p) => ({ ...p, style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), sfx: e.target.checked } }))
-          }
-          className="h-5 w-5 shrink-0 accent-[#0a7c86]"
-        />
-        효과음 넣기 (안 고른 장면은 쿵, 휙, 딩이 자동으로 들어가요)
-      </label>
-
       <ol ref={list} className="space-y-2.5">
         {variant.scenes.map((scene, i) => {
           const [start, end] = scenes[i] ?? [0, 0];
@@ -311,7 +297,7 @@ export function SceneEditor({
                 type="button"
                 aria-haspopup="dialog"
                 disabled={locked}
-                onClick={() => setSfxAt(i)}
+                onClick={() => onSfx(i)}
                 className="mt-3 flex h-11 w-full items-center gap-2 rounded-xl border border-[#e3e6ec] px-3 text-left text-[15px] hover:border-[#0a7c86] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
               >
                 <Music2 className="h-4 w-4 shrink-0 text-[#0a7c86]" />
@@ -346,18 +332,6 @@ export function SceneEditor({
           );
         })}
       </ol>
-      <SfxPicker
-        scene={sfxAt === null ? null : sfxAt + 1}
-        value={sfxAt === null ? undefined : variant.scenes[sfxAt]?.sfx}
-        onClose={() => setSfxAt(null)}
-        onPick={(id) => {
-          const at = sfxAt!;
-          edit((v) => patchScene(v, at, { sfx: id }));
-          // 전체 효과음을 꺼 둔 채 골라도 들리게
-          if (!sfxOn) update((p) => ({ ...p, style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), sfx: true } }));
-          setSfxAt(null);
-        }}
-      />
       {!noVoice ? (
         <p className="mt-3 text-[13px] text-[#5c6170]">고른 길이보다 목소리가 길면 목소리가 끝날 때까지 보여줘요.</p>
       ) : null}

@@ -14,8 +14,10 @@ import {
   Play,
   Sparkles,
   Video,
+  Maximize2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { TRAVEL_AFFILIATE_DISCLOSURE, translateReviewNote, writeTravelMotionPrompts } from "@/lib/travel-shorts/ai-client";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { TravelClipReview } from "./TravelClipReview";
@@ -69,11 +71,13 @@ import {
 } from "./travel-ui";
 import { CoverPanel } from "./CoverPanel";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
+import { SfxPicker } from "./SfxPicker";
 import { TravelLocalizePanel } from "./TravelLocalizePanel";
+import { TravelSfxPanel } from "./TravelSfxPanel";
 import { TravelTimelineBar } from "./TravelTimelineBar";
 
 const PREVIEW_W = 360;
-const EDIT_TABS = ["장면", "자막 스타일", "썸네일", "움직이는 영상", "업로드", "해외버전"] as const;
+const EDIT_TABS = ["장면", "효과음", "자막 스타일", "썸네일", "움직이는 영상", "업로드", "해외버전"] as const;
 type EditTab = (typeof EDIT_TABS)[number];
 /** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
 const CAPTION_SHOWN_SEC = 0.5;
@@ -121,6 +125,14 @@ export function TravelPreviewStep({
   const [tab, setTab] = useState<EditTab>("장면");
   const [sfxAt, setSfxAt] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** 크게 보기 창. 열려 있는 동안은 큰 화면에만 그림 */
+  const [big, setBig] = useState(false);
+  const bigCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [bigTick, setBigTick] = useState(0);
+  const attachBigCanvas = useCallback((el: HTMLCanvasElement | null) => {
+    bigCanvasRef.current = el;
+    setBigTick((n) => n + 1);
+  }, []);
   const audioRef = useRef<HTMLAudioElement>(null);
   const rafRef = useRef(0);
   const [images, setImages] = useState<Map<string, ImageBitmap> | null>(null);
@@ -283,7 +295,7 @@ export function TravelPreviewStep({
 
   const draw = useCallback(
     (t: number, live = false) => {
-      const ctx = canvasRef.current?.getContext("2d");
+      const ctx = (bigCanvasRef.current ?? canvasRef.current)?.getContext("2d");
       if (ctx && frameInput) drawTravelFrame(ctx, frameInput, t, live);
     },
     [frameInput],
@@ -291,7 +303,7 @@ export function TravelPreviewStep({
 
   useEffect(() => {
     if (!playing) draw(time);
-  }, [draw, playing, time, seekTick]);
+  }, [draw, playing, time, seekTick, bigTick]);
 
   /** 재생 중에는 오디오 시계(없으면 실제 시간)를 기준으로 매 프레임 그림 */
   useEffect(() => {
@@ -592,6 +604,15 @@ export function TravelPreviewStep({
   const checklistDone = checklist.filter((c) => c.ok).length;
 
   const current = sceneIndexAt(timeline, time);
+  /** 장면별 효과음을 통째로 바꿈. 전체 효과음을 꺼 둔 채 골라도 들리게 켬 */
+  const setSceneSfx = (next: Array<string | undefined>) =>
+    update((p) => ({
+      ...p,
+      style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), sfx: true },
+      variants: p.variants.map((v) =>
+        v === variant ? { ...v, scenes: v.scenes.map((s, i) => ({ ...s, sfx: next[i] })) } : v,
+      ),
+    }));
   /** @param stay 글을 고치는 중이면 화면을 움직이지 않음 */
   const seek = (sec: number, stay = false) => {
     setPlaying(false);
@@ -599,6 +620,41 @@ export function TravelPreviewStep({
     // 휴대폰에서는 미리보기가 화면 위로 벗어나 있음 (다 보이면 움직이지 않음)
     if (!stay) canvasRef.current?.scrollIntoView({ block: "nearest" });
   };
+
+  const controls = (
+    <div
+      className="mx-auto mt-4 flex w-full items-center gap-3"
+      style={{ maxWidth: PREVIEW_W + 20 }}
+    >
+      <Button
+        type="button"
+        size="icon"
+        disabled={!frameInput || exporting !== null}
+        onClick={() => setPlaying((v) => !v)}
+        className={`${btnPrimary} h-11 w-11 shrink-0 rounded-full px-0`}
+        aria-label={playing ? "일시정지" : "재생"}
+      >
+        {playing ? (
+          <Pause className="h-4 w-4" />
+        ) : (
+          <Play className="h-4 w-4" />
+        )}
+      </Button>
+      <input
+        type="range"
+        min={0}
+        max={timeline.durationSec}
+        step={0.05}
+        value={time}
+        onChange={(e) => seek(Number(e.target.value), true)}
+        className="w-full accent-[#0a7c86] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+        aria-label="재생 위치"
+      />
+      <span className="w-20 shrink-0 text-right text-[13px] tabular-nums text-[#5c6170]">
+        {time.toFixed(1)}/{timeline.durationSec.toFixed(1)}s
+      </span>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -713,38 +769,11 @@ export function TravelPreviewStep({
           {audioUrl ? (
             <audio ref={audioRef} src={audioUrl} preload="auto" />
           ) : null}
-          <div
-            className="mx-auto mt-4 flex w-full items-center gap-3"
-            style={{ maxWidth: PREVIEW_W + 20 }}
-          >
-            <Button
-              type="button"
-              size="icon"
-              disabled={!frameInput || exporting !== null}
-              onClick={() => setPlaying((v) => !v)}
-              className={`${btnPrimary} h-11 w-11 shrink-0 rounded-full px-0`}
-              aria-label={playing ? "일시정지" : "재생"}
-            >
-              {playing ? (
-                <Pause className="h-4 w-4" />
-              ) : (
-                <Play className="h-4 w-4" />
-              )}
-            </Button>
-            <input
-              type="range"
-              min={0}
-              max={timeline.durationSec}
-              step={0.05}
-              value={time}
-              onChange={(e) => seek(Number(e.target.value), true)}
-              className="w-full accent-[#0a7c86] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
-              aria-label="재생 위치"
-            />
-            <span className="w-20 shrink-0 text-right text-[13px] tabular-nums text-[#5c6170]">
-              {time.toFixed(1)}/{timeline.durationSec.toFixed(1)}s
-            </span>
-          </div>
+          {controls}
+          <Button type="button" variant="outline" className={`${btnGhost} mt-3 w-full`} disabled={!frameInput} onClick={() => setBig(true)}>
+            <Maximize2 className="mr-2 h-4 w-4" />
+            크게 보기
+          </Button>
           <label
             className="mx-auto mt-3 flex w-full cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]"
             style={{ maxWidth: PREVIEW_W + 20 }}
@@ -799,8 +828,21 @@ export function TravelPreviewStep({
                   onSeek={seek}
                   current={current}
                   playing={playing}
-                  sfxAt={sfxAt}
-                  setSfxAt={setSfxAt}
+                  onSfx={setSfxAt}
+                />
+              ) : null}
+              {tab === "효과음" ? (
+                <TravelSfxPanel
+                  variant={variant}
+                  timeline={timeline}
+                  photos={project.photos}
+                  on={style.sfx}
+                  disabled={exporting !== null || cloud !== null}
+                  current={current}
+                  onToggle={(sfx) => patchStyle({ sfx })}
+                  onChange={setSceneSfx}
+                  onPick={setSfxAt}
+                  onSeek={(sec) => seek(sec, true)}
                 />
               ) : null}
               {tab === "자막 스타일" ? (
@@ -1226,13 +1268,42 @@ export function TravelPreviewStep({
             current={current}
             onSeek={(sec) => seek(sec)}
             onSfx={(scene) => {
-              setTab("장면");
+              setTab("효과음");
               seek((timeline.scenes[scene]?.[0] ?? 0) + 0.3, true);
               setSfxAt(scene);
             }}
           />
         </div>
       </div>
+      <Dialog open={big} onOpenChange={setBig}>
+        <DialogContent className="w-auto max-w-none gap-0 rounded-[20px] border-[#e3e6ec] bg-white p-3 text-[#0e1016] sm:max-w-none sm:p-4">
+          <DialogTitle className="text-base font-bold">크게 보기</DialogTitle>
+          <DialogDescription className="sr-only">저장될 영상과 같은 크기로 그린 미리보기</DialogDescription>
+          {/* 세로 화면 전체가 한눈에 들어오는 가장 큰 크기 */}
+          <canvas
+            ref={attachBigCanvas}
+            width={TRAVEL_CANVAS_W}
+            height={TRAVEL_CANVAS_H}
+            onClick={() => setPlaying((v) => !v)}
+            style={{
+              height: "min(calc(100dvh - 150px), calc((100vw - 56px) * 16 / 9))",
+              aspectRatio: `${TRAVEL_CANVAS_W} / ${TRAVEL_CANVAS_H}`,
+            }}
+            className="mx-auto mt-3 block cursor-pointer rounded-2xl bg-[#1b1e27]"
+            aria-label="큰 미리보기 화면. 누르면 재생하거나 멈춰요"
+          />
+          {controls}
+        </DialogContent>
+      </Dialog>
+      <SfxPicker
+        scene={sfxAt === null ? null : sfxAt + 1}
+        value={sfxAt === null ? undefined : variant.scenes[sfxAt]?.sfx}
+        onClose={() => setSfxAt(null)}
+        onPick={(id) => {
+          setSceneSfx(variant.scenes.map((s, i) => (i === sfxAt ? id : s.sfx)));
+          setSfxAt(null);
+        }}
+      />
     </div>
   );
 }
