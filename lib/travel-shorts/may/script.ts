@@ -181,7 +181,7 @@ export const SCRIPT_FRAME_INFO: Record<ScriptFrame, { label: string; description
     label: "레퍼런스형",
     description: "이 숙소 조회 1등 릴스가 연 방식 그대로",
     example: "레퍼런스가 「방 두 개 잡지 마세요」로 열었으면 그 방식으로",
-    rule: "레퍼런스 대본이 있으면 레퍼런스 첫 문장이 쓴 유형(조건 호명·가격·권위·대조 등)을 그대로 따른다. 없으면 아래 중 이 숙소 사실에 가장 맞는 하나를 고른다: 가격이 강점(1박 10만 원대 이하·1인 5만 원 이하)이면 가격형, 해외와 정말 닮았으면 해외비교형, 아니면 독점형이나 조건형.",
+    rule: "레퍼런스 대본이 있으면 레퍼런스 첫 문장이 쓴 유형(조건 호명·가격·권위·대조 등)을 그대로 따른다. 없으면 아래 중 이 숙소 사실에 가장 맞는 하나를 고른다: 해외와 정말 닮았으면 해외비교형, 아니면 독점형이나 조건형.",
   },
   E: {
     label: "조건형",
@@ -755,7 +755,7 @@ export function buildMayUserPrompt(stay: MayStayInput, frameKey: ScriptFrame = "
       ]
     : []
   const frame = SCRIPT_FRAME_INFO[frameKey]
-  const usePrice = frameKey === "A" || frameKey === "G" || (!ref && frameKey === "auto") || /\d\s*(만\s*)?원|가격|가성비|반값|저렴/.test(ref)
+  // 가격은 날마다 달라져서, 가격을 말하는 유형을 직접 고른 때만 알려 줌
   const priceFrame = frameKey === "A" || frameKey === "G"
   const lowest = priceFrame ? lowestPrice(stay.priceText, "") : 0
   const priceLine = lowest ? `1박 ${Math.floor(lowest / 10000)}만 원대` : ""
@@ -778,7 +778,7 @@ export function buildMayUserPrompt(stay: MayStayInput, frameKey: ScriptFrame = "
     "[숙소 정보]",
     `오늘 계절: ${seasonLine(now)}`,
     `지역: ${stay.region}`,
-    `판매가: ${priceLine ? `${priceLine} (가장 싼 객실 기준)` : usePrice ? stay.priceText : ""}`,
+    `판매가: ${priceLine ? `${priceLine} (가장 싼 객실 기준)` : priceFrame ? stay.priceText : ""}`,
     `특징: ${features.join(", ")}`,
     `직접 다녀온 숙소: ${stay.visited ? "예" : "아니오"}`,
     "",

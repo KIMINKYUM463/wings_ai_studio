@@ -53,6 +53,13 @@ test("레퍼런스 대본이 있으면 규칙과 함께 들어가고, 없으면 
   assert.doesNotMatch(buildMayUserPrompt(base, "E"), /레퍼런스 대본\]/)
 })
 
+test("가격은 가격을 말하는 유형을 고른 때만 대본에 알려 줌", () => {
+  const stay = { region: "경북 청송", priceText: "1박 134,000원~", highlights: "노천탕", photoNotes: [] }
+  for (const frame of ["auto", "E", "O"] as const) assert.match(buildMayUserPrompt(stay, frame), /판매가: \n/)
+  assert.match(buildMayUserPrompt({ ...stay, refScript: "8만 원대 온천 숙소" }, "auto"), /판매가: \n/)
+  assert.match(buildMayUserPrompt(stay, "A"), /판매가: 1박 13만 원대/)
+})
+
 test("썸네일 문구는 두 줄·짧게·흐린 말 없이", () => {
   assert.equal(cleanCoverText("침대 앞이\n바로 낚시터?!"), "침대 앞이\n바로 낚시터")
   assert.equal(cleanCoverText("완벽한 힐링\n숙소"), null)

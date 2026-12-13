@@ -486,11 +486,14 @@ async function writeCover(apiKey: AiKeys, ref: string, script: string, features:
   return null
 }
 
+/** 대본이 가격을 말할 때만 캡션·썸네일 문구에도 가격을 알려 줌 */
+const saysPrice = (script: string) => /\d\s*(천|만)?\s*원/.test(script)
+
 /** 릴스 캡션 (maystudio writeCaption): 💙 훅 / 요약 / ✔ 3줄 / 마무리 / 📌⚠️ 고정 줄 + 해시태그 7개 */
 async function writeMayCaption(apiKey: AiKeys, script: string, info: TravelInfo): Promise<{ caption: string; hashtags: string[] } | null> {
   const user = [
     `[대본]\n${script}`,
-    `[숙소 정보]\n지역: ${info.region || "(없음 — 권역 태그 대신 「국내여행」)"}\n특징: ${info.highlights.replace(/\n+/g, ", ")}\n판매가: ${info.priceText}`,
+    `[숙소 정보]\n지역: ${info.region || "(없음 — 권역 태그 대신 「국내여행」)"}\n특징: ${info.highlights.replace(/\n+/g, ", ")}\n판매가: ${saysPrice(script) ? info.priceText : ""}`,
     `직접 다녀온 숙소: ${info.visited ? "예" : "아니오"}`,
   ].join("\n\n")
   const paid = info.highlights.split(/\n+|,/).filter((f) => /\(유료\)/.test(f)).map((f) => f.replace(/\(유료\)/, "").trim()).filter(Boolean)
@@ -533,13 +536,14 @@ async function coverIdeas(body: CoverIdeasBody, keys: AiKeys) {
   const info = body.info
   const script = str(body.script, 1200)
   if (!info || !script) return NextResponse.json({ error: "대본을 먼저 만들어 주세요." }, { status: 400 })
+  const priced = saysPrice(script)
   const messages: ChatMessage[] = [
       { role: "system", content: COVER_IDEAS_SYSTEM },
       {
         role: "user",
         content: [
           `지역: ${info.hideName ? "(쓰지 않음)" : info.region || "(없음)"}`,
-          `가격: ${info.priceText || "(없음 — 가격 이야기 금지)"}`,
+          `가격: ${(priced && info.priceText) || "(없음 — 가격 이야기 금지)"}`,
           `장점: ${info.highlights.replace(/\n+/g, ", ") || "(없음)"}`,
           `대본: ${script}`,
           `사진: ${(body.notes ?? []).map((n) => str(n, 120)).filter(Boolean).slice(0, TRAVEL_MAX_PHOTOS).join(" / ") || "(설명 없음)"}`,
@@ -547,7 +551,7 @@ async function coverIdeas(body: CoverIdeasBody, keys: AiKeys) {
       },
   ]
   const read = async (pro: boolean) =>
-    parseCoverIdeas(await callAi(keys, messages, 900, { pro }), { hasPrice: Boolean(info.priceText.trim()), placeName: info.placeName })
+    parseCoverIdeas(await callAi(keys, messages, 900, { pro }), { hasPrice: priced && Boolean(info.priceText.trim()), placeName: info.placeName })
   const first = await read(true).catch(() => [])
   const ideas = first.length ? first : await read(false)
   if (!ideas.length) return NextResponse.json({ error: "쓸 만한 문구가 안 나왔어요. 다시 눌러 주세요." }, { status: 422 })
