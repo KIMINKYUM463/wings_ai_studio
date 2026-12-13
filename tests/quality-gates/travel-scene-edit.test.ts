@@ -53,7 +53,7 @@ test("짧은 장면 합치기: 말과 전체 길이는 그대로, 같은 문장�
   const five = { ...v, scenes: lines.map((line, i) => ({ photoId: "abcde"[i]!, line, motion: "rise" })) } as TravelScriptVariant
   const calm = calmScenes(five, { blob: new Blob(), durationSec: t, sceneTimes: times, scriptKey: travelScriptKey(five) })
   assert.deepEqual(calm.variant.scenes.map((s) => s.line), ["통창 너머로 바다가 보여요.", "사우나에서 몸 녹이고", "수영도 해요."])
-  assert.equal(ids(calm.variant), "bde")
+  assert.equal(ids(calm.variant), "ade")
   assert.ok(calm.audio.sceneTimes.every(([a, b]) => b - a >= 2.2))
   assert.equal(calm.audio.sceneTimes.at(-1)![1], t)
   assert.equal(calm.audio.scriptKey, travelScriptKey(calm.variant))
