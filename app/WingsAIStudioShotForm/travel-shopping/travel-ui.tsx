@@ -25,6 +25,20 @@ export const btnInk = `h-11 rounded-xl bg-[#0e1016] px-5 text-[15px] font-bold t
 
 export const btnGhost = `h-11 rounded-xl border border-[#e3e6ec] bg-white px-4 text-[15px] font-semibold text-[#0e1016] shadow-none transition-colors hover:border-[#c9ced8] hover:bg-[#f9fafc] disabled:opacity-40 motion-reduce:transition-none ${focusRing}`;
 
+/** 윈도우 크롬은 아이폰 HEIC 의 type 을 비워 둠 → 확장자도 봄 */
+export const isPhotoFile = (f: File) =>
+  f.type.startsWith("image/") || /\.hei[cf]$/i.test(f.name);
+
+/** 못 여는 사진(PC 크롬의 HEIC 등)은 빈 장면이 되기 전에 알림 */
+export async function assertPhotoOpens(f: File) {
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp)
+    throw new Error(
+      `이 사진은 열 수 없는 형식이에요. JPG로 바꿔 넣어 주세요. (${f.name})`,
+    );
+  bmp.close();
+}
+
 export const inputClass = `mt-2 h-11 rounded-xl border-[#e3e6ec] bg-white px-3.5 text-[15px] text-[#0e1016] shadow-none placeholder:text-[#9aa0ad] focus-visible:border-[#0a7c86] focus-visible:ring-[#0a7c86]/15 md:text-[15px]`;
 
 export const textareaClass = `mt-2 rounded-xl border-[#e3e6ec] bg-white px-3.5 py-3 text-[15px] leading-relaxed text-[#0e1016] shadow-none placeholder:text-[#9aa0ad] focus-visible:border-[#0a7c86] focus-visible:ring-[#0a7c86]/15 md:text-[15px]`;

@@ -38,12 +38,16 @@ import {
   loadTravelImages,
   loadTravelVideos,
   recordTravelVideo,
+  travelCaptionY,
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render";
 import {
   DEFAULT_TRAVEL_STYLE,
+  TRAVEL_CAPTION_SCALE,
+  TRAVEL_CAPTION_Y,
   TRAVEL_COVERS,
+  TRAVEL_FONTS,
   TRAVEL_LOOKS,
   selectedTravelScript,
   travelScriptKey,
@@ -64,6 +68,8 @@ import {
 } from "./travel-ui";
 
 const PREVIEW_W = 360;
+/** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
+const CAPTION_SHOWN_SEC = 0.5;
 
 /** 커버 한 장 미리보기 (고르는 버튼) */
 function CoverThumb({
@@ -104,6 +110,31 @@ function CoverThumb({
         {label}
       </span>
     </button>
+  );
+}
+
+/** 휴대폰에서 글꼴을 고르는 동안 옆에 붙어 다니는 작은 미리보기. 영상은 빼고 사진으로 그림 (큰 미리보기의 재생 위치를 건드리지 않게) */
+function CaptionThumb({
+  input,
+  fontTick,
+}: {
+  input: TravelFrameInput;
+  fontTick: number;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (ctx) drawTravelFrame(ctx, { ...input, videos: undefined }, CAPTION_SHOWN_SEC);
+  }, [input, fontTick]);
+  return (
+    <canvas
+      ref={ref}
+      width={270}
+      height={480}
+      role="img"
+      aria-label="자막 미리보기"
+      className="sticky top-40 mt-5 block w-[84px] shrink-0 self-start rounded-xl shadow-md lg:hidden"
+    />
   );
 }
 
@@ -196,11 +227,18 @@ export function TravelPreviewStep({
   }, []);
   /** 스타일 글꼴이 늦게 들어오면 다시 그림 */
   useEffect(() => {
-    void ensureTravelFonts(style).then(() => setSeekTick((n) => n + 1));
-  }, [style.look]);
+    void ensureTravelFonts(style).then(() => {
+      setSeekTick((n) => n + 1);
+      setCoverFontTick((n) => n + 1);
+    });
+  }, [style.look, style.font]);
   const [animating, setAnimating] = useState("");
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  const patchCaption = (next: Partial<TravelStyle>) => {
+    patchStyle(next);
+    if (!playing) setTime((t) => Math.max(t, CAPTION_SHOWN_SEC));
+  };
   const [exporting, setExporting] = useState<number | null>(null);
   const [cloud, setCloud] = useState<{ label: string; ratio: number } | null>(
     null,
@@ -686,7 +724,7 @@ export function TravelPreviewStep({
       <div className="space-y-6">
         <StepCard
           title="채널 스타일"
-          description="자막 글꼴·위치, 장면 전환, 카메라 움직임이 한 번에 바뀌어요. 왼쪽 미리보기에 바로 보여요."
+          description="스타일을 고르면 한 번에 바뀌고, 글꼴·자막 크기·위치·색은 아래에서 따로 고칠 수 있어요. 미리보기에 바로 보여요."
         >
           <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="채널 스타일">
             {TRAVEL_LOOKS.map((l) => (
@@ -705,6 +743,103 @@ export function TravelPreviewStep({
                 <span className="mt-0.5 block text-[13px] text-[#5c6170]">{l.description}</span>
               </button>
             ))}
+          </div>
+
+          <div className="flex gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+                <p className={labelClass} id="style-font">
+                  글꼴
+                </p>
+                {style.font || style.captionScale || style.captionY || style.captionColor ? (
+                  <button
+                    type="button"
+                    className={chipClass(false)}
+                    onClick={() =>
+                      patchCaption({
+                        font: undefined,
+                        captionScale: undefined,
+                        captionY: undefined,
+                        captionColor: undefined,
+                      })
+                    }
+                  >
+                    되돌리기
+                  </button>
+                ) : null}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-font">
+                {[{ id: undefined, label: "스타일 기본" }, ...TRAVEL_FONTS].map((f) => (
+                  <button
+                    key={f.label}
+                    type="button"
+                    onClick={() => patchCaption({ font: f.id })}
+                    aria-pressed={style.font === f.id}
+                    className={chipClass(style.font === f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                <label className={`block ${labelClass}`}>
+                  자막 크기 {Math.round((style.captionScale ?? 1) * 100)}%
+                  <input
+                    type="range"
+                    min={TRAVEL_CAPTION_SCALE.min}
+                    max={TRAVEL_CAPTION_SCALE.max}
+                    step={0.05}
+                    value={style.captionScale ?? 1}
+                    onChange={(e) => patchCaption({ captionScale: Number(e.target.value) })}
+                    className="mt-1 h-11 w-full accent-[#0a7c86]"
+                  />
+                </label>
+                <label className={`block ${labelClass}`}>
+                  자막 높이 (왼쪽이 위)
+                  <input
+                    type="range"
+                    min={TRAVEL_CAPTION_Y.min}
+                    max={TRAVEL_CAPTION_Y.max}
+                    step={0.01}
+                    value={travelCaptionY(style)}
+                    onChange={(e) => patchCaption({ captionY: Number(e.target.value) })}
+                    className="mt-1 h-11 w-full accent-[#0a7c86]"
+                  />
+                </label>
+              </div>
+
+              <p className={`mt-5 ${labelClass}`} id="style-caption-color">
+                자막 색
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-caption-color">
+                {[
+                  [undefined, "스타일 기본"],
+                  ["#ffffff", "흰색"],
+                  ["#ffe14d", "노랑"],
+                  ["#7ef0d8", "민트"],
+                  ["#ff8fb1", "핑크"],
+                ].map(([color, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    onClick={() => patchCaption({ captionColor: color })}
+                    aria-pressed={style.captionColor === color}
+                    className={chipClass(style.captionColor === color)}
+                  >
+                    {color ? (
+                      <span
+                        aria-hidden
+                        className="mr-1.5 inline-block h-3 w-3 rounded-full border border-black/15 align-[-1px]"
+                        style={{ background: color }}
+                      />
+                    ) : null}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {frameInput ? <CaptionThumb input={frameInput} fontTick={coverFontTick} /> : null}
           </div>
 
           <p className={`mt-5 ${labelClass}`} id="style-accent">

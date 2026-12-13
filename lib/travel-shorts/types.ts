@@ -277,8 +277,30 @@ export const TRAVEL_LOOKS: Array<{ id: TravelLookId; label: string; description:
   { id: "may", label: "메이형", description: "콘콘체 96px · 두꺼운 검정 외곽선" },
 ]
 
+export type TravelFontId = "gothic" | "display" | "serif" | "konkon" | "gmarket" | "aggro" | "tmon" | "dohyeon"
+
+export const TRAVEL_FONTS: Array<{ id: TravelFontId; label: string }> = [
+  { id: "gothic", label: "프리텐다드" },
+  { id: "display", label: "검은고딕" },
+  { id: "gmarket", label: "지마켓 산스" },
+  { id: "aggro", label: "어그로체" },
+  { id: "tmon", label: "몬소리체" },
+  { id: "dohyeon", label: "도현체" },
+  { id: "serif", label: "명조체" },
+  { id: "konkon", label: "콘콘체" },
+]
+
+/** 자막 크기 배율·세로 위치(0 위 ~ 1 아래) 허용 범위 — 화면 슬라이더와 서버 검증이 같이 씀 */
+export const TRAVEL_CAPTION_SCALE = { min: 0.6, max: 1.5 }
+export const TRAVEL_CAPTION_Y = { min: 0.25, max: 0.8 }
+
 export type TravelStyle = {
   look: TravelLookId
+  /** 아래 넷은 사용자가 따로 고른 값. 없으면 look 기본값 */
+  font?: TravelFontId
+  captionScale?: number
+  captionY?: number
+  captionColor?: string
   /** 상단 둘째 줄·가격표 색. 빈 문자열 = 스타일 기본색 */
   accent: string
   /** 화면 아래 채널 이름 (예: @trip.wings). 빈 문자열 = 안 넣음 */
@@ -289,6 +311,18 @@ export type TravelStyle = {
   cover?: TravelCoverId
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
   logo?: string
+}
+
+/** 서버 렌더가 받은 글꼴·자막 값 검증 — 모르는 값은 버리고 숫자는 범위 안으로 */
+export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionColor"> {
+  const within = (v: unknown, r: { min: number; max: number }) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : undefined
+  return {
+    font: TRAVEL_FONTS.find((f) => f.id === raw?.font)?.id,
+    captionScale: within(raw?.captionScale, TRAVEL_CAPTION_SCALE),
+    captionY: within(raw?.captionY, TRAVEL_CAPTION_Y),
+    captionColor: /^#[0-9a-f]{6}$/i.test(raw?.captionColor) ? raw.captionColor : undefined,
+  }
 }
 
 export type TravelCoverId = "auto" | "bold" | "magazine" | "card" | "price" | "frame" | "split" | "may"

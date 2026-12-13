@@ -11,6 +11,7 @@ import {
   captionChunkTimes,
   splitCaption,
   type TravelCoverId,
+  type TravelFontId,
   type TravelInfo,
   type TravelLookId,
   type TravelMotion,
@@ -35,6 +36,21 @@ const FONT_FILES: Record<string, string> = {
   TravelSerif: "/fonts/travel/NanumMyeongjo-ExtraBold.ttf",
   TravelDisplay: "/fonts/travel/BlackHanSans-Regular.ttf",
   TravelKonKon: "/fonts/travel/onglyph-konkon.ttf",
+  TravelGmarket: "/fonts/gmarket-sans-bold.ttf",
+  TravelAggro: "/fonts/sb-aggro-bold.ttf",
+  TravelTmon: "/fonts/tmon-monsori-black.ttf",
+  TravelDoHyeon: "/fonts/do-hyeon-regular.ttf",
+}
+
+const FONT_CHOICES: Record<TravelFontId, { font: string; weight: number }> = {
+  gothic: { font: FONT, weight: 800 },
+  display: { font: DISPLAY, weight: 400 },
+  serif: { font: SERIF, weight: 800 },
+  konkon: { font: KONKON, weight: 700 },
+  gmarket: { font: `'TravelGmarket', ${FONT}`, weight: 400 },
+  aggro: { font: `'TravelAggro', ${FONT}`, weight: 400 },
+  tmon: { font: `'TravelTmon', ${FONT}`, weight: 400 },
+  dohyeon: { font: `'TravelDoHyeon', ${FONT}`, weight: 400 },
 }
 
 type Look = {
@@ -75,8 +91,18 @@ const LOOKS: Record<TravelLookId, Look> = {
 function lookOf(style: TravelStyle | undefined): Look {
   const s = style ?? DEFAULT_TRAVEL_STYLE
   const look = LOOKS[s.look] ?? LOOKS.deal
-  return s.accent ? { ...look, accent: s.accent } : look
+  return {
+    ...look,
+    ...(s.font ? FONT_CHOICES[s.font] : {}),
+    ...(s.accent ? { accent: s.accent } : {}),
+    ...(s.captionColor ? { color: s.captionColor } : {}),
+    size: look.size * (s.captionScale ?? 1),
+    centerY: s.captionY ?? look.centerY,
+  }
 }
+
+/** 설정 화면 슬라이더의 시작 위치 */
+export const travelCaptionY = (style: TravelStyle) => lookOf(style).centerY
 
 const loadedFonts = new Map<string, Promise<void>>()
 

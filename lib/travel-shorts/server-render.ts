@@ -16,7 +16,13 @@ import {
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render"
-import { TRAVEL_LOOKS, type TravelInfo, type TravelScriptVariant, type TravelStyle } from "@/lib/travel-shorts/types"
+import {
+  TRAVEL_LOOKS,
+  readCaptionStyle,
+  type TravelInfo,
+  type TravelScriptVariant,
+  type TravelStyle,
+} from "@/lib/travel-shorts/types"
 
 const FPS = 30
 /**
@@ -101,6 +107,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
       accent: /^#[0-9a-f]{6}$/i.test(b?.style?.accent) ? b.style.accent : "",
       handle: str(b?.style?.handle, 24),
       sfx: b?.style?.sfx !== false,
+      ...readCaptionStyle(b?.style),
       ...(typeof b?.style?.logo === "string" && b.style.logo.length <= MAX_LOGO_CHARS && LOGO_DATA_URL.test(b.style.logo) ? { logo: b.style.logo } : {}),
     },
     photos: outPhotos,
@@ -115,6 +122,10 @@ function registerFonts() {
   GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "travel", "NanumMyeongjo-ExtraBold.ttf"), "TravelSerif")
   GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "travel", "BlackHanSans-Regular.ttf"), "TravelDisplay")
   GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "travel", "onglyph-konkon.ttf"), "TravelKonKon")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "gmarket-sans-bold.ttf"), "TravelGmarket")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "sb-aggro-bold.ttf"), "TravelAggro")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "tmon-monsori-black.ttf"), "TravelTmon")
+  GlobalFonts.registerFromPath(path.join(PUBLIC, "fonts", "do-hyeon-regular.ttf"), "TravelDoHyeon")
   fontsReady = true
 }
 

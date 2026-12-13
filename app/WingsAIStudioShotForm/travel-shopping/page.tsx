@@ -52,7 +52,13 @@ import { TravelPhotosStep } from "./TravelPhotosStep";
 import { TravelPreviewStep } from "./TravelPreviewStep";
 import { TravelScriptStep } from "./TravelScriptStep";
 import { TravelVoiceStep } from "./TravelVoiceStep";
-import { ErrorNote, btnGhost, inputClass } from "./travel-ui";
+import {
+  ErrorNote,
+  assertPhotoOpens,
+  btnGhost,
+  inputClass,
+  isPhotoFile,
+} from "./travel-ui";
 
 const AUTOSAVE_MS = 600;
 
@@ -263,13 +269,14 @@ export default function TravelShoppingPage() {
 
   const buildFromPhotos = async (list: FileList | null) => {
     const files = Array.from(list ?? [])
-      .filter((f) => f.type.startsWith("image/"))
+      .filter(isPhotoFile)
       .slice(0, TRAVEL_MAX_PHOTOS);
     if (!files.length || building || sevenBuilding) return;
     setError("");
     setNotice("");
     setSevenBuilding({ stage: "classify" });
     try {
+      for (const f of files) await assertPhotoOpens(f);
       const result = await autoBuildFromPhotos(
         newTravelProject("사진 7장 숏폼"),
         files,

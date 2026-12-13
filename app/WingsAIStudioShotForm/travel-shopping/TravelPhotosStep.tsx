@@ -25,8 +25,10 @@ import {
   ErrorNote,
   NextButton,
   StepCard,
+  assertPhotoOpens,
   btnGhost,
   btnInk,
+  isPhotoFile,
   panelClass,
   usePhotoUrls,
   type TravelStepProps,
@@ -81,7 +83,7 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
     if (!files?.length) return;
     const room = TRAVEL_MAX_PHOTOS - photos.length;
     const picked = Array.from(files)
-      .filter((f) => f.type.startsWith("image/") || f.type.startsWith("video/"))
+      .filter((f) => isPhotoFile(f) || f.type.startsWith("video/"))
       .slice(0, room);
     if (files.length > room)
       setError(
@@ -98,6 +100,7 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
         continue;
       }
       try {
+        if (!isVideo) await assertPhotoOpens(file);
         added.push({
           id: `ph-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 6)}`,
           blob: isVideo ? await videoPosterBlob(file) : file,
