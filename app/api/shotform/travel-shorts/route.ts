@@ -713,6 +713,9 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   return NextResponse.json({ variants, publish })
 }
 
+/** 대본은 AI 를 여러 번 부름 */
+export const maxDuration = 300
+
 export async function POST(request: NextRequest) {
   try {
     const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | ClipCheckBody | ClipPlanBody | CoverIdeasBody | PickPhotosBody | LocalizeBody
