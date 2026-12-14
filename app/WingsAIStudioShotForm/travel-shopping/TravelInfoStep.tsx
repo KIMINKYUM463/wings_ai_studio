@@ -36,6 +36,8 @@ import {
 } from "./travel-ui";
 import { StayAtlas } from "./StayAtlas";
 import { StayPullScene } from "./StayPullScene";
+import { COUPANG_BLOCKED } from "@/lib/travel-shorts/coupang-travel";
+import { CoupangPaste } from "./CoupangPaste";
 
 /** 링크에서 가져온 사진 (AI 영상으로 바꾼 건 비용이 든 것이라 남김) */
 const isImported = (p: { id: string; video?: Blob }) =>
@@ -166,19 +168,26 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
     { photos: [], total: 0 },
   );
   const [error, setError] = useState("");
+  /** 쿠팡이 서버를 막은 링크 → 붙여넣기 안내 */
+  const [blocked, setBlocked] = useState("");
   const result = useRef<HTMLDivElement>(null);
   const urls = usePhotoUrls(photos);
 
   /** 쿠팡트래블 상품 → 정보와 사진을 모두 가져옴 */
-  const pull = async (url: string) => {
+  const pull = async (url: string, html?: string) => {
     const id = project.id;
     setError("");
+    if (!html) setBlocked("");
     setStage("쿠팡트래블에서 정보와 사진을 가져오는 중이에요");
     setPulled({ photos: [], total: 0 });
     try {
-      const imported = await importCoupangTravel(url, (photo, total) =>
-        setPulled((v) => ({ photos: [...v.photos, photo], total })),
+      const imported = await importCoupangTravel(
+        url,
+        (photo, total) =>
+          setPulled((v) => ({ photos: [...v.photos, photo], total })),
+        html,
       );
+      setBlocked("");
       // 마지막 사진이 자리에 내려앉을 때까지
       await new Promise((r) => setTimeout(r, 1300));
       update((p) => {
@@ -203,9 +212,10 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
       });
       setLink("");
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "숙소 정보를 불러오지 못했습니다.",
-      );
+      const message =
+        e instanceof Error ? e.message : "숙소 정보를 불러오지 못했습니다.";
+      if (message === COUPANG_BLOCKED) setBlocked(url.trim());
+      else setError(message);
     } finally {
       setStage("");
     }
@@ -213,6 +223,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
 
   const pickStay = (stay: MapStay) => {
     setError("");
+    setBlocked("");
     // 앞 숙소 사진이 새 숙소 영상에 섞이지 않게 먼저 비움
     update((p) => {
       const next = p.photos.filter((x) => !isImported(x));
@@ -235,6 +246,14 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
         "이 숙소는 연결된 쿠팡트래블 상품이 없어요. 아래에 링크를 넣거나 내 사진을 올려 주세요.",
       );
   };
+
+  const paste =
+    blocked && !stage ? (
+      <CoupangPaste
+        url={blocked}
+        onHtml={(html) => void pull(blocked, html)}
+      />
+    ) : null;
 
   return (
     <StepCard
@@ -311,6 +330,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
             </ol>
           ) : null}
           <ErrorNote message={error} />
+          {paste}
         </div>
       ) : null}
 
@@ -365,7 +385,10 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
             {stage}
           </p>
         ) : (
-          <ErrorNote message={error} />
+          <>
+            <ErrorNote message={error} />
+            {paste}
+          </>
         )}
       </div>
 

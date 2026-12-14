@@ -1,6 +1,9 @@
-/** 쿠팡 트래블 숙소 페이지 → 숙소 정보·사진 (서버 전용) */
+/** 쿠팡 트래블 숙소 페이지 → 숙소 정보·사진 */
 
 import type { TravelPhotoRole } from "@/lib/travel-shorts/types"
+
+/** 쿠팡은 클라우드 서버(Vercel·엔진 서버)의 접속을 막음 → 화면에서 사용자가 연 페이지를 붙여넣게 안내 */
+export const COUPANG_BLOCKED = "쿠팡이 우리 서버의 접속을 막아 자동으로 가져오지 못했어요."
 
 // 쿠팡 트래블 숙소 링크는 trip.coupang.com 과 travel.coupang.com 두 주소로 다 나온다
 const ALLOWED_HOSTS = ["coupang.com", "link.coupang.com", "trip.coupang.com", "travel.coupang.com", "www.coupang.com"]
@@ -199,16 +202,23 @@ export async function fetchCoupangTravelProduct(rawUrl: string): Promise<Coupang
   })
   const finalUrl = res.url || url
   if (!hostAllowed(finalUrl)) throw new Error("쿠팡 페이지로 연결되지 않는 링크입니다.")
+  if (res.status === 403) throw new Error(COUPANG_BLOCKED)
   if (!res.ok) {
     throw new Error(
       `쿠팡 페이지를 열지 못했습니다. (${res.status}) 쿠팡 트래블 숙소·티켓 상세 링크(trip.coupang.com/tp/products/...)인지 확인해 주세요.`
     )
   }
 
-  const html = await res.text()
+  return parseCoupangTravelHtml(await res.text(), finalUrl)
+}
+
+/** 숙소 페이지 소스 → 정보·사진 주소. 서버가 연 페이지와 사용자가 붙여넣은 페이지가 같이 씀 */
+export function parseCoupangTravelHtml(html: string, finalUrl: string): CoupangTravelImport {
+  const id = finalUrl.match(/\/products\/(\d+)/)?.[1]
+  if (id && !html.includes(id)) throw new Error("고른 숙소와 다른 페이지예요. 「숙소 페이지 열기」로 연 화면에서 복사해 주세요.")
   const json = html.match(/<script[^>]*id="travel-detail-product-data"[^>]*>([\s\S]*?)<\/script>/)?.[1]
   if (!json) {
-    throw new Error("쿠팡 트래블 숙소 페이지가 아니에요. 쿠팡 트래블에서 숙소 상세 링크를 복사해 주세요.")
+    throw new Error("쿠팡 트래블 숙소 페이지가 아니에요. 숙소 상세 링크인지, 붙여넣었다면 Ctrl+U 로 연 창에서 복사했는지 확인해 주세요.")
   }
   const data = JSON.parse(json) as { product?: RawProduct; productBasis?: { productName?: string } }
   const product = data.product ?? {}

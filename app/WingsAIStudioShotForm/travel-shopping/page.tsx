@@ -51,6 +51,8 @@ import { TravelPreviewStep } from "./TravelPreviewStep";
 import { TravelScriptStep } from "./TravelScriptStep";
 import { TravelVoiceStep } from "./TravelVoiceStep";
 import { TravelStage } from "./TravelStage";
+import { COUPANG_BLOCKED } from "@/lib/travel-shorts/coupang-travel";
+import { CoupangPaste } from "./CoupangPaste";
 import { TravelTemplateStep } from "./TravelTemplateStep";
 import { useTravelClips } from "./use-travel-clips";
 import {
@@ -175,6 +177,8 @@ export default function TravelShoppingPage() {
   /** 자동 만들기가 중간에 멈췄을 때 프로젝트 화면 위에 띄우는 안내 */
   const [notice, setNotice] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
+  /** 쿠팡이 서버를 막은 링크 → 붙여넣기 안내 */
+  const [blocked, setBlocked] = useState("");
   const [building, setBuilding] = useState<{
     stage: AutoBuildStageId;
     detail?: string;
@@ -249,11 +253,12 @@ export default function TravelShoppingPage() {
     setProject(created);
   };
 
-  const buildFromLink = async () => {
-    const url = linkUrl.trim();
+  const buildFromLink = async (html?: string) => {
+    const url = (html ? blocked : linkUrl).trim();
     if (!url || building || sevenBuilding) return;
     setError("");
     setNotice("");
+    if (!html) setBlocked("");
     setBuilding({ stage: "import" });
     try {
       const result = await autoBuildFromCoupang(
@@ -263,14 +268,19 @@ export default function TravelShoppingPage() {
           onStage: (stage, detail) => setBuilding({ stage, detail }),
           onProject: (p) => void saveTravelProject(p),
         },
+        html,
       );
       await saveTravelProject(result.project);
       dirtyRef.current = false;
+      setBlocked("");
       setLinkUrl("");
       setNotice(result.error ?? "");
       setProject(result.project);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "링크를 불러오지 못했습니다.");
+      const message =
+        e instanceof Error ? e.message : "링크를 불러오지 못했습니다.";
+      if (message === COUPANG_BLOCKED) setBlocked(url);
+      else setError(message);
     } finally {
       setBuilding(null);
     }
@@ -485,6 +495,12 @@ export default function TravelShoppingPage() {
           </div>
 
           <ErrorNote message={error} />
+          {blocked && !building ? (
+            <CoupangPaste
+              url={blocked}
+              onHtml={(html) => void buildFromLink(html)}
+            />
+          ) : null}
 
           {/* 보딩패스 — 숙소를 아직 못 정한 경우: 프로젝트 만들기 → 1단계 숙소 지도 */}
           <section

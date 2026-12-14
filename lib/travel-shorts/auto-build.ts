@@ -37,7 +37,9 @@ export async function autoBuildFromCoupang(
     onStage: (stage: AutoBuildStageId, detail?: string) => void
     /** 단계가 끝날 때마다 저장용 */
     onProject: (project: TravelProject) => void
-  }
+  },
+  /** 사용자가 붙여넣은 페이지 소스 */
+  html?: string
 ): Promise<AutoBuildResult> {
   let project = base
   const commit = (next: TravelProject) => {
@@ -47,7 +49,7 @@ export async function autoBuildFromCoupang(
   const stop = (error: string): AutoBuildResult => ({ project, error })
 
   hooks.onStage("import")
-  const imported = await importCoupangTravel(url)
+  const imported = await importCoupangTravel(url, undefined, html)
   commit({
     ...project,
     name: imported.info.placeName || project.name,

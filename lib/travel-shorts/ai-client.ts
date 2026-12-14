@@ -5,6 +5,7 @@ import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
+import { parseCoupangTravelHtml } from "@/lib/travel-shorts/coupang-travel"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
@@ -181,16 +182,18 @@ const IMPORT_MAX = 40
 export async function importCoupangTravel(
   url: string,
   /** 사진을 한 장 내려받을 때마다 (진행 화면용) */
-  onPhoto?: (photo: TravelPhoto, total: number) => void
+  onPhoto?: (photo: TravelPhoto, total: number) => void,
+  /** 서버가 막혔을 때 사용자가 붙여넣은 페이지 소스 */
+  html?: string
 ): Promise<{ info: Partial<TravelInfo>; photos: TravelPhoto[] }> {
-  const data = await postJson<{
+  const data: {
     placeName: string
     region: string
     highlights: string
     photos: Array<{ url: string; role: TravelPhotoRole; note: string }>
     platform?: TravelInfo["platform"]
     priceText?: string
-  }>({ action: "import", url: url.trim() })
+  } = html ? parseCoupangTravelHtml(html, url.trim()) : await postJson({ action: "import", url: url.trim() })
 
   const chosen = spreadIndexes(data.photos.length, Math.min(data.photos.length, IMPORT_MAX)).map((i) => data.photos[i]!)
   const stamp = Date.now().toString(36)
