@@ -86,7 +86,9 @@ export type MvpThumbnailDesign = {
 
 export const MAX_AI_BACKGROUND_HISTORY = 8
 
-export type ThumbnailTemplateCategory = "hook" | "review" | "price" | "info" | "minimal"
+export type ThumbnailTemplateCategory =
+  | "hook" | "review" | "price" | "info" | "minimal"
+  | "trip-hot" | "trip-band" | "trip-mood" | "trip-info"
 
 export const THUMBNAIL_TEMPLATE_CATEGORIES: Array<{ id: ThumbnailTemplateCategory; label: string }> = [
   { id: "hook", label: "충격·후킹" },
@@ -94,6 +96,14 @@ export const THUMBNAIL_TEMPLATE_CATEGORIES: Array<{ id: ThumbnailTemplateCategor
   { id: "price", label: "가격·할인" },
   { id: "info", label: "정보·꿀팁" },
   { id: "minimal", label: "미니멀" },
+]
+
+/** 여행 숏폼 썸네일 분류 */
+export const TRAVEL_THUMBNAIL_CATEGORIES: typeof THUMBNAIL_TEMPLATE_CATEGORIES = [
+  { id: "trip-hot", label: "인기 릴스형" },
+  { id: "trip-band", label: "제목 띠" },
+  { id: "trip-mood", label: "감성" },
+  { id: "trip-info", label: "추천·정보" },
 ]
 
 export type ThumbnailTemplate = {
@@ -581,6 +591,105 @@ export const THUMBNAIL_TEMPLATES: ThumbnailTemplate[] = [
   ]),
 ]
 
+const SHADOW_ONLY: Partial<ThumbnailTextLayer> = { strokeOn: false, shadow: true }
+const THIN: Partial<ThumbnailTextLayer> = { strokeWidth: 4 }
+
+/**
+ * 여행 숏폼 전용. 「인기 릴스형」은 조회수 상위 숙소 릴스 48개에서 본 틀
+ * (사진 꽉 차게, 위쪽 1/3, 흰 굵은 글씨 두 줄, docs/travel-shorts-thumbnail-2026-12.md). 나머지는 일반 디자인
+ */
+export const TRAVEL_THUMBNAIL_TEMPLATES: ThumbnailTemplate[] = [
+  tpl("trip-hot-tilt", "기울인 두 줄", "trip-hot", "흰 굵은 글씨 두 줄을 살짝 기울임", [
+    hook("hook1", 17, "#ffffff", { fontSize: 40, rotation: -4, ...THIN }),
+    hook("hook2", 26, "#ffffff", { fontSize: 48, rotation: -4, ...THIN }),
+  ]),
+  tpl("trip-hot-top", "윗줄 크게", "trip-hot", "첫 줄을 크게, 둘째 줄은 받쳐 주기", [
+    hook("hook1", 17, "#ffffff", { fontSize: 54, ...THIN }),
+    hook("hook2", 26, "#ffffff", { fontSize: 32, ...THIN }),
+  ]),
+  tpl("trip-hot-yellow", "아랫줄 노랑", "trip-hot", "핵심 줄만 노랑", [
+    hook("hook1", 16, "#ffffff", { fontSize: 38, ...THIN }),
+    hook("hook2", 25, Y, { fontSize: 52, ...THIN }),
+  ]),
+  tpl("trip-hot-low", "아래 두 줄", "trip-hot", "하늘과 건물을 살리고 글은 아래로", [
+    hook("hook1", 68, "#ffffff", { fontSize: 38, ...THIN }),
+    hook("hook2", 77, "#ffffff", { fontSize: 50, ...THIN }),
+  ]),
+  tpl("trip-hot-left", "왼쪽 아래", "trip-hot", "왼쪽에 맞춘 두 줄", [
+    hook("hook1", 70, "#ffffff", { x: 7, align: "left", fontSize: 32, ...THIN }),
+    hook("hook2", 78, "#ffffff", { x: 7, align: "left", fontSize: 48, ...THIN }),
+  ]),
+
+  tpl("trip-band-ocean", "바다색 띠", "trip-band", "짙은 바다색 띠에 흰색과 하늘색 제목", [
+    hook("hook1", 8, "#ffffff", { fontSize: 32, ...noStroke }),
+    hook("hook2", 15, CY, { fontSize: 38, ...noStroke }),
+  ], { letterbox: { color: "#0b3a53", topPct: 22, bottomPct: 0 } }),
+  tpl("trip-band-sky", "하늘색 띠", "trip-band", "밝은 하늘색 띠, 수영장과 바다에", [
+    hook("hook1", 8, "#12324f", { fontSize: 32, ...noStroke }),
+    hook("hook2", 15, "#0f5fc2", { fontSize: 38, ...noStroke }),
+  ], { letterbox: { color: "#cfe8ff", topPct: 22, bottomPct: 0 } }),
+  tpl("trip-band-forest", "숲색 띠", "trip-band", "글램핑, 숲속 숙소에", [
+    hook("hook1", 8, "#f4efe2", { fontSize: 32, ...noStroke }),
+    hook("hook2", 15, "#f2cf7a", { fontSize: 38, ...noStroke }),
+  ], { letterbox: { color: "#1f4d3a", topPct: 22, bottomPct: 0 } }),
+  tpl("trip-band-sunset", "노을 띠", "trip-band", "노을 사진에 어울리는 주황 띠", [
+    hook("hook1", 8, "#ffffff", { fontSize: 32, ...noStroke }),
+    hook("hook2", 15, "#ffe9a8", { fontSize: 38, ...noStroke }),
+  ], { letterbox: { color: "#b4432a", topPct: 22, bottomPct: 0 } }),
+  tpl("trip-band-cinema", "영화 화면", "trip-band", "위아래 검정, 아래에 제목", [
+    hook("hook1", 82, "#ffffff", { fontSize: 28, fontWeight: 700, ...noStroke }),
+    hook("hook2", 89, "#f0d9a8", { fontSize: 36, ...noStroke }),
+  ], { letterbox: { color: "#000000", topPct: 12, bottomPct: 24 } }),
+
+  tpl("trip-mood-quiet", "작은 글씨 여백", "trip-mood", "사진이 주인공, 글은 작게", [
+    hook("hook1", 14, "#ffffff", { fontSize: 22, fontWeight: 700, letterSpacing: 2, ...SHADOW_ONLY }),
+    hook("hook2", 20, "#ffffff", { fontSize: 36, fontWeight: 800, ...SHADOW_ONLY }),
+  ]),
+  tpl("trip-mood-cream", "크림색 두 줄", "trip-mood", "한옥, 스테이에 따뜻하게", [
+    hook("hook1", 44, "#fff3d6", { fontSize: 30, fontWeight: 700, ...SHADOW_ONLY }),
+    hook("hook2", 52, "#fff3d6", { fontSize: 46, fontWeight: 800, ...SHADOW_ONLY }),
+  ]),
+  tpl("trip-mood-paper", "종이 쪽지", "trip-mood", "흰 종이 위 짙은 글씨", [
+    hook("hook1", 72, "#3b2f25", { fontSize: 26, fontWeight: 700, rotation: -2, ...boxStyle("#fffaf0", { bgRadius: 3, bgPadX: 16 }) }),
+    hook("hook2", 80, "#9a4f22", { fontSize: 34, rotation: -2, ...boxStyle("#fffaf0", { bgRadius: 3, bgPadX: 16 }) }),
+  ]),
+  tpl("trip-mood-night", "밤 감성 골드", "trip-mood", "야경, 호캉스에 골드 글씨", [
+    hook("hook1", 15, "#f6ebd9", { fontSize: 28, fontWeight: 700, letterSpacing: 1, ...SHADOW_ONLY }),
+    hook("hook2", 23, "#e7c578", { fontSize: 46, fontWeight: 800, ...SHADOW_ONLY }),
+  ]),
+
+  tpl("trip-info-where", "여기 어디? 쪽지", "trip-info", "두 줄 제목과 궁금증 쪽지", [
+    hook("hook1", 14, "#ffffff", { fontSize: 42, ...THIN }),
+    hook("hook2", 23, Y, { fontSize: 46, ...THIN }),
+    badge("여기 어디게요?", 72, 35, { bgColor: "#ffffff", color: "#111111", rotation: -6, fontSize: 16, bgPadX: 14, bgPadY: 8 }),
+  ]),
+  tpl("trip-info-save", "저장해 두세요", "trip-info", "저장을 부르는 알약 라벨", [
+    badge("저장해 두세요", 50, 8, { bgColor: "#0a7c86", fontSize: 16 }),
+    hook("hook1", 15, "#ffffff", { fontSize: 40, ...THIN }),
+    hook("hook2", 24, "#ffffff", { fontSize: 48, ...THIN }),
+  ]),
+  tpl("trip-info-stay", "숙소 추천 태그", "trip-info", "노랑 태그와 왼쪽 제목", [
+    badge("숙소 추천", 7, 9, { align: "left", bgColor: Y, color: "#111111", bgRadius: 4, fontSize: 17 }),
+    hook("hook1", 16, "#ffffff", { x: 7, align: "left", fontSize: 36, ...THIN }),
+    hook("hook2", 25, "#ffffff", { x: 7, align: "left", fontSize: 48, ...THIN }),
+  ]),
+  tpl("trip-info-box", "청록 상자", "trip-info", "흰 상자와 청록 상자 제목", [
+    hook("hook1", 12, "#111111", { fontSize: 32, ...boxStyle("#ffffff") }),
+    hook("hook2", 20, "#ffffff", { fontSize: 38, ...boxStyle("#0a7c86") }),
+  ]),
+  tpl("trip-info-news", "아래 뉴스 띠", "trip-info", "아래쪽 흰 띠와 빨강 띠", [
+    hook("hook1", 72, "#111111", { fontSize: 30, ...bandStyle("#ffffff") }),
+    hook("hook2", 80, "#ffffff", { fontSize: 38, ...bandStyle("#d4261c") }),
+  ]),
+  tpl("trip-info-kids", "아이와 노랑 띠", "trip-info", "가족 여행에 밝은 노랑", [
+    hook("hook1", 8, "#17130a", { fontSize: 32, ...noStroke }),
+    hook("hook2", 15, "#c22a12", { fontSize: 38, ...noStroke }),
+  ], { letterbox: { color: "#ffd84d", topPct: 22, bottomPct: 0 } }),
+]
+
+export const findThumbnailTemplate = (id: string): ThumbnailTemplate | undefined =>
+  [...THUMBNAIL_TEMPLATES, ...TRAVEL_THUMBNAIL_TEMPLATES].find((t) => t.id === id)
+
 function newTextId(): string {
   return `txt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
 }
@@ -689,7 +798,7 @@ export function applyThumbnailTemplate(
   options?: { withElements?: boolean; textStyleOnly?: boolean }
 ): MvpThumbnailDesign {
   const resolvedTemplateId = templateId === "user-fast-charge" ? "user-fail-without" : templateId
-  const tpl = THUMBNAIL_TEMPLATES.find((t) => t.id === resolvedTemplateId)
+  const tpl = findThumbnailTemplate(resolvedTemplateId)
   if (!tpl) return { ...design, templateId: resolvedTemplateId }
 
   const textStyleOnly = options?.textStyleOnly ?? tpl.textStyleOnly ?? false

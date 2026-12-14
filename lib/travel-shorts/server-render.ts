@@ -9,7 +9,6 @@ import { assertPublicHttpUrl } from "@/lib/travel-shorts/generic-travel"
 import {
   TRAVEL_CANVAS_H,
   TRAVEL_CANVAS_W,
-  clipSinceFor,
   drawTravelFrame,
   sceneIndexAt,
   type TravelFrameInput,
@@ -94,6 +93,12 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
   const duration = b?.timeline?.durationSec
   if (!num(duration) || duration <= 0 || duration > MAX_SEC) throw new Error(`영상 길이는 ${MAX_SEC}초까지예요`)
   for (const s of spans) if (!Array.isArray(s) || !num(s[0]) || !num(s[1])) throw new Error("시간표 형식이 올바르지 않습니다")
+  const cues =
+    Array.isArray(b.timeline.cues) && b.timeline.cues.length === scenes.length
+      ? b.timeline.cues.map((list: any) =>
+          (Array.isArray(list) ? list : []).slice(0, 20).filter((c: any) => num(c?.at)).map((c: any) => ({ text: str(c.text, 60), at: c.at }))
+        )
+      : null
   const look = TRAVEL_LOOKS.some((l) => l.id === b?.style?.look) ? b.style.look : "deal"
   const head = Array.isArray(b?.variant?.headline) ? b.variant.headline : []
   return {
@@ -105,7 +110,7 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
         return { photoId: s.photoId, line: str(s.line, 120), motion: s.motion, ...(s.sfx === NO_SFX || isLibrarySfx(s.sfx) ? { sfx: s.sfx } : {}), ...(s.badge ? { badge: str(s.badge, 24) } : {}) }
       }),
     },
-    timeline: { scenes: spans.map((s: number[]) => [s[0], s[1]] as [number, number]), durationSec: duration },
+    timeline: { scenes: spans.map((s: number[]) => [s[0], s[1]] as [number, number]), ...(cues ? { cues } : {}), durationSec: duration },
     info: {
       placeName: str(b?.info?.placeName, 80),
       region: str(b?.info?.region, 40),
@@ -198,12 +203,12 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     const i = sceneIndexAt(job.timeline, t)
     const wanted: Array<[string, number]> = []
     const cur = job.variant.scenes[i]!
-    const [cs, ce] = job.timeline.scenes[i]!
-    if (clips.has(cur.photoId)) wanted.push([cur.photoId, clipSinceFor(input, cur.photoId, t - cs, ce - cs)])
+    const [cs] = job.timeline.scenes[i]!
+    if (clips.has(cur.photoId)) wanted.push([cur.photoId, t - cs])
     const prev = job.variant.scenes[i - 1]
     if (prev && clips.has(prev.photoId)) {
       const [s, e] = job.timeline.scenes[i - 1]!
-      wanted.push([prev.photoId, clipSinceFor(input, prev.photoId, e - s, e - s)])
+      wanted.push([prev.photoId, e - s])
     }
     const keys = new Set(wanted.map(([id, since]) => frameKey(id, since)))
     for (const k of frameCache.keys()) if (!keys.has(k)) frameCache.delete(k)
@@ -257,7 +262,6 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
       : {}),
     clipFrame: (id, since) =>
       clips.has(id) ? (frameCache.get(frameKey(id, since)) as unknown as ImageBitmap | undefined) : undefined,
-    clipDuration: (id) => (clips.has(id) ? clips.get(id)!.count / FPS : undefined),
     focusX: new Map(job.photos.flatMap((p) => (typeof p.focusX === "number" ? [[p.id, p.focusX] as const] : []))),
   }
 

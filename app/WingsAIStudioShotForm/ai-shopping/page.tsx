@@ -710,6 +710,16 @@ const SHOPPING_VIDEO_MODEL_META: Record<
     description: "Google Flow 와 같은 Veo 모델 · 공식 Gemini API · 9:16 · 4·6·8초 · 초당 과금",
     maxDuration: 8,
   },
+  "p-video": {
+    label: "P-Video 720p",
+    description: "prunaai/p-video · 720p · 24fps · 무음 · 초당 $0.02 · 1~10초",
+    maxDuration: 10,
+  },
+  "p-video-2": {
+    label: "P-Video 2",
+    description: "prunaai/p-video-2 · 720p · 24fps · 무음 · 초당 $0.025부터 · 1~10초",
+    maxDuration: 10,
+  },
   "p-video-draft": {
     label: "P-Video 720p Draft",
     description:

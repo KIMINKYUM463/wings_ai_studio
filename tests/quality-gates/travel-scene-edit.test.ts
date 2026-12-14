@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addScene, calmScenes, moveScene, patchScene, removeScene, restoreScenes, sortPhotosByScenes } from "../../lib/travel-shorts/scene-edit.ts"
+import { addScene, calmScenes, moveScene, patchScene, removeScene, restoreScenes, sortPhotosByScenes, isAiClip, keepClips, patchTravelPhoto } from "../../lib/travel-shorts/scene-edit.ts"
 import { onlyCaptionsChanged, travelScriptKey, withSceneSecs, type TravelScriptVariant } from "../../lib/travel-shorts/types.ts"
 
 const v = {
@@ -45,18 +45,33 @@ test("자막 글만 고쳤을 때만 목소리를 그대로 쓸 수 있다", () 
   assert.equal(onlyCaptionsChanged(null, v), false)
 })
 
-test("짧은 장면 합치기: 말과 전체 길이는 그대로, 같은 문장끼리, 한 장이 2.2초 이상", () => {
+test("짧은 장면 합치기: 말과 전체 길이는 그대로, 같은 문장끼리, 한 장이 2.8초 이상", () => {
   const lines = ["통창 너머로", "바다가 보여요.", "사우나에서", "몸 녹이고", "수영도 해요."]
   const secs = [1, 1.5, 0.8, 1.6, 3]
   let t = 0
   const times = secs.map((s) => [t, (t += s)] as [number, number])
   const five = { ...v, scenes: lines.map((line, i) => ({ photoId: "abcde"[i]!, line, motion: "rise" })) } as TravelScriptVariant
   const calm = calmScenes(five, { blob: new Blob(), durationSec: t, sceneTimes: times, scriptKey: travelScriptKey(five) })
-  assert.deepEqual(calm.variant.scenes.map((s) => s.line), ["통창 너머로 바다가 보여요.", "사우나에서 몸 녹이고", "수영도 해요."])
-  assert.equal(ids(calm.variant), "ade")
-  assert.ok(calm.audio.sceneTimes.every(([a, b]) => b - a >= 2.2))
+  assert.deepEqual(calm.variant.scenes.map((s) => s.line), ["통창 너머로 바다가 보여요.", "사우나에서 몸 녹이고 수영도 해요."])
+  assert.equal(ids(calm.variant), "ae")
+  assert.ok(calm.audio.sceneTimes.every(([a, b]) => b - a >= 2.5))
+  // 영상으로 만든 사진(c)은 사라지지 않고 3초 넘게 보여 줌
+  const withClip = calmScenes(five, { blob: new Blob(), durationSec: t, sceneTimes: times, scriptKey: "" }, new Set(["c"]))
+  const at = withClip.variant.scenes.findIndex((s) => s.photoId === "c")
+  assert.ok(at > 0 && withClip.audio.sceneTimes[at]![1] - withClip.audio.sceneTimes[at]![0] >= 3)
   assert.equal(calm.audio.sceneTimes.at(-1)![1], t)
   assert.equal(calm.audio.scriptKey, travelScriptKey(calm.variant))
   const fixed = { ...five, scenes: five.scenes.map((s) => ({ ...s, sec: 1 })) }
   assert.equal(calmScenes(fixed, { blob: new Blob(), durationSec: t, sceneTimes: times, scriptKey: "" }).variant.scenes.length, 5)
+})
+
+test("AI clip survives slow work that returns older photos", () => {
+  const clip = new Blob(["v"])
+  const ph = (id: string, extra = {}) => ({ id, blob: new Blob([]), role: "room" as const, ...extra })
+  const kept = keepClips([ph("b", { note: "new" }), ph("a")], [ph("a", { video: clip, clipVersion: 1 }), ph("b")])
+  assert.deepEqual(kept.map((p) => [p.id, p.note, p.video, p.clipVersion]), [["b", "new", undefined, undefined], ["a", undefined, clip, 1]])
+  assert.deepEqual(kept.map(isAiClip), [false, true])
+  assert.equal(isAiClip(ph("c", { video: clip })), false)
+  const p = patchTravelPhoto({ photos: [ph("a")], sparePhotos: [ph("b")] } as never, "b", { video: clip })
+  assert.deepEqual([p.photos[0]!.video, p.sparePhotos![0]!.video], [undefined, clip])
 })

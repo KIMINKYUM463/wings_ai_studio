@@ -1,7 +1,7 @@
 /** 완성 단계의 간단 편집 — 장면 순서·빼기·넣기·길이 (순수 함수) */
 
 import { lineJoiner } from "./langs.ts"
-import { TRAVEL_NO_VOICE, travelScriptKey, type TravelAudio, type TravelProject, type TravelScene, type TravelScriptVariant } from "./types.ts"
+import { TRAVEL_NO_VOICE, travelScriptKey, type TravelAudio, type TravelPhoto, type TravelProject, type TravelScene, type TravelScriptVariant } from "./types.ts"
 
 type Variant = TravelScriptVariant
 
@@ -56,35 +56,54 @@ export function sortPhotosByScenes<T extends { id: string }>(photos: T[], scenes
 }
 
 /** 사진 한 장을 평균 이만큼은 보여 줌 — 더 짧으면 정신없이 넘어가고 카메라 움직임도 안 보임 */
-const CALM_SCENE_SEC = 2.2
+const CALM_SCENE_SEC = 2.8
 /** 이보다 짧은 장면은 평균과 상관없이 합침 */
 const TINY_SCENE_SEC = 1.3
+/** 영상으로 만든 사진은 움직임이 보이게 이만큼은 보여 줌 */
+const CLIP_SCENE_SEC = 3
+
+export const clipIds = (photos: TravelPhoto[]) => new Set(photos.filter((p) => p.video).map((p) => p.id))
 
 /**
  * 사진이 빨리 넘어가는 영상에서 짧은 이웃 장면을 합침: 말은 그대로 이어지고 사진만 더 오래 보여 준 쪽이 남음.
- * 같은 문장끼리 먼저 합치고, 길이를 직접 고른 장면은 건드리지 않음
+ * 같은 문장끼리 먼저 합치고, 길이를 직접 고른 장면은 건드리지 않음. 영상으로 만든 사진은 합칠 때 늘 남김
  */
-export function calmScenes(v: Variant, audio: TravelAudio): { variant: Variant; audio: TravelAudio } {
+export function calmScenes(v: Variant, audio: TravelAudio, clips: Set<string> = new Set()): { variant: Variant; audio: TravelAudio } {
   if (audio.sceneTimes.length !== v.scenes.length) return { variant: v, audio }
-  const items = v.scenes.map((scene, i) => ({ scene, start: audio.sceneTimes[i]![0], end: audio.sceneTimes[i]![1] }))
+  const items = v.scenes.map((scene, i) => ({ scene, start: audio.sceneTimes[i]![0], end: audio.sceneTimes[i]![1], cues: audio.cues?.[i] ?? [] }))
   const len = (i: number) => items[i]!.end - items[i]!.start
   const goal = Math.max(1, Math.floor(audio.durationSec / CALM_SCENE_SEC))
   /** i 와 다음 장면을 합쳤을 때 길이. 문장이 끝난 자리면 다른 이야기라 뒤로 미룸 */
+  const isClip = (i: number) => clips.has(items[i]!.scene.photoId)
+  const tooShort = (i: number) => len(i) < (isClip(i) ? CLIP_SCENE_SEC : TINY_SCENE_SEC)
   const cost = (i: number) =>
-    items[i]!.scene.sec || items[i + 1]!.scene.sec ? Infinity : len(i) + len(i + 1) + (/[.?!…~。！？]\s*$/.test(items[i]!.scene.line) ? 1.5 : 0)
+    items[i]!.scene.sec || items[i + 1]!.scene.sec || (isClip(i + 1) && (i === 0 || isClip(i))) ? Infinity : len(i) + len(i + 1) + (/[.?!…~。！？]\s*$/.test(items[i]!.scene.line) ? 1.5 : 0)
   for (;;) {
-    const pairs = items.slice(1).map((_, i) => i).filter((i) => cost(i) < Infinity && (items.length > goal || Math.min(len(i), len(i + 1)) < TINY_SCENE_SEC))
+    const pairs = items.slice(1).map((_, i) => i).filter((i) => cost(i) < Infinity && (items.length > goal || tooShort(i) || tooShort(i + 1)))
     if (!pairs.length) break
     const at = pairs.reduce((x, y) => (cost(y) < cost(x) ? y : x))
     const [a, b] = [items[at]!, items[at + 1]!]
     const lines = [a.scene.line.trim(), b.scene.line.trim()].filter(Boolean)
     // 첫 사진은 시선을 잡으려고 고른 컷이라 항상 남김
-    const keep = at === 0 || len(at) >= len(at + 1) ? a.scene : b.scene
+    const keep = at === 0 || isClip(at) || (!isClip(at + 1) && len(at) >= len(at + 1)) ? a.scene : b.scene
     const badge = keep.badge ?? a.scene.badge ?? b.scene.badge
-    items.splice(at, 2, { scene: { ...keep, ...(badge ? { badge } : {}), line: lines.join(lineJoiner(lines.join(""))) }, start: a.start, end: b.end })
+    items.splice(at, 2, { scene: { ...keep, ...(badge ? { badge } : {}), line: lines.join(lineJoiner(lines.join(""))) }, start: a.start, end: b.end, cues: [...a.cues, ...b.cues.map((c) => ({ ...c, at: c.at + b.start - a.start }))] })
   }
   const variant = { ...v, scenes: items.map((x) => x.scene) }
-  return { variant, audio: { ...audio, sceneTimes: items.map((x) => [x.start, x.end]), scriptKey: travelScriptKey(variant) } }
+  return { variant, audio: { ...audio, sceneTimes: items.map((x) => [x.start, x.end]), ...(audio.cues ? { cues: items.map((x) => x.cues) } : {}), scriptKey: travelScriptKey(variant) } }
+}
+
+/**
+ * 목소리를 만들기 전에 짧은 장면을 미리 합침 (말하는 속도 어림). 장면 하나 = 목소리 하나라야 사진과 자막이 정확히 맞음
+ */
+export function calmScript(v: Variant, photos: TravelPhoto[] = []): Variant {
+  let t = 0
+  const sceneTimes = v.scenes.map((s): [number, number] => {
+    const from = t
+    t += s.sec ?? Math.max(0.6, s.line.replace(/\s/g, "").length / 6.8)
+    return [from, t]
+  })
+  return calmScenes(v, { blob: new Blob(), durationSec: t, sceneTimes, scriptKey: "" }, clipIds(photos)).variant
 }
 
 /** 새로 만든 목소리를 프로젝트에 넣으면서 짧은 장면을 합침 (그 사이 대본이 바뀌었으면 소리만 넣음) */
@@ -92,6 +111,23 @@ export function withCalmAudio(p: TravelProject, audio: TravelAudio): TravelProje
   const at = p.variants[p.selectedVariant] ? p.selectedVariant : 0
   const now = p.variants[at]
   if (!now || p.voice.voiceId === TRAVEL_NO_VOICE || audio.scriptKey !== travelScriptKey(now)) return { ...p, audio }
-  const calm = calmScenes(now, audio)
+  const calm = calmScenes(now, audio, clipIds(p.photos))
   return { ...p, audio: calm.audio, variants: p.variants.map((v, i) => (i === at ? calm.variant : v)), photos: sortPhotosByScenes(p.photos, calm.variant.scenes) }
 }
+
+/** 사진 하나만 고침. 안 쓴 사진으로 빠졌어도 찾음 */
+export function patchTravelPhoto(project: TravelProject, photoId: string, patch: Partial<TravelPhoto>): TravelProject {
+  const fix = (p: TravelPhoto) => (p.id === photoId ? { ...p, ...patch } : p)
+  return { ...project, photos: project.photos.map(fix), sparePhotos: project.sparePhotos?.map(fix) }
+}
+
+/** 시간이 걸린 작업이 돌려준 사진에, 그동안 만들어진 영상을 그대로 남김 */
+export function keepClips(next: TravelPhoto[], now: TravelPhoto[]): TravelPhoto[] {
+  return next.map((p) => {
+    const cur = now.find((x) => x.id === p.id)
+    return cur ? { ...p, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote } : p
+  })
+}
+
+/** AI 가 만든 영상인지. 직접 올린 영상은 되돌릴 사진이 없음 */
+export const isAiClip = (p: TravelPhoto) => Boolean(p.video && p.clipVersion)

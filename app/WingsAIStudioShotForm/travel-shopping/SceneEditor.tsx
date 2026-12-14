@@ -10,6 +10,7 @@ import { drawTravelFrame, type TravelFrameInput } from "@/lib/travel-shorts/rend
 import {
   addScene,
   calmScenes,
+  clipIds,
   moveScene,
   patchScene,
   removeScene,
@@ -106,7 +107,7 @@ export function SceneEditor({
   const needsAudio = project.audio?.scriptKey !== travelScriptKey(variant);
   const sfxOn = (project.style ?? DEFAULT_TRAVEL_STYLE).sfx;
   const noVoice = project.voice.voiceId === TRAVEL_NO_VOICE;
-  const calm = project.audio && !needsAudio && !noVoice ? calmScenes(variant, project.audio) : null;
+  const calm = project.audio && !needsAudio && !noVoice ? calmScenes(variant, project.audio, clipIds(project.photos)) : null;
   const unused = project.photos.filter((p) => !variant.scenes.some((s) => s.photoId === p.id));
   const locked = disabled || Boolean(busy);
 
@@ -185,7 +186,7 @@ export function SceneEditor({
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" className={btnInk} disabled={locked} onClick={() => void rebuildAudio()}>
               {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : null}
-              {busy || `${noVoice ? "배경음" : "목소리"} ${project.audio ? "다시 " : ""}만들기`}
+              {busy || `${noVoice ? "배경음악" : "목소리"} ${project.audio ? "다시 " : ""}만들기`}
             </Button>
             {onlyCaptionsChanged(project.audio, variant) ? (
               <Button
@@ -359,7 +360,7 @@ export function SceneEditor({
                       const focusX = Number(e.target.value);
                       update((p) => ({
                         ...p,
-                        photos: p.photos.map((ph) => (ph.id === photo.id ? { ...ph, focusX } : ph)),
+                        photos: p.photos.map((ph) => (ph.id === photo.id ? { ...ph, focusX, focusByUser: true } : ph)),
                       }));
                     }}
                     className="mt-1 h-11 w-full accent-[#0a7c86]"

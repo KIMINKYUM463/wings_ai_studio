@@ -4,6 +4,7 @@ import type { TravelPhotoRole } from "@/lib/travel-shorts/types"
 
 // 쿠팡 트래블 숙소 링크는 trip.coupang.com 과 travel.coupang.com 두 주소로 다 나온다
 const ALLOWED_HOSTS = ["coupang.com", "link.coupang.com", "trip.coupang.com", "travel.coupang.com", "www.coupang.com"]
+/** 앞쪽에 골고루 놓을 장수. 나머지 사진도 뒤에 모두 붙임 */
 const MAX_PHOTOS = 8
 
 export type CoupangTravelImport = {
@@ -84,9 +85,21 @@ type RawGroup = { type?: string; name?: string; images?: RawImage[] }
 const ROLE_CAP: Partial<Record<TravelPhotoRole, number>> = { room: 3, food: 2 }
 const MIN_PHOTOS = 5
 
-function pickPhotos(groups: RawGroup[]): CoupangTravelImport["photos"] {
+export function pickPhotos(groups: RawGroup[]): CoupangTravelImport["photos"] {
   const capped = pickPhotosWithCap(groups, ROLE_CAP)
-  return capped.length >= MIN_PHOTOS ? capped : pickPhotosWithCap(groups, {})
+  const first = capped.length >= MIN_PHOTOS ? capped : pickPhotosWithCap(groups, {})
+  const seen = new Set(first.map((p) => p.url))
+  const rest = [...groups]
+    .sort((a, b) => Number(a.type === "all") - Number(b.type === "all"))
+    .flatMap((g) =>
+      (g.images ?? []).map((img) => ({
+        url: img.originImagePath ? fullImageUrl(img.originImagePath) : "",
+        role: g.type === "all" ? ("unique" as TravelPhotoRole) : roleForGroup(g.type ?? "", g.name ?? ""),
+        note: (img.description ?? "").trim().slice(0, 40),
+      }))
+    )
+    .filter((p) => p.url && !seen.has(p.url) && seen.add(p.url))
+  return [...first, ...rest]
 }
 
 /** 전경 → 부대시설 → 객실 순으로 그룹을 돌아가며, 같은 설명(같은 객실 타입)은 한 장씩만 */
@@ -202,11 +215,12 @@ export async function fetchCoupangTravelProduct(rawUrl: string): Promise<Coupang
   const fullName = String(product.productName ?? data.productBasis?.productName ?? "")
   const photos = pickPhotos(product.imageGroups ?? [])
   // 베스트 후기에 손님이 올린 사진 (실제 투숙 컷이라 신뢰도가 높음) — 최대 2장
+  let reviews = 0
   for (const a of (product.bestReview?.attachmentInfo?.attachments ?? []).slice(0, 6)) {
-    if (photos.length >= MAX_PHOTOS + 2) break
+    if (reviews >= 2) break
     if (a.attachmentType !== "IMAGE" || a.blinded || !a.originPath) continue
     const url = a.originPath.startsWith("//") ? `https:${a.originPath}` : a.originPath
-    if (!photos.some((p) => p.url === url)) photos.push({ url, role: "unique", note: "실제 후기 사진" })
+    if (!photos.some((p) => p.url === url)) photos.splice(MAX_PHOTOS + reviews++, 0, { url, role: "unique", note: "실제 후기 사진" })
   }
   if (!fullName && !photos.length) throw new Error("숙소 정보를 찾지 못했습니다.")
   const pr = product.representativeVendorItem?.price ?? {}

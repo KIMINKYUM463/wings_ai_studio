@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Loader2, RefreshCw } from "lucide-react";
-import { formatViews, type MapStay } from "@/lib/travel-shorts/stay-map";
+import { formatViews, stayConcept, type MapStay, type StayConcept } from "@/lib/travel-shorts/stay-map";
 import { hotTier, type HotFeed, type HotItem } from "@/lib/travel-shorts/reels";
 import { ReelScan } from "./ReelScan";
 import { chipClass } from "./travel-ui";
@@ -33,7 +33,8 @@ const SAVED_VALUE: Record<SavedKey, (s: MapStay) => number> = {
   channels: (s) => s.channels,
   latest: (s) => Date.parse(s.latest) || 0,
 };
-const koDate = (d: string) => new Date(d).toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+/** 인스타(메타) 연결 칸. 사용자 요청으로 숨겨 둠 (2026-12-14) */
+const SHOW_META_CONNECT = false;
 
 const TIER: Record<string, { label: string; className: string }> = {
   boom: { label: "떡상", className: "bg-[#fde8e8] text-[#b42318]" },
@@ -43,7 +44,121 @@ const TIER: Record<string, { label: string; className: string }> = {
 
 const age = (h: number) => (h < 1 ? "방금" : h < 24 ? `${Math.round(h)}시간 전` : `${Math.round(h / 24)}일 전`);
 
-export function HotReels({ stays = [], onPickStay }: { stays?: MapStay[]; onPickStay?: (name: string) => void }) {
+/** 정렬 기준에 맞는 큰 숫자 */
+const savedMetric = (s: MapStay, sort: SavedKey): [string, string] =>
+  sort === "comments"
+    ? [formatViews(s.comments), "댓글"]
+    : sort === "channels"
+      ? [`${s.channels}곳`, "다룬 채널"]
+      : sort === "latest"
+        ? [new Date(s.latest).toLocaleDateString("ko-KR", { month: "long", day: "numeric" }), "올라온 날"]
+        : [formatViews(s.topReel.views), "조회수"];
+
+/** 저장된 기록 순위: 1~3위는 큰 카드, 나머지는 두 줄 목록 */
+function SavedRanking({
+  rows,
+  sort,
+  picked,
+  busy,
+  onPickStay,
+}: {
+  rows: MapStay[];
+  sort: SavedKey;
+  picked?: string;
+  busy: boolean;
+  onPickStay?: (name: string) => void;
+}) {
+  const [icons, setIcons] = useState<Partial<Record<StayConcept, string>>>({});
+  useEffect(() => {
+    let gone = false;
+    import("./stay-icons-3d").then((m) => !gone && setIcons(m.stayIconImages())).catch(() => undefined);
+    return () => {
+      gone = true;
+    };
+  }, []);
+  const icon = (s: MapStay, className: string) => {
+    const src = icons[stayConcept(s)];
+    return src ? <img src={src} alt="" className={className} /> : <span className={className} />;
+  };
+  const reel = (s: MapStay, className: string) => (
+    <a href={s.topReel.url} target="_blank" rel="noopener noreferrer" aria-label={`${s.name} 대표 릴스 열기`} className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${className}`}>
+      <ArrowUpRight className="h-4 w-4" />
+    </a>
+  );
+  const pick = (s: MapStay, className: string) =>
+    onPickStay ? (
+      <button type="button" disabled={busy} onClick={() => onPickStay(s.name)} className={`h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-[13px] font-bold transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 ${className}`}>
+        {picked === s.name ? "골랐어요" : "이 숙소로"}
+      </button>
+    ) : null;
+
+  return (
+    <div className="mt-5">
+      <ol className="grid gap-3 md:grid-cols-[1.35fr_1fr_1fr]">
+        {rows.slice(0, 3).map((s, i) => {
+          const [number, unit] = savedMetric(s, sort);
+          const first = i === 0;
+          return (
+            <li
+              key={`${s.name}-${s.region}`}
+              className={`relative flex min-h-[250px] flex-col overflow-hidden rounded-[22px] p-5 ${
+                first ? "bg-[radial-gradient(120%_90%_at_100%_0%,#14848c_0%,#0a4652_48%,#06262f_100%)] text-white" : "bg-[radial-gradient(120%_90%_at_100%_0%,#dff1f2_0%,#f3f8f9_60%)] text-[#0e1016]"
+              }`}
+            >
+              {icon(s, `pointer-events-none absolute ${first ? "right-1 top-0 h-36 w-36 md:h-44 md:w-44" : "right-1 top-0 h-32 w-32"}`)}
+              <p className={`text-[15px] font-black ${first ? "text-[#9fe9e4]" : "text-[#0a7c86]"}`}>{i + 1}위</p>
+              <div className="mt-auto pt-24">
+                <p className={`font-black leading-none tracking-[-0.04em] tabular-nums ${first ? "text-[46px]" : "text-[34px]"}`}>
+                  {number}
+                  <span className={`ml-1.5 text-[13px] font-semibold tracking-normal ${first ? "text-white/70" : "text-[#5c6170]"}`}>{unit}</span>
+                </p>
+                <p className={`mt-2.5 truncate font-bold ${first ? "text-[18px]" : "text-[16px]"}`}>{s.name}</p>
+                <p className={`mt-0.5 truncate text-[13px] ${first ? "text-white/70" : "text-[#5c6170]"}`}>{s.region}, 채널 {s.channels}곳이 다룸</p>
+                <div className="mt-4 flex items-center justify-between gap-2">
+                  {pick(s, first ? "bg-white text-[#06343c] hover:bg-[#e6f4f5]" : "bg-[#0e1016] text-white hover:bg-[#262a35]")}
+                  {reel(s, first ? "text-white hover:bg-white/15" : "text-[#0e1016] hover:bg-black/5")}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <ol start={4} className="mt-4 grid gap-x-8 lg:grid-cols-2">
+        {rows.slice(3).map((s, i) => {
+          const [number, unit] = savedMetric(s, sort);
+          return (
+            <li key={`${s.name}-${s.region}`} className="flex items-center gap-3 border-b border-[#eef0f4] py-3">
+              <span className="w-6 shrink-0 text-center text-[15px] font-black tabular-nums text-[#8a909c]">{i + 4}</span>
+              <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-2xl bg-[#eef6f7]">{icon(s, "h-14 w-14")}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[15px] font-bold text-[#0e1016]">{s.name}</p>
+                <p className="mt-0.5 truncate text-[13px] text-[#5c6170]">
+                  {unit} <b className="font-black tabular-nums text-[#0e1016]">{number}</b>, {s.region}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center">
+                {pick(s, "bg-[#eaf5f6] text-[#0a7c86] hover:bg-[#0a7c86] hover:text-white")}
+                {reel(s, "text-[#5c6170] hover:bg-[#f3f5f8] hover:text-[#0e1016]")}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+export function HotReels({
+  stays = [],
+  picked,
+  busy: picking = false,
+  onPickStay,
+}: {
+  stays?: MapStay[];
+  picked?: string;
+  busy?: boolean;
+  onPickStay?: (name: string) => void;
+}) {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [sort, setSort] = useState<SortKey>("ph");
   const [busy, setBusy] = useState(false);
@@ -140,12 +255,11 @@ export function HotReels({ stays = [], onPickStay }: { stays?: MapStay[]; onPick
   const saved = !items.length && stays.length > 0;
   const value = SAVED_VALUE[savedSort];
   const savedRows = saved ? [...stays].sort((a, b) => value(b) - value(a)).slice(0, 20) : [];
-  const newest = saved ? stays.reduce((a, s) => (s.latest > a ? s.latest : a), "") : "";
 
   return (
-    <section ref={box} aria-labelledby="hot-reels" className="mt-6 rounded-2xl border border-[#e3e6ec] bg-white p-4">
+    <section ref={box} aria-labelledby="hot-reels" className="border-t border-[#eef1f4] bg-white p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="hot-reels" className="text-[15px] font-bold text-[#0e1016]">
+        <h3 id="hot-reels" className="text-[22px] font-black tracking-[-0.03em] text-[#0e1016]">
           {saved ? "크게 터진 여행 릴스" : "오늘 터진 여행 릴스"}
           {feed?.at && !saved ? <span className="ml-2 text-xs font-normal text-[#7c818f]">{new Date(feed.at).toLocaleString("ko-KR")} 기준</span> : null}
         </h3>
@@ -159,17 +273,17 @@ export function HotReels({ stays = [], onPickStay }: { stays?: MapStay[]; onPick
           {saved ? "다시 분석하기" : "새로 모으기"}
         </button>
       </div>
-      <p className="mt-1 text-xs text-[#7c818f]">
-        {saved
-          ? `다른 채널이 실제로 올린 릴스 기록이에요. ${newest ? `${koDate(newest)}까지 모은 것이고, ` : ""}조회수는 모은 날 기준이에요.`
-          : "경쟁 계정 31곳의 최근 72시간 릴스를 모아 빨리 크는 순으로 보여 줘요. 떡상 = 하루 조회 10만↑ 또는 댓글 1천↑."}
-      </p>
+      {saved ? null : (
+        <p className="mt-1 text-xs text-[#7c818f]">
+          경쟁 계정 31곳의 최근 72시간 릴스를 모아 빨리 크는 순으로 보여 줘요. 떡상 = 하루 조회 10만↑ 또는 댓글 1천↑.
+        </p>
+      )}
       {scanning ? (
         <ReelScan
           key={scan}
           stays={stays}
           top={top}
-          live={busy || !feed ? null : items.length ? `${items.length}개 찾음` : "아직 연결 전"}
+          live={busy || !feed ? null : items.length ? `${items.length}개 찾음` : "저장된 기록 사용"}
           onDone={() => setScanning(false)}
         />
       ) : null}
@@ -197,7 +311,7 @@ export function HotReels({ stays = [], onPickStay }: { stays?: MapStay[]; onPick
           </button>
         ))}
       </div>
-      <details className="mt-3 text-sm">
+      {SHOW_META_CONNECT ? <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-[13px] text-[#5c6170]">
           {meta ? `인스타 연결됨 · @${meta.username} (무료 수집)` : "인스타(메타) 연결하기 — 무료로 모으기"}
         </summary>
@@ -221,44 +335,12 @@ export function HotReels({ stays = [], onPickStay }: { stays?: MapStay[]; onPick
             {meta ? "토큰 바꾸기" : "연결"}
           </button>
         </div>
-      </details>
+      </details> : null}
       {note ? <p className="mt-2 text-sm text-[#a86a00]">{note}</p> : null}
       {!feed ? (
         <p className="mt-4 text-sm text-[#5c6170]">불러오는 중…</p>
       ) : saved ? (
-        <ol className="mt-3 divide-y divide-[#eef0f4]">
-          {savedRows.map((s, i) => (
-            <li key={`${s.name}-${s.region}`} className="relative flex items-center gap-3 py-3">
-              <span className={`w-7 shrink-0 text-center text-lg font-black tabular-nums ${i < 3 ? "text-[#0a7c86]" : "text-[#8a909c]"}`}>{i + 1}</span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-bold text-[#0e1016]">{s.name}</p>
-                <p className="mt-0.5 text-[13px] text-[#5c6170]">
-                  {s.region} · 채널 {s.channels}곳 · 댓글 {formatViews(s.comments)} · {koDate(s.latest)}
-                </p>
-                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#eef1f4]" aria-hidden>
-                  <div className="h-full rounded-full bg-[#0a7c86]" style={{ width: `${Math.max(3, (s.topReel.views / (top[0]?.topReel.views || 1)) * 100)}%` }} />
-                </div>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-[17px] font-black tabular-nums text-[#0e1016]">{formatViews(s.topReel.views)}</p>
-                {onPickStay ? (
-                  <button type="button" onClick={() => onPickStay(s.name)} className="min-h-8 text-[13px] font-semibold text-[#0a7c86] underline-offset-4 hover:underline">
-                    이 숙소로
-                  </button>
-                ) : null}
-              </div>
-              <a
-                href={s.topReel.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`${s.name} 대표 릴스 열기`}
-                className="flex h-11 w-8 items-center justify-center text-[#5c6170] hover:text-[#0e1016]"
-              >
-                <ArrowUpRight className="h-4 w-4" />
-              </a>
-            </li>
-          ))}
-        </ol>
+        <SavedRanking rows={savedRows} sort={savedSort} picked={picked} busy={busy || picking} onPickStay={onPickStay} />
       ) : items.length === 0 ? (
         <p className="mt-4 text-sm text-[#5c6170]">아직 모은 릴스가 없어요. 「새로 모으기」를 눌러 주세요.</p>
       ) : (

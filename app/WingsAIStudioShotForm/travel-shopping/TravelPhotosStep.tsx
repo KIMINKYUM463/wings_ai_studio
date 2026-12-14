@@ -1,17 +1,25 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
   ImagePlus,
   Loader2,
+  Plus,
   Sparkles,
+  RefreshCw,
   Trash2,
+  Undo2,
+  Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { classifyTravelPhotos } from "@/lib/travel-shorts/ai-client";
-import { alignScenesToPhotos, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
+import {
+  classifyTravelPhotos,
+  hasTravelAiKey,
+  pickTravelPhotos,
+} from "@/lib/travel-shorts/ai-client";
+import { alignScenesToPhotos, isAiClip, patchTravelPhoto, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
 import { videoPosterBlob } from "@/lib/travel-shorts/render";
 import {
   TRAVEL_MAX_PHOTOS,
@@ -19,6 +27,12 @@ import {
   type TravelPhoto,
   type TravelPhotoRole,
 } from "@/lib/travel-shorts/types";
+import { CroppedPhoto, PhotoZoom } from "./PhotoZoom";
+import {
+  PhotoArrangeScene,
+  arrangeFinaleMs,
+  type ArrangeState,
+} from "./PhotoArrangeScene";
 import {
   ErrorNote,
   NextButton,
@@ -28,12 +42,17 @@ import {
   btnInk,
   isPhotoFile,
   panelClass,
+  useBlobUrl,
   usePhotoUrls,
   type TravelStepProps,
 } from "./travel-ui";
+import { TravelClipReview } from "./TravelClipReview";
+import type { TravelClips } from "./use-travel-clips";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const ROLE_COLOR: Record<TravelPhotoRole, string> = {
   water: "bg-cyan-100 text-cyan-800",
@@ -51,7 +70,7 @@ function compositionTips(photos: TravelPhoto[]): string[] {
   const tips: string[] = [];
   if (photos.length < 5)
     tips.push(
-      `사진이 ${photos.length}장이에요. 5~8장이면 15~25초 영상이 됩니다.`,
+      `사진이 ${photos.length}장이에요. 7~10장이면 22~35초 영상이 됩니다.`,
     );
   if (!count("water") && !count("hero"))
     tips.push("첫 컷으로 쓸 물놀이(수영장·자쿠지)나 '시선 강탈' 사진이 없어요.");
@@ -62,20 +81,41 @@ function compositionTips(photos: TravelPhoto[]): string[] {
   return tips;
 }
 
-export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
+function CardVideo({ file }: { file: Blob }) {
+  const url = useBlobUrl(file);
+  return url ? (
+    <video src={url} autoPlay muted loop playsInline className="h-full w-full object-cover" />
+  ) : null;
+}
+
+const cardBtn =
+  "flex h-11 flex-1 items-center justify-center gap-1.5 text-[13px] font-bold text-[#0a7c86] hover:bg-[#eef7f8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#0a7c86]/40 disabled:opacity-50";
+
+export function TravelPhotosStep({
+  project,
+  update,
+  onNext,
+  clips,
+}: TravelStepProps & { clips: TravelClips }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  /** AI 분류가 뺀 사진 (다시 넣을 수 있게) */
-  const [dropped, setDropped] = useState<TravelPhoto[]>([]);
+  const [scene, setScene] = useState<ArrangeState | null>(null);
+  const busy = scene !== null;
+  const making = clips.working.length;
+  const [reviewing, setReviewing] = useState(false);
+  /** 영상으로 만들려고 고른 사진 id */
+  const [chosen, setChosen] = useState<string[]>([]);
+  /** 크게 보는 사진 id */
+  const [zoomed, setZoomed] = useState("");
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
-  const urls = usePhotoUrls(project.photos);
-  const { photos } = project;
+  const { photos, sparePhotos: spares = [] } = project;
+  const urls = usePhotoUrls(spares);
 
-  const setPhotos = (next: TravelPhoto[]) =>
+  const setPhotos = (next: TravelPhoto[], nextSpares = spares) =>
     update((p) => ({
       ...p,
       photos: next,
+      sparePhotos: nextSpares,
       variants: p.variants.map((v) => alignScenesToPhotos(v, p.photos, next)),
     }));
 
@@ -111,7 +151,11 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
         setError(e instanceof Error ? e.message : "파일을 읽지 못했습니다.");
       }
     }
-    if (added.length) setPhotos([...photos, ...added]);
+    if (added.length)
+      update((p) => {
+        const next = [...p.photos, ...added];
+        return { ...p, photos: next, variants: p.variants.map((v) => alignScenesToPhotos(v, p.photos, next)) };
+      });
   };
 
   const move = (index: number, dir: -1 | 1) => {
@@ -128,34 +172,96 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
   const patchPhoto = (id: string, patch: Partial<TravelPhoto>) =>
     setPhotos(photos.map((p) => (p.id === id ? { ...p, ...patch } : p)));
 
-  const runClassify = async () => {
-    setBusy(true);
+  /** 가져온 사진 전체에서 쓸 것만 골라 영상 순서로 놓음. 움직이는 영상은 항상 남김 */
+  const arrange = async () => {
+    if (!hasTravelAiKey()) {
+      setError("AI가 사진을 고르려면 설정에서 OpenAI 또는 Gemini API 키를 먼저 넣어 주세요.");
+      return;
+    }
+    const all = [...photos, ...spares];
+    const clips = all.filter((p) => p.video);
     setError("");
+    setScene({ all, picked: null, done: false });
+    window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      const kept = await classifyTravelPhotos(photos);
-      setPhotos(kept);
-      setDropped(photos.filter((p) => !kept.some((k) => k.id === p.id)));
+      // AI 답이 너무 빨라도 장면이 보이게 최소 시간을 둠
+      const [stills] = await Promise.all([
+        pickTravelPhotos(all.filter((p) => !p.video)),
+        wait(4500),
+      ]);
+      const picked = [...clips, ...stills].slice(0, TRAVEL_MAX_PHOTOS);
+      setScene({ all, picked, done: false });
+      const [kept] = await Promise.all([
+        classifyTravelPhotos(picked),
+        wait(2500),
+      ]);
+      setScene({ all, picked: kept, done: true });
+      await wait(arrangeFinaleMs(kept.length));
+      update((p) => {
+        if (p.id !== project.id) return p;
+        return {
+          ...p,
+          photos: kept,
+          sparePhotos: all.filter((x) => !kept.some((k) => k.id === x.id)),
+          arrangePending: false,
+          variants: p.variants.map((v) => alignScenesToPhotos(v, p.photos, kept)),
+        };
+      });
     } catch (e) {
+      update((p) => ({ ...p, arrangePending: false }));
       setError(e instanceof Error ? e.message : "사진 분류에 실패했습니다.");
     } finally {
-      setBusy(false);
+      setScene(null);
     }
   };
 
+  // 숙소 사진을 새로 가져온 뒤 처음 들어오면 바로 배치
+  const started = useRef(false);
+  useEffect(() => {
+    if (!project.arrangePending || started.current || !hasTravelAiKey()) return;
+    started.current = true;
+    void arrange();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const useSpare = (photo: TravelPhoto) => {
+    if (photos.length >= TRAVEL_MAX_PHOTOS) {
+      setError(`영상에는 ${TRAVEL_MAX_PHOTOS}장까지 쓸 수 있어요. 위에서 한 장을 빼고 넣어 주세요.`);
+      return;
+    }
+    setError("");
+    setPhotos([...photos, photo], spares.filter((p) => p !== photo));
+  };
+
   const tips = compositionTips(photos);
+  const picked = photos.filter((p) => chosen.includes(p.id) && !p.video && !clips.working.includes(p.id));
+
+  const makePicked = () => {
+    if (!window.confirm(`고른 사진 ${picked.length}장을 AI 영상으로 만들까요?`)) return;
+    setChosen([]);
+    void clips.make(picked);
+  };
+  const backToPhoto = (id: string) => {
+    if (window.confirm("이 AI 영상을 지우고 사진으로 되돌릴까요? 다시 쓰려면 새로 만들어야 해요."))
+      update((p) => patchTravelPhoto(p, id, { video: undefined, clipVersion: undefined, review: undefined, clipNote: undefined }));
+  };
+  const askRedo = (photo: TravelPhoto) => {
+    update((p) => patchTravelPhoto(p, photo.id, { review: { ...photo.review, redo: true } }));
+    setReviewing(true);
+    window.setTimeout(() => document.getElementById(`clip-${photo.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+  };
 
   return (
     <StepCard
-      eyebrow={`2단계 · 사진 ${photos.length}/${TRAVEL_MAX_PHOTOS}`}
-      title="사진 넣기"
-      description="숙소 상세페이지·직접 찍은 사진을 넣으세요. 사진 한 장이 장면 하나가 됩니다."
+      title={photos.length ? `영상에 쓸 사진 ${photos.length}장` : "사진 넣기"}
+      description="사진 한 장이 장면 하나가 돼요. AI가 쓸 사진을 고르고 영상 순서대로 놓아요."
       actions={
         <>
           <Button
             type="button"
             variant="outline"
             className={btnGhost}
-            disabled={photos.length >= TRAVEL_MAX_PHOTOS}
+            disabled={busy || photos.length >= TRAVEL_MAX_PHOTOS}
             onClick={() => inputRef.current?.click()}
           >
             <ImagePlus className="mr-2 h-4 w-4" />
@@ -163,8 +269,8 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
           </Button>
           <Button
             type="button"
-            disabled={busy || photos.length < 2}
-            onClick={() => void runClassify()}
+            disabled={busy || making > 0 || photos.length < 2}
+            onClick={() => void arrange()}
             className={btnInk}
           >
             {busy ? (
@@ -172,7 +278,7 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
             ) : (
               <Sparkles className="mr-2 h-4 w-4" />
             )}
-            AI 분류·순서 추천
+            AI로 고르고 배치하기
           </Button>
         </>
       }
@@ -191,29 +297,9 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
         }}
       />
 
-      {photos.length ? (
-        <p className="mb-4 text-[15px] leading-relaxed text-[#5c6170]">
-          AI 분류를 누르면 수영장·전망 사진이 맨 앞으로 오고, 얼굴이 보이거나 할인 글씨가 박힌 사진은 빠져요.
-        </p>
-      ) : null}
-      {dropped.length ? (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#eef7f8] px-4 py-3 text-[15px] text-[#0a5f67]" role="status">
-          <span>얼굴·할인 글씨·볼 것 없는 사진 {dropped.length}장을 뺐어요.</span>
-          <Button
-            type="button"
-            variant="outline"
-            className={btnGhost}
-            onClick={() => {
-              setPhotos([...photos, ...dropped].slice(0, TRAVEL_MAX_PHOTOS));
-              setDropped([]);
-            }}
-          >
-            다시 넣기
-          </Button>
-        </div>
-      ) : null}
-
-      {photos.length === 0 ? (
+      {scene ? (
+        <PhotoArrangeScene {...scene} />
+      ) : photos.length === 0 ? (
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -264,17 +350,24 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
               className="overflow-hidden rounded-2xl border border-[#e3e6ec] bg-white shadow-[0_8px_20px_-16px_rgba(14,16,22,0.4)]"
             >
               <div className="relative aspect-[9/16] bg-[#eceef3]">
-                {urls.get(photo.id) ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={urls.get(photo.id)}
-                    alt=""
-                    className="h-full w-full object-cover"
-                  />
+                  <button
+                    type="button"
+                    aria-label={`${index + 1}번 사진 크게 보기`}
+                    onClick={() => setZoomed(photo.id)}
+                    className="block h-full w-full cursor-zoom-in focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#0a7c86]"
+                  >
+                    {photo.video ? <CardVideo file={photo.video} /> : <CroppedPhoto photo={photo} />}
+                  </button>
+                {clips.working.includes(photo.id) ? (
+                  <span role="status" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0e1016]/60 px-3 text-center text-[14px] font-bold text-white">
+                    <Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none" aria-hidden />
+                    영상 만드는 중
+                    <span className="text-[13px] font-normal">한 장씩 차례로 만들어요</span>
+                  </span>
                 ) : null}
-                <span className="absolute left-2 top-2 rounded-full bg-[#0e1016]/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
+                <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#0e1016]/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
                   {index + 1}
-                  {photo.video ? " · 영상" : ""}
+                  {photo.video ? (isAiClip(photo) ? " AI 영상" : " 영상") : ""}
                 </span>
                 <div className="absolute right-2 top-2 flex flex-col gap-1.5">
                   {[
@@ -305,19 +398,75 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
                   <button
                     type="button"
                     aria-label="삭제"
+                    disabled={clips.working.includes(photo.id)}
                     onClick={() =>
-                      setPhotos(photos.filter((p) => p.id !== photo.id))
+                      setPhotos(
+                        photos.filter((p) => p.id !== photo.id),
+                        // 숙소에서 가져온 사진은 아래 '안 쓴 사진'으로
+                        photo.id.startsWith("cp-") ? [photo, ...spares] : spares,
+                      )
                     }
-                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#c2362b] shadow-sm hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/40"
+                    className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#c2362b] shadow-sm hover:bg-white disabled:opacity-30 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/40"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
                 </div>
-                {photo.note ? (
-                  <span className="absolute inset-x-2 bottom-2 line-clamp-2 rounded-lg bg-[#0e1016]/70 px-2 py-1.5 text-xs leading-snug text-white backdrop-blur">
-                    {photo.note}
+                {photo.clipNote ? (
+                  <span className="pointer-events-none absolute inset-x-2 bottom-2 rounded-lg bg-[#fff3d6] px-2 py-1.5 text-[13px] leading-snug text-[#6b4700]">
+                    <b className="block">한번 확인해 보세요</b>
+                    {photo.clipNote}
+                  </span>
+                ) : photo.note ? (
+                  <span className="pointer-events-none absolute inset-x-2 bottom-2 rounded-lg bg-[#0e1016]/70 px-2 py-1.5 text-xs leading-snug text-white backdrop-blur">
+                    <span className="line-clamp-2">{photo.note}</span>
                   </span>
                 ) : null}
+              </div>
+              <div className="flex divide-x divide-[#e3e6ec]">
+                {!photo.video ? (
+                  <label
+                    className={`flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 text-[14px] font-bold has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[#0a7c86]/40 ${
+                      chosen.includes(photo.id) ? "bg-[#0a7c86] text-white" : "text-[#0a7c86] hover:bg-[#eef7f8]"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={chosen.includes(photo.id)}
+                      disabled={clips.working.includes(photo.id)}
+                      onChange={(e) =>
+                        setChosen((now) => (e.target.checked ? [...now, photo.id] : now.filter((x) => x !== photo.id)))
+                      }
+                      aria-label={`${index + 1}번 사진 영상으로 만들기`}
+                      className="h-[18px] w-[18px] accent-[#0a7c86] focus-visible:outline-none"
+                    />
+                    영상으로
+                  </label>
+                ) : isAiClip(photo) ? (
+                  <>
+                    <button
+                      type="button"
+                      className={cardBtn}
+                      disabled={clips.working.includes(photo.id)}
+                      aria-label={`${index + 1}번 영상 다시 만들기`}
+                      onClick={() => askRedo(photo)}
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden />
+                      다시
+                    </button>
+                    <button
+                      type="button"
+                      className={cardBtn}
+                      disabled={clips.working.includes(photo.id)}
+                      aria-label={`${index + 1}번 영상을 사진으로 되돌리기`}
+                      onClick={() => backToPhoto(photo.id)}
+                    >
+                      <Undo2 className="h-4 w-4" aria-hidden />
+                      사진으로
+                    </button>
+                  </>
+                ) : (
+                  <span className="flex h-11 flex-1 items-center justify-center text-[13px] text-[#5c6170]">직접 올린 영상</span>
+                )}
               </div>
               <select
                 value={photo.role}
@@ -343,7 +492,85 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
         </div>
       )}
 
-      {photos.length ? (
+      {photos.length && !scene ? (
+        <section aria-labelledby="ai-clips" className={`mt-6 ${panelClass}`}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h3 id="ai-clips" className="text-[16px] font-bold text-[#0e1016]">
+                사진을 AI 영상으로 (유료)
+              </h3>
+              <p className="mt-1 text-[14px] leading-relaxed text-[#5c6170]">
+                위에서 「영상으로」를 체크한 사진만 만들어요. AI가 사진을 한 장씩 자세히 보고 김, 물결, 바람, 불처럼 그곳에서 벌어지는 일을 영상으로 만들어요. 사진과 달라 보이는 곳이 있으면 사진 칸에 알려 드려요. 내 Replicate 계정에서 장마다 결제되고, 만드는 동안 다음 단계로 가도 돼요.
+              </p>
+            </div>
+            <Button type="button" disabled={!picked.length} onClick={makePicked} className={btnInk}>
+              {making ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Video className="mr-2 h-4 w-4" />}
+              {picked.length
+                ? `고른 ${picked.length}장 영상으로 만들기`
+                : making
+                  ? `${making}장 만드는 중`
+                  : "영상으로 만들 사진을 고르세요"}
+            </Button>
+          </div>
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
+            <input
+              type="checkbox"
+              checked={Boolean(project.animatePeople)}
+              onChange={(e) => update((p) => ({ ...p, animatePeople: e.target.checked }))}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[#0a7c86]"
+            />
+            <span>
+              사람 등장 연출 (멀리 보이는 뒷모습)
+              <span className="mt-0.5 block text-[13px] text-[#5c6170]">
+                없던 사람을 만들어 어색해지기 쉬우니 권하지 않아요. 인스타에 올릴 때 &apos;AI 정보&apos; 표시를 켜 주세요.
+              </span>
+            </span>
+          </label>
+          <TravelClipReview
+            photos={photos}
+            busy={making > 0}
+            open={reviewing}
+            onOpen={setReviewing}
+            onReview={(id, review) => update((p) => patchTravelPhoto(p, id, { review }))}
+            onDrop={backToPhoto}
+            onRedo={() => void clips.make(photos.filter((p) => isAiClip(p) && p.review?.redo), true)}
+          />
+          <ErrorNote message={clips.error} />
+        </section>
+      ) : null}
+
+      {spares.length && !scene ? (
+        <section aria-labelledby="spare-photos" className="mt-7">
+          <h3 id="spare-photos" className="text-[16px] font-bold text-[#0e1016]">
+            안 쓴 사진 {spares.length}장
+          </h3>
+          <p className="mt-1 text-[14px] text-[#5c6170]">사진을 누르면 크게 보이고, + 를 누르면 영상 끝에 넣어요.</p>
+          <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {spares.map((p) => (
+              <li key={p.id} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setZoomed(p.id)}
+                  aria-label={`안 쓴 사진 크게 보기: ${p.note || "설명 없음"}`}
+                  className="block aspect-[3/2] w-full cursor-zoom-in overflow-hidden rounded-xl bg-[#eceef3] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/40"
+                >
+                  <img src={urls.get(p.id)} alt="" className="h-full w-full object-cover" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => useSpare(p)}
+                  aria-label={`${p.note || "사진"} 영상에 넣기`}
+                  className="absolute bottom-2 right-2 grid h-10 w-10 place-items-center rounded-full bg-white text-[#0a7c86] shadow-md hover:bg-[#0a7c86] hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/40"
+                >
+                  <Plus className="h-5 w-5" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {photos.length && !scene ? (
         <div className={`mt-6 text-sm ${panelClass}`}>
           <p className="text-[15px] font-bold text-[#0e1016]">
             {tips.length
@@ -360,10 +587,22 @@ export function TravelPhotosStep({ project, update, onNext }: TravelStepProps) {
         </div>
       ) : null}
 
+      <PhotoZoom
+        photos={spares.some((p) => p.id === zoomed) ? spares : photos}
+        id={zoomed}
+        onChange={setZoomed}
+        onFocus={(id, focusX) => {
+          const pick = (p: TravelPhoto) =>
+            p.id === id ? { ...p, focusX, focusByUser: true } : p;
+          setPhotos(photos.map(pick), spares.map(pick));
+        }}
+        onAdd={spares.some((p) => p.id === zoomed) ? useSpare : undefined}
+        full={photos.length >= TRAVEL_MAX_PHOTOS}
+      />
       <ErrorNote message={error} />
       <NextButton
         onClick={onNext}
-        disabled={photos.length < 2}
+        disabled={busy || photos.length < 2}
         hint="사진을 2장 이상 넣어 주세요."
       />
     </StepCard>

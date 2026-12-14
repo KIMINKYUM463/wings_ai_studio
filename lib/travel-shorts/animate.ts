@@ -1,14 +1,17 @@
-/** 여행 사진 → 몇 초짜리 움직이는 클립 (Replicate Seedance, 브라우저 전용) */
+/** 여행 사진 → 몇 초짜리 움직이는 클립 (Replicate P-Video 2, 브라우저 전용) */
 
 import { generateVideoWithSeedance } from "@/app/WingsAIStudioShotForm/ai-shopping/actions"
-import { photoToVerticalDataUrl } from "@/lib/travel-shorts/render"
-import { TRAVEL_PHOTO_ROLES, type TravelPhoto } from "@/lib/travel-shorts/types"
-import { SAME_PEOPLE, labelHasPeople, travelVideoPrompt } from "@/lib/travel-shorts/may/video-prompts"
+import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
+import type { TravelPhoto } from "@/lib/travel-shorts/types"
+import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
+import { fallbackPlan, isAnchored, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
+import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
+import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
 
 export const REPLICATE_KEY_MISSING = "Replicate API 키가 없습니다. 숏폼 홈 → 설정에서 입력해 주세요."
 
 /** 이보다 짧게 만들면 장면 도중 클립이 끝나 멈춰 보임 */
-const MIN_CLIP_SEC = 3
+const MIN_CLIP_SEC = 5
 const MAX_CLIP_SEC = 10
 const CONCURRENCY = 3
 
@@ -17,24 +20,33 @@ export function shotformReplicateKey(): string {
   return (localStorage.getItem("shotform_replicate_api_key") || "").trim()
 }
 
-const travelMotionContract = (sec: number, people = false, keepPeople = false) => `IMAGE-TO-VIDEO MOTION RULES — HIGHEST PRIORITY:
-Animate this exact travel / accommodation photo as a calm, real ${sec}-second camera recording.
-Keep the composition, architecture, furniture, room layout and every object exactly where they are. Straight lines stay straight.
-${
-  people
-    ? `You may add one or two natural-looking guests who fit the place: a couple or a small family seen from behind or from the side, or a first-person hand touching the water, a cup or the bed. Keep faces small or turned away, relaxed and realistic, never staring at the camera.
-Do not add or remove objects, buildings, signs, text or logos.`
-    : "Do not add or remove people, objects, buildings, signs, text or logos."
-}${!people && keepPeople ? `\n${SAME_PEOPLE}` : ""}
-Use only natural ambient motion the scene already implies: water ripples and pool reflections, waves, drifting clouds, swaying trees and plants, flickering lights (curtains stay still), steam from food or drinks.
-If nothing in the photo moves by itself (steam, water, fire, waves, snow or rain), the camera moves slowly and visibly for the whole clip; a still camera on a still photo looks like a timelapse.
-Rigid structures never bend, warp, melt, stretch, wobble or morph; straight lines stay perfectly straight; nothing appears or disappears.
-One continuous shot from the very first frame, no cuts. Smooth, steady camera like a gimbal or dolly: no shaking, no bobbing, no wobble.
-Indoors no snow or rain falls inside; weather only outside the windows. No falling leaves, petals or floating particles.
-No morphing, no warping, photorealistic.`
-
 export function clipSecondsFor(sceneSec: number): number {
   return Math.min(MAX_CLIP_SEC, Math.max(MIN_CLIP_SEC, Math.ceil(sceneSec)))
+}
+
+/** 원본에서 자른 자리를 720p 세로 그림으로 */
+function cropToDataUrl(bmp: ImageBitmap, c: Crop): string {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 })
+  const ctx = canvas.getContext("2d")!
+  ctx.imageSmoothingQuality = "high"
+  ctx.drawImage(bmp, c.x, c.y, c.w, c.h, 0, 0, 720, 1280)
+  return canvas.toDataURL("image/jpeg", 0.88)
+}
+
+/** 촬영의 [첫 장면, 끝 장면] */
+export async function shotFrames(photo: TravelPhoto, plan: ClipPlan): Promise<[string, string]> {
+  const bmp = await loadPhotoBitmap(photo.blob)
+  const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
+  const frames: [string, string] = [cropToDataUrl(bmp, from), cropToDataUrl(bmp, to)]
+  bmp.close()
+  return frames
+}
+
+/** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
+export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
+  const plan = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
+  const [first] = await shotFrames(photo, plan)
+  return { ...plan, ...(await askClipScene(first, photo, plan.shot).catch(() => ({ life: "" }))) }
 }
 
 /** @param extra 검수에서 고른 고칠 점(영어) — 프롬프트 끝에 붙임 */
@@ -42,25 +54,67 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, p
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
   const sec = clipSecondsFor(sceneSec)
-  // 세로 9:16(주인공 중심)으로 잘라 보내야 세로 영상이 돌아옴. Replicate는 작은 파일만 data URL로 받으므로 긴 변 960px
-  const image = await photoToVerticalDataUrl(photo.blob, photo.focusX ?? 0.5, 960, 0.85)
-  const subject = photo.note || TRAVEL_PHOTO_ROLES.find((r) => r.id === photo.role)?.hint || "travel scene"
-  // 사람 등장 연출이 아니면 maystudio 영상 프롬프트(움직임 + 가드 + 사람 규칙), 맞으면 기존 문장
-  const hasPeople = labelHasPeople(photo.note ?? "")
-  const url = await generateVideoWithSeedance(
-    image,
-    people
-      ? [photo.motionPrompt ? `${subject}. ${photo.motionPrompt}` : `${subject}. Gentle, natural ambient motion.`, extra].filter(Boolean).join(" ")
-      : `${subject}. ${travelVideoPrompt(photo, hasPeople, extra)}`,
-    sec,
-    key,
-    "seedance-1-pro-fast",
-    travelMotionContract(sec, people, hasPeople)
-  )
+  const plan = await planTravelClip(photo)
+  const [first, last] = await shotFrames(photo, plan)
+  const url = await generateVideoWithSeedance(first, clipPrompt(photo, people, extra, plan), sec, key, "p-video-2", "", isAnchored(plan.shot) ? last : undefined)
   // Replicate 결과 URL은 1시간 뒤 만료 → 받아서 프로젝트(IndexedDB)에 보관
   const res = await fetch(url)
   if (!res.ok) throw new Error(`생성된 영상을 받지 못했습니다. (${res.status})`)
   return res.blob()
+}
+
+/** 어색하면 이유, 괜찮으면 빈 문자열. 영상은 그대로 쓰고 이유만 사진 칸에 알려 줌 */
+export async function clipProblem(photo: TravelPhoto, clip: Blob): Promise<string> {
+  const url = URL.createObjectURL(clip)
+  const video = document.createElement("video")
+  const when = (event: "loadeddata" | "seeked") =>
+    new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("timeout")), 20_000)
+      video.addEventListener(event, () => (clearTimeout(timer), resolve()), { once: true })
+      video.addEventListener("error", () => (clearTimeout(timer), reject(new Error("video"))), { once: true })
+    })
+  try {
+    video.muted = true
+    video.playsInline = true
+    video.preload = "auto"
+    const loaded = when("loadeddata")
+    video.src = url
+    await loaded
+    const big = Object.assign(document.createElement("canvas"), { width: 360, height: 640 })
+    const small = Object.assign(document.createElement("canvas"), { width: 36, height: 64 })
+    const tiny = small.getContext("2d", { willReadFrequently: true })!
+    const frames: string[] = []
+    const diffs: number[] = []
+    let last: Uint8ClampedArray | null = null
+    // 촘촘히 보며 갑자기 바뀌는 곳을 찾고, 그중 몇 장을 AI 에게 보냄
+    const steps = CLIP_CHECK_FRAMES * 3
+    for (let i = 0; i < steps; i++) {
+      const seeked = when("seeked")
+      video.currentTime = 0.01 + ((video.duration - 0.1) * i) / (steps - 1)
+      await seeked
+      tiny.drawImage(video, 0, 0, 36, 64)
+      const now = tiny.getImageData(0, 0, 36, 64).data
+      if (last) {
+        const before = last
+        diffs.push(now.reduce((sum, v, k) => sum + Math.abs(v - before[k]!), 0) / (36 * 64 * 3))
+      }
+      last = now
+      if (i % 3 === 2 || i === 0) {
+        big.getContext("2d")!.drawImage(video, 0, 0, 360, 640)
+        frames.push(big.toDataURL("image/jpeg", 0.8))
+      }
+    }
+    if (hasSuddenChange(diffs)) return "중간에 장면이 갑자기 바뀌어요."
+    const original = await photoToSmallDataUrl(photo.blob, 1024, 0.8)
+    const { ok, why } = await askClipCheck(original, frames.slice(-CLIP_CHECK_FRAMES))
+    return ok ? "" : why
+  } catch {
+    return CLIP_UNCHECKED
+  } finally {
+    video.removeAttribute("src")
+    video.load()
+    URL.revokeObjectURL(url)
+  }
 }
 
 /**
@@ -70,7 +124,8 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, p
 export async function animateTravelPhotos(
   photos: TravelPhoto[],
   sceneSecById: Map<string, number>,
-  onDone: (photoId: string, video: Blob) => void,
+  /** why = 직접 확인해 볼 곳 (없으면 빈 문자열) */
+  onDone: (photoId: string, video: Blob, why: string) => void,
   people = false,
   extraById?: Map<string, string>
 ): Promise<{ done: number; failed: string[] }> {
@@ -80,7 +135,8 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        onDone(photo.id, await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id)))
+        const clip = await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id))
+        onDone(photo.id, clip, await clipProblem(photo, clip))
         done += 1
       } catch (e) {
         failed.push(e instanceof Error ? e.message : String(e))

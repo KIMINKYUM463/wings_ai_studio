@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "../../lib/travel-shorts/photo-pick.ts"
+import { dropSkipped, largePhotoUrl, mergePhotoNote, parsePhotoPicks, spreadIndexes } from "../../lib/travel-shorts/photo-pick.ts"
 
 test("사진 고르기: AI 번호를 쓰고, 틀린 번호·모자란 수는 고르게 채움", () => {
   assert.deepEqual(spreadIndexes(86, 4), [0, 21, 43, 64])
@@ -29,4 +29,11 @@ test("사진 가져오기: 1000px 사진은 큰 원본 주소로, 모르는 주�
   assert.equal(largePhotoUrl(`${base}.jpg`), big)
   const other = "https://dry7pvlp22cox.cloudfront.net/mrt-images-prod/2026/a_z.jpg?width=1724"
   assert.equal(largePhotoUrl(other), other)
+})
+
+test("re-reading a photo replaces the AI note and keeps the stay's own fact", () => {
+  assert.equal(mergePhotoNote({ id: "cp-1", note: "디럭스 트윈 · 침대 두 개" }, "창가 침실"), "디럭스 트윈 · 창가 침실")
+  assert.equal(mergePhotoNote({ id: "cp-2", note: "대표 사진 · 로비 · 넓은 로비" }, "통창 로비"), "통창 로비")
+  assert.equal(mergePhotoNote({ id: "ph-3", note: "예전 설명" }, "새 설명"), "새 설명")
+  assert.equal(mergePhotoNote({ id: "cp-4", note: "디럭스" }, ""), "디럭스")
 })

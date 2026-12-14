@@ -15,7 +15,7 @@ export const CLAUDE_STYLE_SYSTEM_PROMPT = `너는 숙소 릴스 나레이션 대
 [화자·말투]
 - 「직접 다녀온 숙소」가 「예」면 다녀온 사람의 경험담(「~더라고요」), 「아니오」면 친한 친구에게 추천하는 말투(「~하기 딱 좋아요」). 다녀오지 않았으면 「다녀왔는데」「저는 ~했어요」는 쓰지 않는다.
 - 친구한테 음성 메시지 남기듯 편한 존댓말(~요). 글말·묘사 표현 금지.
-- 짧게 끊지 말고 「~는데 / ~어서 / ~니까」로 2~3마디를 한 호흡에 잇는다. 4~6문장, 공백·부호 빼고 110~125자.
+- 짧게 끊지 말고 「~는데 / ~어서 / ~니까」로 2~3마디를 한 호흡에 잇는다. 길이는 [길이] 칸을 따른다.
 - 말끝을 섞는다: 「~수 있어요」는 한 번까지. 「~더라고요」「~거든요」「~거 있죠?」「~실 거예요」를 섞는다.
 - 「우리는·저희는」 같은 주어, 「하루가 꽉 찬 느낌」 같은 감상 요약, 성별·가족 관계가 드러나는 말(남편·아내·엄마로서)은 쓰지 않는다. 같이 가는 사람은 「가족」「아이들」「부모님」「친구」「연인」.
 
@@ -479,11 +479,15 @@ export const SCRIPT_FRAME_GUIDES: Record<ScriptFrame, { formula: string; bestFor
 };
 
 /** Longest script allowed, counted without spaces and punctuation (~25s read aloud). */
-export const MAY_MAX_CHARS = 125;
+/** 대본 글자 수(공백·부호 빼고): 사진 한 장에 22자(실제 목소리로 3초쯤)씩. 사진이 적어도 maystudio 길이(110~125자)는 지킴 */
+export function scriptRange(photos: number): { min: number; max: number } {
+  const max = Math.max(125, photos * 22 + 10)
+  return { min: max - 15, max }
+}
 
 export const MAY_POLISH_PROMPT =
-  "이 대본을 소리 내어 읽는다고 생각하고, 어색하거나 끊기는 곳을 친구에게 말하듯 고쳐줘. 「쉬실 거예요」처럼 듣는 사람을 높이는 「-시-」 말투가 있으면 「쉬기 딱 좋아요」처럼 친구 말투로 바꿔. 사실·숫자와 말투(경험담인지 추천인지)는 바꾸지 마. 고친 대본만 출력해. 문장 끝마다 마침표는 그대로 둬.";
-export const MAY_SHORTEN_PROMPT = `${MAY_MAX_CHARS}자 이내로 줄여줘(공백·부호 빼고). 사실·숫자는 바꾸지 마. 줄인 대본만 출력해.`;
+  "이 대본을 소리 내어 읽는다고 생각하고, 어색하거나 끊기는 곳을 친구에게 말하듯 고쳐줘. 「쉬실 거예요」처럼 듣는 사람을 높이는 「-시-」 말투가 있으면 「쉬기 딱 좋아요」처럼 친구 말투로 바꿔. 사실·숫자와 말투(경험담인지 추천인지)는 바꾸지 마. 길이는 줄이지 마. 고친 대본만 출력해. 문장 끝마다 마침표는 그대로 둬.";
+export const mayShortenPrompt = (max: number) => `${max}자 이내로 줄여줘(공백·부호 빼고). 사실·숫자는 바꾸지 마. 줄인 대본만 출력해.`;
 
 const SEASON_NAMES: Record<number, string> = {
   1: "겨울",
@@ -851,6 +855,18 @@ export type MayStayInput = {
   visited?: boolean
   /** 사진 AI 설명 (사진에 보이는 것) */
   photoNotes: string[]
+  /** 움직이는 영상으로 나오는 사진의 설명 */
+  clipNotes?: string[]
+}
+
+/** 사진마다 한 마디씩, 사진 수만큼 길게 */
+export function scriptLengthRule(photoNotes: string[], clipNotes: string[] = []): string {
+  const { min, max } = scriptRange(photoNotes.length)
+  const clips = [...new Set(clipNotes.map((n) => n.trim()).filter(Boolean))]
+  return [
+    `[길이] 공백·부호 빼고 ${min}~${max}자. 영상에 사진 ${photoNotes.length}장이 한 장씩 차례로 나온다. 사진마다 그 사진에 보이는 것을 한 마디(15~25자)씩 말해서 모든 사진에 말이 붙게 쓴다. 사진에 없는 이야기로 길이를 채우지 않는다. 같은 곳 사진이 여러 장이면 서로 다른 점을 말한다.`,
+    ...(clips.length ? [`[움직이는 장면] ${clips.join(", ")} 사진은 영상으로 천천히 보여 준다. 이 장면은 25자 안팎의 한 문장을 통째로 쓴다.`] : []),
+  ].join("\n")
 }
 
 /** maystudio buildMayUserPrompt 를 우리 칸으로 옮긴 것 (규칙 문장은 원문 그대로) */
@@ -912,6 +928,8 @@ export function buildMayUserPrompt(stay: MayStayInput, frameKey: ScriptFrame = "
     ...(FRAME_OPENING[frameKey]
       ? [`[첫 문장 필수] ${FRAME_OPENING[frameKey]!.must}. 시스템의 첫 문장 규칙(핵심 소구점·숫자)보다 이게 우선이고, 소구점은 둘째 문장에서 말한다${frameKey === "H" ? "" : ". 거리·시간 숫자로 열지 않는다"}.`, ""]
       : []),
+    scriptLengthRule(stay.photoNotes, stay.clipNotes),
+    "",
     "대본 1편만 출력해. 설명·따옴표 없이 대본 문장만. 문장이 끝날 때마다 마침표(.)나 물음표를 꼭 찍어(장면을 문장 단위로 나눠요).",
   ].join("\n")
 }

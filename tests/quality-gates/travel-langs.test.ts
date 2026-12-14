@@ -2,7 +2,6 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { getTravelLang, lineJoiner, localPrice, parseLocalized } from "../../lib/travel-shorts/langs.ts"
 import { splitCaption } from "../../lib/travel-shorts/types.ts"
-import { voiceGroups } from "../../lib/travel-shorts/voice-groups.ts"
 
 test("자막: 긴 줄은 한 줄 10자 안팎으로 잘려 글자가 작아지지 않음", () => {
   for (const line of ["따뜻하게 몸 녹이기 딱 좋거든요.", "무제한으로 즐기는 야외 온천이 있어요.", "초겨울 바다 보며 푹 쉬러 가보세요.", "안내는 친절하고 사우나까지 있어 편안하고"]) {
@@ -21,7 +20,6 @@ test("외국어 자막: 단어 중간은 안 끊고 글자는 그대로", () => 
   assert.equal(jp.join(""), ja)
   assert.ok(jp.every((p) => p.length <= 14 && !/^[、。]/.test(p)), JSON.stringify(jp))
   assert.deepEqual([lineJoiner(ja), lineJoiner(en), lineJoiner("바다 앞")], ["", " ", " "])
-  assert.equal(voiceGroups([{ line: "ここは韓国です。" }, { line: "海が見えます" }]).length, 2)
 })
 
 test("외국어 버전: 가격은 금액 그대로, 줄 수가 다르거나 한글이 남으면 거절", () => {

@@ -13,6 +13,7 @@ import {
   opensLikeFrame,
   pickKeyword,
   scriptChars,
+  scriptRange,
   subtitleChunks,
 } from "../../lib/travel-shorts/may/script.ts"
 import { splitCaption } from "../../lib/travel-shorts/types.ts"
@@ -24,6 +25,14 @@ test("maystudio 대본: 훅은 첫 장면, 마무리는 마지막 장면", () =>
   const { lines } = distributeScript(SCRIPT, ["a", "b", "c", "d"])
   assert.match(lines.a!, /^일본 료칸/)
   assert.match(lines.d!, /기념일엔 여기 어때요\?$/)
+})
+
+test("사진이 많을수록 대본이 길어지고, 영상으로 만든 사진은 한 문장을 통째로", () => {
+  assert.deepEqual(scriptRange(4), { min: 110, max: 125 })
+  assert.deepEqual(scriptRange(10), { min: 215, max: 230 })
+  const stay = { region: "", priceText: "", highlights: "온천", photoNotes: Array.from({ length: 10 }, (_, i) => `사진${i}`) }
+  assert.match(buildMayUserPrompt({ ...stay, clipNotes: ["온천과 안개"] }), /215~230자[\s\S]*\[움직이는 장면\] 온천과 안개/)
+  assert.doesNotMatch(buildMayUserPrompt(stay), /움직이는 장면/)
 })
 
 test("문장이 모자라면 자막 끊는 자리에서 나눠 장면을 모두 채움", () => {

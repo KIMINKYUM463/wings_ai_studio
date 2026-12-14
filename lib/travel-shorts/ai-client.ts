@@ -1,5 +1,6 @@
 /** 여행쇼핑숏폼 AI 호출 + 사진 순서·카메라 움직임 규칙 (브라우저 전용) */
 
+import type { ClipPlan, ClipShot } from "@/lib/travel-shorts/clip-shot"
 import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
@@ -8,7 +9,7 @@ import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-
 import { FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
 import { dayToNight, endAtNight, localSeasonNote, seasonNote } from "@/lib/travel-shorts/caption-marks"
-import { dropSkipped, largePhotoUrl, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
+import { dropSkipped, largePhotoUrl, mergePhotoNote, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
 import type {
   TravelAngle,
@@ -45,7 +46,7 @@ export function motionsForPhotos(photos: Pick<TravelPhoto, "role">[]): TravelMot
 }
 
 /**
- * 추천 순서: 가장 눈길 끄는 컷 → 객실 → 여기만의 공간 → 식사 → 주변 → 남은 하이라이트로 마무리.
+ * 추천 순서: 가장 눈길 끄는 컷 → 객실 → 특정공간 → 식사 → 주변 → 남은 하이라이트로 마무리.
  * 첫 3초와 마지막 장면(댓글 유도)에 가장 센 사진이 오도록.
  */
 export function recommendPhotoOrder(photos: TravelPhoto[], hookById: Map<string, number>): TravelPhoto[] {
@@ -124,6 +125,7 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
     // 스튜디오 썸네일은 글자가 한국어로 박혀 있어 가져가지 않음
     thumb: undefined,
     ending: undefined,
+    cta: undefined,
     style: {
       ...(project.style ?? DEFAULT_TRAVEL_STYLE),
       lang: lang.id,
@@ -133,12 +135,16 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
   }
 }
 
+/** AI 없이 고르게 뽑음 */
+export function spreadPhotos(all: TravelPhoto[]): TravelPhoto[] {
+  return spreadIndexes(all.length, Math.min(all.length, TRAVEL_PICK_PHOTOS)).map((i) => all[i]!)
+}
+
 /** 사진이 많으면 작은 그림을 번호 붙여 한 장에 모아 AI 가 고름. AI 키가 없거나 실패하면 고르게 뽑음 */
-async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<T[]> {
+export async function pickTravelPhotos(all: TravelPhoto[]): Promise<TravelPhoto[]> {
   if (all.length <= TRAVEL_PICK_PHOTOS) return all
-  const list = spreadIndexes(all.length, 60).map((i) => all[i]!)
-  const spread = () => spreadIndexes(all.length, TRAVEL_PICK_PHOTOS).map((i) => all[i]!)
-  if (!hasTravelAiKey()) return spread()
+  if (!hasTravelAiKey()) return spreadPhotos(all)
+  const list = spreadIndexes(all.length, Math.min(all.length, 60)).map((i) => all[i]!)
   try {
     const COLS = 8, W = 220, H = 165
     const canvas = document.createElement("canvas")
@@ -147,9 +153,7 @@ async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<
     const ctx = canvas.getContext("2d")!
     await Promise.all(
       list.map(async (p, i) => {
-        const small = p.url.replace(/([?&]width=)\d+/, (_, key: string) => `${key}320`)
-        const res = await fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(small)}`).catch(() => null)
-        const bmp = res?.ok ? await createImageBitmap(await res.blob()).catch(() => null) : null
+        const bmp = await createImageBitmap(p.blob).catch(() => null)
         if (!bmp) return
         const x = (i % COLS) * W
         const y = Math.floor(i / COLS) * H
@@ -166,13 +170,18 @@ async function chooseImportPhotos<T extends { url: string }>(all: T[]): Promise<
     const { picks, bad } = await postTravelApi<{ picks: number[]; bad?: number[] }>({ action: "pickphotos", sheet: canvas.toDataURL("image/jpeg", 0.8), n: list.length })
     return parsePhotoPicks({ picks, bad }, list.length, TRAVEL_PICK_PHOTOS).map((i) => list[i]!)
   } catch {
-    return spread()
+    return spreadPhotos(all)
   }
 }
 
 /** 쿠팡 트래블 링크 → 숙소 정보 + 사진 Blob (사진은 이미지 프록시로 받아 브라우저에 저장) */
+/** 한 번에 내려받는 최대 장수 (프로젝트는 브라우저에 저장됨) */
+const IMPORT_MAX = 40
+
 export async function importCoupangTravel(
-  url: string
+  url: string,
+  /** 사진을 한 장 내려받을 때마다 (진행 화면용) */
+  onPhoto?: (photo: TravelPhoto, total: number) => void
 ): Promise<{ info: Partial<TravelInfo>; photos: TravelPhoto[] }> {
   const data = await postJson<{
     placeName: string
@@ -183,16 +192,25 @@ export async function importCoupangTravel(
     priceText?: string
   }>({ action: "import", url: url.trim() })
 
-  const chosen = await chooseImportPhotos(data.photos)
+  const chosen = spreadIndexes(data.photos.length, Math.min(data.photos.length, IMPORT_MAX)).map((i) => data.photos[i]!)
   const stamp = Date.now().toString(36)
-  const downloaded = await Promise.all(
-    chosen.map(async (p, i): Promise<TravelPhoto | null> => {
-      const get = (u: string) => fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(u)}`).catch(() => null)
-      const big = largePhotoUrl(p.url)
-      let res = await get(big)
-      if (!res?.ok && big !== p.url) res = await get(p.url)
-      if (!res?.ok) return null
-      return { id: `cp-${stamp}-${i}`, blob: await res.blob(), role: p.role, note: p.note || undefined }
+  const downloaded: Array<TravelPhoto | null> = chosen.map(() => null)
+  const get = (u: string) => fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(u)}`).catch(() => null)
+  let next = 0
+  // 한꺼번에 다 부르면 사진 서버가 막을 수 있어 여섯 장씩
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      while (next < chosen.length) {
+        const i = next++
+        const p = chosen[i]!
+        const big = largePhotoUrl(p.url)
+        let res = await get(big)
+        if (!res?.ok && big !== p.url) res = await get(p.url)
+        if (!res?.ok) continue
+        const photo: TravelPhoto = { id: `cp-${stamp}-${i}`, blob: await res.blob(), role: p.role, note: p.note || undefined }
+        downloaded[i] = photo
+        onPhoto?.(photo, chosen.length)
+      }
     })
   )
   const photos = downloaded.filter((p): p is TravelPhoto => p !== null)
@@ -224,9 +242,7 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   const updated = usable.map((p) => {
     const hit = byId.get(p.id)
     if (!hit) return p
-    // 쿠팡에서 받은 객실명 같은 사실 정보는 남기고, AI가 본 장면 설명을 덧붙임
-    const note = p.note && hit.note && !p.note.includes(hit.note) ? `${p.note} · ${hit.note}` : hit.note || p.note
-    return { ...p, role: hit.role, note, motionPrompt: hit.motion || p.motionPrompt, focusX: hit.focus ?? p.focusX, time: hit.time }
+    return { ...p, role: hit.role, note: mergePhotoNote(p, hit.note), motionPrompt: hit.motion || p.motionPrompt, focusX: p.focusByUser ? p.focusX : (hit.focus ?? p.focusX), time: hit.time }
   })
   const hooks = new Map(data.photos.map((p) => [p.id, p.hook]))
   return dayToNight(opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks))
@@ -258,20 +274,6 @@ async function matchTravelShots(photos: TravelPhoto[], variant: TravelScriptVari
   }
 }
 
-/** maystudio photo-prompts: 대본 줄과 사진을 같이 보고 사진마다 영상 움직임 한 줄 (영상 전체에 카메라 이동을 섞음) */
-export async function writeTravelMotionPrompts(photos: TravelPhoto[], variant: TravelScriptVariant): Promise<Map<string, string>> {
-  try {
-    const { prompts } = await postTravelApi<{ prompts: Record<string, string> }>({
-      action: "photoprompts",
-      photos: await photoPayload(photos),
-      scenes: variant.scenes,
-    })
-    return new Map(Object.entries(prompts))
-  } catch {
-    return new Map()
-  }
-}
-
 /** 썸네일 문구 추천 (조회수 상위 썸네일 방식) */
 export async function suggestCoverTexts(project: TravelProject, variant: TravelScriptVariant): Promise<CoverIdea[]> {
   const { ideas } = await postTravelApi<{ ideas: CoverIdea[] }>({
@@ -282,6 +284,18 @@ export async function suggestCoverTexts(project: TravelProject, variant: TravelS
   })
   return ideas
 }
+
+/** AI 영상에서 뽑은 장면이 원본 사진과 이어지는지 AI 가 봄 */
+export const askClipCheck = (photo: string, frames: string[]) =>
+  postTravelApi<{ ok: boolean; why: string }>({ action: "clipcheck", photo, frames })
+
+/** 사진 한 장 전체를 보고 담을 자리와 촬영법 */
+export const askClipShot = (image: string, photo: TravelPhoto) =>
+  postTravelApi<ClipPlan>({ action: "clipshot", image, role: photo.role, note: photo.note, ...(photo.focusByUser ? { fixedX: photo.focusX ?? 0.5 } : {}) })
+
+/** 보낼 첫 장면만 보고 그 안에서 벌어질 일 */
+export const askClipScene = (image: string, photo: TravelPhoto, shot: ClipShot) =>
+  postTravelApi<Pick<ClipPlan, "life" | "keep">>({ action: "clipscene", image, note: photo.note, shot })
 
 /** 검수 메모(한국어) → 영어 지시 (실패하면 원문 그대로) */
 export async function translateReviewNote(text: string): Promise<string> {
@@ -300,7 +314,9 @@ export async function translateReviewNote(text: string): Promise<string> {
 export async function generateTravelScripts(
   source: TravelProject,
   angles?: TravelAngle[],
-  frames?: string[]
+  frames?: string[],
+  /** 문장이 나오자마자 (사진 맞추기 전) 화면에 먼저 보여 줄 때 */
+  onDraft?: (variants: TravelScriptVariant[]) => void
 ): Promise<{ photos: TravelPhoto[]; variants: TravelScriptVariant[]; publish: TravelPublishMeta }> {
   let project = source
   if (source.photos.some((p) => !p.note || typeof p.focusX !== "number")) {
@@ -319,7 +335,7 @@ export async function generateTravelScripts(
     formula: project.formula,
     bgmOnly,
     info: project.info,
-    photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note, time: p.time })),
+    photos: project.photos.map((p) => ({ id: p.id, role: p.role, note: p.note, time: p.time, clip: Boolean(p.video) })),
   })
   const motions = motionsForPhotos(project.photos)
   const variants = data.variants.map((v) => ({
@@ -328,6 +344,7 @@ export async function generateTravelScripts(
     headline: v.headline,
     scenes: project.photos.map((p, i) => ({ photoId: p.id, line: v.lines[i] ?? "", motion: motions[i]! })),
   }))
+  onDraft?.(variants)
   const noteOf = new Map(project.photos.map((p) => [p.id, p.note ?? ""]))
   const timeOf = new Map(project.photos.map((p) => [p.id, p.time]))
   const withNotes = (v: TravelScriptVariant): TravelScriptVariant => ({

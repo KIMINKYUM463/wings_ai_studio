@@ -1,0 +1,108 @@
+/**
+ * 사진마다 장면 속에서 벌어질 일(김·물·바람·불)과 어울리는 촬영법 (순수 함수).
+ * 카메라만 움직이면 사진을 확대한 것과 다를 게 없으므로, 움직일 것이 있는 사진은 living 이 먼저.
+ * 옆 이동·뒤로 물러나기는 첫·끝 장면을 원본 가로 사진 안에서 잘라 없는 곳을 지어내지 않게 함
+ */
+
+import type { TravelPhoto } from "./types.ts"
+
+export const CLIP_SHOTS = {
+  living: "Shot from a locked tripod: the camera does not pan, tilt, turn or travel and the framing never changes, so all attention is on what is happening in the scene.",
+  "drone-forward": "Cinematic drone shot: the drone flies forward towards the subject in one smooth, confident glide, near things passing faster than far ones.",
+  "drone-rise": "Cinematic drone shot: the drone lifts up and back from close to the ground and reveals the whole place.",
+  "slide-right": "Cinematic slider shot: the camera travels sideways to the right at a steady pace, near things passing faster than far ones, and reveals more of the place.",
+  "slide-left": "Cinematic slider shot: the camera travels sideways to the left at a steady pace, near things passing faster than far ones, and reveals more of the place.",
+  "push-in": "Cinematic gimbal shot: the camera walks forward towards the subject, smooth and steady, with real depth.",
+  "pull-back": "Cinematic gimbal shot: the camera moves backwards from the subject, smooth and steady, and reveals the whole place.",
+} as const
+export type ClipShot = keyof typeof CLIP_SHOTS
+/** focus = 벌어지는 일의 가로 위치(0~1). 화면 밖의 일을 쓰면 AI 가 카메라를 돌려 건물과 간판을 지어냄 (12-14 모닥불) */
+export type ClipPlan = { shot: ClipShot; life: string; focus?: number; keep?: string }
+
+/** 끝 장면까지 사진으로 묶는 촬영. 묶으면 김·물이 사진 상태로 되돌아가야 해서 살아 있는 장면에는 쓰지 않음 */
+export const isAnchored = (shot: ClipShot) => shot === "slide-left" || shot === "slide-right" || shot === "pull-back" || shot === "drone-rise"
+
+const BY_ROLE: Record<TravelPhoto["role"], ClipShot> = {
+  water: "living",
+  hero: "drone-forward",
+  around: "living",
+  room: "push-in",
+  unique: "pull-back",
+  food: "slide-left",
+}
+export const fallbackPlan = (photo: Pick<TravelPhoto, "role">): ClipPlan => ({ shot: BY_ROLE[photo.role] ?? "push-in", life: "" })
+
+/** 1) 사진 전체를 보고: 무엇이 어디 있는지 → 세로 화면으로 담을 자리와 촬영법 */
+export const CLIP_SHOT_PROMPT = (note: string, fixedX?: number) => `You direct hotel reels. This one photo (${note || "a hotel"}) becomes a 5 second vertical video. A video that only zooms or pans over a still photo is worthless: the viewer must SEE something happening that a photo cannot show.
+Study the photo carefully from left to right before you decide. In "seen" list everything that matters with its horizontal position (0 = left edge, 1 = right edge): water, steam, fire, plants, fabric, hanging lights, sky, buildings, signs, furniture.
+The video shows only a vertical 9:16 slice, about one third of a wide photo.
+"focus": ${fixedX === undefined ? "the horizontal centre of the slice, so that the thing that can move most strongly (fire, hot water, jets, waves, fabric, trees) is completely inside it" : `always ${fixedX.toFixed(2)}, the user chose it`}.
+"shot":
+- living: the camera stays still and the scene does everything. Choose this whenever water, steam, fire, plants or fabric fill a good part of the slice.
+- drone-forward: only wide views taken from above or far away, outdoors.
+- drone-rise: outdoor places without much movement of their own.
+- slide-left / slide-right / push-in / pull-back: only for places where almost nothing can move (a restaurant, a lobby, a bar). Then the camera has to do the work.
+Output JSON only: {"seen":"...","focus":0.5,"shot":"living"}`
+
+/** 2) 실제로 보낼 첫 장면만 보고: 그 안에서 벌어질 일과 변하면 안 되는 것 */
+export const CLIP_SCENE_PROMPT = (note: string, shot: ClipShot) => `This is the exact first frame of a 5 second hotel video (${note || "a hotel"}). Camera: ${shot}. Look at this frame very carefully. Only what you can see inside it exists.
+"life": what happens here, as two or three short English sentences (30 to 55 words). Pick the one strongest thing that really happens at this kind of place, say where it is in the frame, make it big and obvious and say how it moves from beginning to end. Then add one or two smaller things.
+- hot spring or bath: thick white steam keeps billowing up from the hot water and rolls across the surface, hot water wells up and churns, ripples spread and reflections break apart
+- jacuzzi: jets blast, white foam boils up, water splashes and spills over the edge
+- pool or sea: waves roll and slap the edge, sunlight flashes on the water
+- garden, trees, outdoor view: a strong breeze blows through, branches and grass bend and spring back in waves, canopies and flags billow and flap, clouds race, cloud shadows slide over the ground
+- fire pit, grill, oven: flames leap and lick, sparks rise, smoke curls up
+- food: steam curls up, sauce bubbles, meat sizzles
+- room: curtains billow in the wind from the window, sunlight and leaf shadows sweep over the bed
+- bar or night terrace: string lights sway in the wind, candle flames flicker, curtains and plants move
+Only use things whose source is visible in this frame (steam needs hot water or hot food, flames need a fire place, wind needs plants, fabric or hanging lights). If something is not in this frame, do not mention it at all. Lamps fixed to a wall or ceiling, frames, bottles and furniture never move. Never add people, animals, rain, snow or new objects. Use strong, concrete verbs, never gentle, soft, subtle, slight, faint or delicate.
+"keep": one English sentence (max 40 words) describing the solid things in this frame that must stay exactly as they are: the shape, colour and windows of each building, signs, pillars, furniture and where they stand.
+Output JSON only: {"life":"...","keep":"..."}`
+
+/** 가끔 목록에 싸서 돌려줌 */
+const one = (raw: unknown) => ((Array.isArray(raw) ? raw[0] : raw) ?? {}) as Record<string, unknown>
+const text = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 480) : "")
+
+/** 모르는 촬영법이면 역할로 고른 기본 촬영 */
+export function parseClipShot(raw: unknown, role: TravelPhoto["role"]): ClipPlan {
+  const { shot, focus } = one(raw)
+  const at = typeof focus === "number" && focus >= 0 && focus <= 1 ? { focus } : {}
+  return { ...at, shot: typeof shot === "string" && Object.hasOwn(CLIP_SHOTS, shot) ? (shot as ClipShot) : fallbackPlan({ role }).shot, life: "" }
+}
+
+export function parseClipScene(raw: unknown): Pick<ClipPlan, "life" | "keep"> {
+  const { life, keep } = one(raw)
+  return { life: text(life), keep: text(keep) }
+}
+
+export type Crop = { x: number; y: number; w: number; h: number }
+
+/** 다가가거나 물러날 때 가까운 쪽 크기. 더 좁히면 확대돼 흐려짐 */
+const CLOSE = 0.72
+
+/** 촬영의 [첫 장면, 끝 장면]. 둘 다 원본 안의 9:16 */
+export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [Crop, Crop] {
+  const ratio = 9 / 16
+  const fullH = Math.min(H, W / ratio)
+  const at = (scale: number, cx: number, cy: number): Crop => {
+    const h = fullH * scale
+    const w = h * ratio
+    const inside = (v: number, max: number) => Math.min(Math.max(0, max), Math.max(0, v))
+    return { x: inside(cx - w / 2, W - w), y: inside(cy - h / 2, H - h), w, h }
+  }
+  const cx = focusX * W
+  const wide = at(1, cx, H / 2)
+  if (shot === "living") return [wide, wide]
+  if (shot === "slide-left" || shot === "slide-right") {
+    // 세로 사진처럼 옆 여유가 없으면 조금 좁혀서라도 옆으로 움직임
+    const scale = W - wide.w >= wide.w * 0.4 ? 1 : 0.78
+    const one = at(scale, cx, H / 2)
+    const travel = Math.min(W - one.w, one.w * 0.55)
+    const left = Math.min(W - one.w - travel, Math.max(0, cx - one.w / 2 - travel / 2))
+    const pair: [Crop, Crop] = [{ ...one, x: left }, { ...one, x: left + travel }]
+    return shot === "slide-right" ? pair : [pair[1], pair[0]]
+  }
+  if (shot === "drone-rise") return [at(CLOSE, cx, H), wide]
+  const close = at(CLOSE, cx, H * 0.55)
+  return shot === "pull-back" ? [close, wide] : [wide, close]
+}

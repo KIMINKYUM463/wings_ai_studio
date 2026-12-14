@@ -3,7 +3,7 @@ import test from "node:test"
 import { readCaptionStyle } from "../../lib/travel-shorts/types.ts"
 
 test("서버 렌더가 사용자가 고른 글꼴·자막 크기·위치·색을 지킨다", () => {
-  const picked = { font: "gmarket", captionScale: 1.2, captionY: 0.6, captionColor: "#ffe14d" }
+  const picked = { font: "gmarket", captionScale: 1.2, captionY: 0.6, captionStroke: 0, captionColor: "#ffe14d" }
   assert.deepEqual(readCaptionStyle(picked), picked)
 })
 

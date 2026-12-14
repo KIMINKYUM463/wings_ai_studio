@@ -7,24 +7,24 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  TRAVEL_AFFILIATE_DISCLOSURE,
   generateTravelScripts,
   motionsForPhotos,
 } from "@/lib/travel-shorts/ai-client";
+import { applyCta, currentCta } from "@/lib/travel-shorts/cta";
 import { SCRIPT_FRAMES, SCRIPT_FRAME_GUIDES, SCRIPT_FRAME_INFO, claimsVisit, defaultFrames, type ScriptFrame } from "@/lib/travel-shorts/may/script";
 import {
   STAY_PROOF_PATTERN,
   TRAVEL_NO_VOICE,
   TRAVEL_ANGLE_LABELS,
   TRAVEL_HOOK_ANGLES,
-  TRAVEL_MAX_HASHTAGS,
   recommendHookAngles,
   type TravelAngle,
-  type TravelPublishMeta,
   type TravelScriptVariant,
 } from "@/lib/travel-shorts/types";
-import { EndingEditor } from "./EndingEditor";
+import { CtaPicker } from "./CtaPicker";
 import { ScriptStructurePicker } from "./ScriptStructurePicker";
+import { SCRIPT_REVEAL_MS, ScriptWriteScene } from "./ScriptWriteScene";
+import { keepClips } from "@/lib/travel-shorts/scene-edit";
 import {
   ErrorNote,
   NextButton,
@@ -33,7 +33,6 @@ import {
   btnInk,
   inputClass,
   labelClass,
-  panelClass,
   textareaClass,
   usePhotoUrls,
   type TravelStepProps,
@@ -45,39 +44,11 @@ function longestRow(line: string): number {
   return Math.max(0, ...line.split("\n").map((r) => r.trim().length));
 }
 
-/** 입력 중에는 글자 그대로 두고, 포커스를 벗어날 때 태그 배열로 정리 */
-function HashtagInput({
-  id,
-  tags,
-  onCommit,
-}: {
-  id?: string;
-  tags: string[];
-  onCommit: (tags: string[]) => void;
-}) {
-  const [text, setText] = useState(() => tags.map((h) => `#${h}`).join(" "));
-  return (
-    <Input
-      id={id}
-      value={text}
-      onChange={(e) => setText(e.target.value)}
-      onBlur={() => {
-        const next = text
-          .split(/[\s,]+/)
-          .map((h) => h.replace(/^#+/, ""))
-          .filter(Boolean)
-          .slice(0, TRAVEL_MAX_HASHTAGS);
-        setText(next.map((h) => `#${h}`).join(" "));
-        onCommit(next);
-      }}
-      className={inputClass}
-    />
-  );
-}
-
 export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  /** 쓰는 중에 먼저 도착한 문장 */
+  const [drafts, setDrafts] = useState<TravelScriptVariant[] | null>(null);
   const urls = usePhotoUrls(project.photos);
   const variant = project.variants[project.selectedVariant] ?? null;
   const hasProof = STAY_PROOF_PATTERN.test(project.info.highlights);
@@ -95,12 +66,26 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     return saved.length ? saved : defaultFrames(hasRef);
   });
 
+  const foreign = Boolean(project.style?.lang);
+
   const generate = async () => {
+    const cta = currentCta(project);
     setBusy(true);
     setError("");
+    setDrafts(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
     try {
-      const generated = await generateTravelScripts(project, angles, voiceMode ? frames : undefined);
-      update((p) => ({ ...p, ...generated, selectedVariant: 0 }));
+      let shownAt = 0;
+      const generated = await generateTravelScripts(project, angles, voiceMode ? frames : undefined, (next) => {
+        shownAt = performance.now();
+        setDrafts(next);
+      });
+      // 써지는 장면이 중간에 끊기지 않게
+      await new Promise((r) => setTimeout(r, Math.max(0, shownAt + SCRIPT_REVEAL_MS - performance.now())));
+      update((p) => {
+        const next = { ...p, ...generated, photos: keepClips(generated.photos, p.photos), selectedVariant: 0 };
+        return foreign ? next : applyCta(next, cta);
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "대본 생성에 실패했습니다.");
     } finally {
@@ -138,18 +123,13 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
       variants: p.variants.map((v, i) => (i === p.selectedVariant ? fn(v) : v)),
     }));
 
-  const patchPublish = (next: Partial<TravelPublishMeta>) =>
-    update((p) =>
-      p.publish ? { ...p, publish: { ...p.publish, ...next } } : p,
-    );
-
   const ready = Boolean(variant?.scenes.every((s) => s.line.trim()));
 
   return (
     <StepCard
       eyebrow="3단계 · 대본"
       title="대본 고르기"
-      description="대본 구조를 고르고 만들기를 누르면, 구조마다 대본을 하나씩 써요."
+      description="대본 구조와 마지막에 부탁할 말을 고르고 만들기를 누르면, 구조마다 대본을 하나씩 써요."
       actions={
         <>
           <Button
@@ -182,13 +162,23 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     >
       <ErrorNote message={error} />
 
-      {voiceMode ? (
+      {busy ? (
+        <ScriptWriteScene
+          photos={project.photos}
+          drafts={drafts}
+          sheets={
+            voiceMode
+              ? frames.map((id) => ({ label: SCRIPT_FRAME_INFO[id].label, beats: SCRIPT_FRAME_GUIDES[id]?.beats.map((b) => b.role) ?? [] }))
+              : angles.map((id) => ({ label: TRAVEL_ANGLE_LABELS[id], beats: [] }))
+          }
+        />
+      ) : voiceMode ? (
         <ScriptStructurePicker
           title="대본 구조"
           hint={
             hasRef
               ? "칸을 눌러 구조를 바꿔 보세요. 1단계에 넣은 레퍼런스 대본의 순서도 따라가요."
-              : "칸을 눌러 구조를 바꿔 보세요. 구조마다 22~25초짜리 대본을 하나씩 써요."
+              : "칸을 눌러 구조를 바꿔 보세요. 구조마다 대본을 하나씩 쓰고, 사진이 많을수록 길게 써요."
           }
           structures={SCRIPT_FRAMES.map((id) => ({ id, ...SCRIPT_FRAME_INFO[id], guide: SCRIPT_FRAME_GUIDES[id] }))}
           picks={frames}
@@ -208,27 +198,9 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
         />
       )}
 
-      {!variant ? (
-        busy ? (
-          <div
-            className="space-y-3"
-            aria-busy="true"
-            aria-label="대본 만드는 중"
-          >
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="flex gap-4 rounded-2xl border border-[#e3e6ec] p-4"
-              >
-                <div className="h-24 w-[54px] animate-pulse rounded-lg bg-[#eceef3] motion-reduce:animate-none" />
-                <div className="flex-1 space-y-2 pt-1">
-                  <div className="h-4 w-3/4 animate-pulse rounded bg-[#eceef3] motion-reduce:animate-none" />
-                  <div className="h-4 w-1/2 animate-pulse rounded bg-[#eceef3] motion-reduce:animate-none" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : (
+      {busy || foreign ? null : <CtaPicker project={project} update={update} />}
+
+      {busy ? null : !variant ? (
           <div className="rounded-2xl border-2 border-dashed border-[#d5d9e1] px-6 py-14 text-center">
             <p className="text-base font-bold text-[#0e1016]">
               아직 대본이 없어요
@@ -238,7 +210,6 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
               직접 써도 돼요.
             </p>
           </div>
-        )
       ) : (
         <>
           {project.variants.length > 1 ? (
@@ -361,63 +332,12 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
               );
             })}
           </div>
-
-          {project.publish ? (
-            <div className={`mt-7 grid gap-5 md:grid-cols-2 ${panelClass}`}>
-              <div className="md:col-span-2">
-                <EndingEditor project={project} update={update} />
-              </div>
-              <div>
-                <Label htmlFor="script-keyword" className={labelClass}>
-                  댓글 키워드
-                </Label>
-                <Input
-                  id="script-keyword"
-                  value={project.publish.commentKeyword}
-                  maxLength={8}
-                  onChange={(e) =>
-                    patchPublish({ commentKeyword: e.target.value })
-                  }
-                  className={inputClass}
-                />
-                <p className="mt-1.5 text-xs text-[#5c6170]">
-                  마무리 문구와 고정 댓글에 들어가는 말이에요.
-                </p>
-              </div>
-              <div>
-                <Label htmlFor="script-hashtags" className={labelClass}>
-                  해시태그 (띄어쓰기로 구분, 인스타 기준 {TRAVEL_MAX_HASHTAGS}개까지)
-                </Label>
-                <HashtagInput
-                  id="script-hashtags"
-                  key={project.publish.hashtags.join(" ")}
-                  tags={project.publish.hashtags}
-                  onCommit={(hashtags) => patchPublish({ hashtags })}
-                />
-              </div>
-              <div className="md:col-span-2">
-                <Label htmlFor="script-caption" className={labelClass}>
-                  게시글 본문
-                </Label>
-                <Textarea
-                  id="script-caption"
-                  value={project.publish.caption}
-                  rows={3}
-                  onChange={(e) => patchPublish({ caption: e.target.value })}
-                  className={textareaClass}
-                />
-                <p className="mt-1.5 text-[13px] text-[#5c6170]">
-                  복사할 때 끝에 광고 표시가 자동으로 붙어요: {TRAVEL_AFFILIATE_DISCLOSURE}
-                </p>
-              </div>
-            </div>
-          ) : null}
         </>
       )}
 
       <NextButton
         onClick={onNext}
-        disabled={!ready}
+        disabled={busy || !ready}
         hint="모든 장면에 대본을 한 줄 이상 적어 주세요."
       />
     </StepCard>

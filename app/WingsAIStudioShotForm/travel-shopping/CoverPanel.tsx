@@ -7,64 +7,19 @@ import { Button } from "@/components/ui/button";
 import { hasTravelAiKey, OPENAI_KEY_MISSING, suggestCoverTexts } from "@/lib/travel-shorts/ai-client";
 import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas";
 import type { CapturedVideoFrame } from "@/lib/mvp-thumbnail-capture";
-import { drawTravelCover, photoToVerticalDataUrl, type TravelFrameInput } from "@/lib/travel-shorts/render";
+import { photoToVerticalDataUrl, type TravelFrameInput } from "@/lib/travel-shorts/render";
 import {
-  TRAVEL_COVERS,
-  TRAVEL_FONTS,
-  type TravelCoverId,
   type TravelPhoto,
   type TravelProject,
   type TravelStyle,
 } from "@/lib/travel-shorts/types";
-import { ErrorNote, StepCard, btnGhost, btnInk, btnPrimary, chipClass, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
+import { ErrorNote, StepCard, btnGhost, btnInk, btnPrimary, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
 
 /** 리믹스 쇼핑숏폼과 같은 썸네일 편집기 (무거워서 열 때만 불러옴) */
 const ThumbnailStudio = dynamic(
   () => import("../shortform-studio/MvpThumbnailAdvancedEditor").then((m) => m.MvpThumbnailAdvancedEditor),
   { ssr: false },
 );
-
-/** 커버 한 장 미리보기 (고르는 버튼) */
-function CoverThumb({
-  input,
-  cover,
-  label,
-  active,
-  fontTick,
-  onPick,
-}: {
-  input: TravelFrameInput;
-  cover: TravelCoverId;
-  label: string;
-  active: boolean;
-  fontTick: number;
-  onPick: () => void;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const ctx = ref.current?.getContext("2d");
-    if (ctx) drawTravelCover(ctx, input, cover);
-  }, [input, cover, fontTick]);
-  return (
-    <button
-      type="button"
-      onClick={onPick}
-      aria-pressed={active}
-      className={`overflow-hidden rounded-xl border-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
-        active ? "border-[#0a7c86]" : "border-[#e3e6ec] hover:border-[#c9ced8]"
-      }`}
-    >
-      <canvas ref={ref} width={270} height={480} className="block w-full" />
-      <span
-        className={`block px-1 py-1.5 text-center text-[13px] font-semibold ${
-          active ? "bg-[#eef7f8] text-[#0a7c86]" : "text-[#2a2e38]"
-        }`}
-      >
-        {label}
-      </span>
-    </button>
-  );
-}
 
 export function CoverPanel({
   project,
@@ -121,9 +76,6 @@ export function CoverPanel({
     const ctx = bigRef.current?.getContext("2d");
     if (ctx) drawCover(ctx, input);
   }, [drawCover, input, fontTick]);
-  const thumbUrl = useMemo(() => (thumb ? URL.createObjectURL(thumb.image) : ""), [thumb]);
-  useEffect(() => () => (thumbUrl ? URL.revokeObjectURL(thumbUrl) : undefined), [thumbUrl]);
-
   const [frames, setFrames] = useState<CapturedVideoFrame[] | null>(null);
   const [studioPhoto, setStudioPhoto] = useState<string | undefined>();
   const [opening, setOpening] = useState(false);
@@ -158,7 +110,7 @@ export function CoverPanel({
   return (
     <StepCard
       title="썸네일"
-      description="피드에 보이는 첫 장이에요. 디자인을 골라 바로 쓰거나, 스튜디오에서 글자와 그림을 직접 옮겨 꾸며 보세요."
+      description="피드에 보이는 첫 장이에요. 문구와 사진을 고르고, 디자인은 썸네일 스튜디오에서 고르세요."
       actions={
         <Button type="button" className={btnInk} disabled={opening} onClick={() => void openStudio()}>
           {opening ? (
@@ -166,7 +118,7 @@ export function CoverPanel({
           ) : (
             <Paintbrush className="mr-2 h-4 w-4" />
           )}
-          {opening ? "여는 중" : thumb ? "스튜디오에서 고치기" : "스튜디오에서 꾸미기"}
+          {opening ? "여는 중" : thumb ? "썸네일 스튜디오에서 고치기" : "썸네일 스튜디오 열기"}
         </Button>
       }
     >
@@ -252,7 +204,7 @@ export function CoverPanel({
 
       {custom ? (
         <p className="mt-4 rounded-xl bg-[#eef7f8] px-4 py-3 text-[15px] text-[#0a5f67]">
-          지금은 스튜디오에서 만든 썸네일을 쓰고 있어요. 여기서 바꾼 문구·사진·글꼴은 스튜디오를 다시 열거나 아래 디자인을 고르면 보여요.
+          스튜디오에서 만든 썸네일이에요. 여기서 바꾼 문구와 사진은 스튜디오를 다시 열어 적용하면 바뀌어요.
         </p>
       ) : null}
 
@@ -279,69 +231,10 @@ export function CoverPanel({
         ))}
       </div>
 
-      <p className={`mt-5 ${labelClass}`} id="cover-font">
-        썸네일 글꼴
-      </p>
-      <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="cover-font">
-        {[{ id: undefined, label: "디자인 기본" }, ...TRAVEL_FONTS].map((f) => (
-          <button
-            key={f.label}
-            type="button"
-            onClick={() => patchStyle({ coverFont: f.id })}
-            aria-pressed={style.coverFont === f.id}
-            className={chipClass(style.coverFont === f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
-
-      {thumb ? (
-        <div>
-          <p className={`mt-5 ${labelClass}`}>내가 만든 썸네일</p>
-          <button
-            type="button"
-            aria-pressed={custom}
-            onClick={() => patchStyle({ cover: "custom" })}
-            className={`mt-2 block w-[132px] overflow-hidden rounded-xl border-2 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 ${
-              custom ? "border-[#0a7c86]" : "border-[#e3e6ec] hover:border-[#c9ced8]"
-            }`}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={thumbUrl} alt="스튜디오에서 만든 썸네일" className="block w-full" />
-          </button>
-        </div>
-      ) : null}
-
-      {[
-        { title: "조회수 상위 숙소 릴스에서 쓰는 틀", list: TRAVEL_COVERS.filter((c) => c.hot) },
-        { title: "다른 디자인", list: TRAVEL_COVERS.filter((c) => !c.hot) },
-      ].map(({ title, list }) => (
-        <div key={title}>
-          <p className={`mt-5 ${labelClass}`}>{title}</p>
-          <div
-            className={`mt-2 grid gap-2 ${list.length === 4 ? "grid-cols-2" : "grid-cols-3"} sm:grid-cols-4`}
-            role="group"
-            aria-label={title}
-          >
-            {list.map((c) => (
-              <CoverThumb
-                key={c.id}
-                input={input}
-                cover={c.id}
-                label={c.label}
-                active={(style.cover ?? "auto") === c.id}
-                fontTick={fontTick}
-                onPick={() => patchStyle({ cover: c.id })}
-              />
-            ))}
-          </div>
-        </div>
-      ))}
-
       {frames ? (
         <ThumbnailStudio
           open
+          travel
           onOpenChange={(open) => !open && setFrames(null)}
           backgroundUrl={keepDesign?.backgroundUrl || frames.find((f) => f.id === coverPhoto)?.dataUrl || frames[0]?.dataUrl || ""}
           videoFrames={frames}

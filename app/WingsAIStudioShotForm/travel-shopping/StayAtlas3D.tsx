@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { formatViews, type KoreaGeo, type MapStay } from "@/lib/travel-shorts/stay-map";
+import { STAY_CONCEPTS, formatViews, stayConcept, type KoreaGeo, type MapStay, type StayConcept } from "@/lib/travel-shorts/stay-map";
 
 /**
  * 숙소 지도 3D — 시도 모양을 입체 블록으로 세우고, 반응(누적 조회수)이 큰 지역일수록 높이 솟는다.
  * 마우스로 돌리고 기울일 수 있고, 지역을 누르면 그 지역이 더 솟아오른다.
- * 숙소마다 시·군 위치에 빛나는 점을 찍는다 (조회수가 클수록 큰 점, 고른 숙소는 주황).
+ * 숙소마다 시·군 위치에 컨셉 아이콘(수영장·온천·텐트…)을 세운다. 겹치는 곳은 조회수가 큰 숙소부터 세우고
+ * 나머지는 점으로 두었다가, 지역을 누르거나 확대하면 아이콘으로 바뀐다.
  * three.js 는 지도를 열 때만 불러온다. WebGL 을 못 쓰면 onUnsupported 로 2D 지도로 돌아간다.
  */
 
@@ -22,7 +23,10 @@ export function StayAtlas3D({
   stays,
   focusStay,
   onDot,
+  size = "h-[440px] sm:h-[480px]",
 }: {
+  /** 지도 높이 */
+  size?: string;
   geo: KoreaGeo;
   stays: MapStay[];
   focusStay: string;
@@ -48,6 +52,7 @@ export function StayAtlas3D({
     void (async () => {
       const THREE = await import("three");
       const { SVGLoader } = await import("three/examples/jsm/loaders/SVGLoader.js");
+      const { buildStayIcons } = await import("./stay-icons-3d");
       const { OrbitControls } = await import("three/examples/jsm/controls/OrbitControls.js");
       const host = wrap.current;
       if (disposed || !host) return;
@@ -123,7 +128,7 @@ export function StayAtlas3D({
         blocks.push({ name, mesh, mat, h: 0.01, lift: 0 });
       }
 
-      // 숙소 점: 시·군 위치 (같은 시·군 숙소는 이름으로 정한 만큼 살짝 흩어 놓음)
+      // 숙소 점: 시·군 위치 (같은 시·군 숙소는 조회수 순으로 해바라기 씨처럼 펼침)
       const blockOf = new Map(blocks.map((b) => [b.name, b]));
       const DOT_MAX = 600;
       const dotMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.55, roughness: 0.25 });
@@ -134,29 +139,68 @@ export function StayAtlas3D({
       dots.frustumCulled = false;
       scene.add(dots);
       let placed: MapStay[] = [];
-      const jitter = (name: string) => {
-        let h = 0;
-        for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) | 0;
-        const a = ((h >>> 0) % 360) * (Math.PI / 180);
-        const r = 2 + (((h >>> 8) & 0xff) / 255) * 7;
-        return [Math.cos(a) * r, Math.sin(a) * r] as const;
+      // 컨셉 아이콘: 컨셉마다 한 번에 그림
+      const iconMat = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.6 });
+      const everywhere = new THREE.Sphere(new THREE.Vector3(), 5000);
+      dots.boundingSphere = everywhere;
+      const icons = Object.entries(buildStayIcons()).map(([concept, geom]) => {
+        const mesh = new THREE.InstancedMesh(geom, iconMat, DOT_MAX);
+        mesh.castShadow = true;
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        mesh.boundingSphere = everywhere;
+        scene.add(mesh);
+        return { concept: concept as StayConcept, mesh, stays: [] as MapStay[] };
+      });
+      const iconOf = new Map(icons.map((i) => [i.concept, i]));
+      type Spot = { stay: MapStay; x: number; z: number; icon: (typeof icons)[number]; grow: number };
+      let spots: Spot[] = [];
+      let spotsFrom: MapStay[] | null = null;
+      const layOut = (list: MapStay[]) => {
+        const rows = list.filter((s) => s.g).sort((a, b) => b.views - a.views).slice(0, DOT_MAX);
+        const total = new Map<string, number>();
+        for (const s of rows) total.set(String(s.g), (total.get(String(s.g)) ?? 0) + 1);
+        const used = new Map<string, number>();
+        const before = new Map(spots.map((s) => [s.stay.name, s.grow]));
+        return rows.map((stay): Spot => {
+          const key = String(stay.g);
+          const i = used.get(key) ?? 0;
+          used.set(key, i + 1);
+          const r = Math.min(9, 34 / Math.sqrt(total.get(key)!)) * Math.sqrt(i);
+          return {
+            stay,
+            x: stay.g![0] - cx + Math.cos(i * 2.4) * r,
+            z: stay.g![1] - cy + Math.sin(i * 2.4) * r,
+            icon: iconOf.get(stayConcept(stay))!,
+            grow: before.get(stay.name) ?? 0,
+          };
+        });
       };
       const dummy = new THREE.Object3D();
-      const white = new THREE.Color(0xffffff);
-      const amber = new THREE.Color(0xffa62b);
+      dummy.rotation.order = "YXZ";
 
       const controls = new OrbitControls(camera, renderer.domElement);
       controls.target.set(0, 0, 10);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
-      controls.enablePan = false;
-      controls.minDistance = 560;
+      // 휠을 누른 채(또는 오른쪽 버튼으로, 휴대폰은 두 손가락으로) 끌면 지도가 바닥을 따라 움직임
+      controls.enablePan = true;
+      controls.screenSpacePanning = false;
+      controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
+      const stopAutoScroll = (e: MouseEvent) => e.button === 1 && e.preventDefault();
+      renderer.domElement.addEventListener("mousedown", stopAutoScroll);
+      controls.minDistance = 260;
       controls.maxDistance = 1500;
       controls.minPolarAngle = 0.15;
       controls.maxPolarAngle = 1.15;
-      controls.autoRotate = !reduce;
-      controls.autoRotateSpeed = 0.35;
-      controls.addEventListener("start", () => (controls.autoRotate = false));
+      // 지역을 고르면 그 지역으로 다가감. 손으로 돌리기 시작하면 멈춤
+      const HOME = { target: new THREE.Vector3(0, 0, 10), distance: camera.position.distanceTo(controls.target) };
+      let flight: typeof HOME | null = null;
+      let flownTo = "전체";
+      const arm = new THREE.Vector3();
+      controls.addEventListener("start", () => {
+        flight = null;
+      });
 
       // 크기 맞추기
       const resize = () => {
@@ -188,14 +232,16 @@ export function StayAtlas3D({
         const r = renderer.domElement.getBoundingClientRect();
         ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
         ray.setFromCamera(ndc, camera);
-        const id = ray.intersectObject(dots)[0]?.instanceId;
-        return id !== undefined ? placed[id] ?? null : null;
+        const first = ray.intersectObjects([dots, ...icons.map((i) => i.mesh)], false)[0];
+        if (first?.instanceId === undefined) return null;
+        const from = first.object === dots ? placed : icons.find((i) => i.mesh === first.object)?.stays;
+        return from?.[first.instanceId] ?? null;
       };
       const onMove = (e: PointerEvent) => {
         const dot = hitDot(e);
         if (dot) {
           const r = renderer.domElement.getBoundingClientRect();
-          setTip({ name: dot.name, sub: `${dot.region} · 조회 ${formatViews(dot.views)}`, x: e.clientX - r.left, y: e.clientY - r.top });
+          setTip({ name: dot.name, sub: `${STAY_CONCEPTS[stayConcept(dot)]} · ${dot.region} · 조회 ${formatViews(dot.views)}`, x: e.clientX - r.left, y: e.clientY - r.top });
           renderer.domElement.style.cursor = "pointer";
           return;
         }
@@ -207,7 +253,7 @@ export function StayAtlas3D({
           renderer.domElement.style.cursor = name ? "pointer" : "grab";
         }
       };
-      const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
+      const onDown = (e: PointerEvent) => (down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null);
       const onUp = (e: PointerEvent) => {
         if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) {
           const dot = hitDot(e);
@@ -250,8 +296,8 @@ export function StayAtlas3D({
         for (const b of blocks) {
           const s = st.get(b.name);
           const heat = s ? Math.log10(Math.max(10, s.views)) / Math.log10(Math.max(10, maxViews)) : 0;
-          const target = s ? 6 + 64 * Math.pow(heat, 2.2) : 3;
-          const liftTarget = b.name === chosen ? 22 : 0;
+          const target = s ? 4 + 14 * Math.pow(heat, 2.2) : 2;
+          const liftTarget = b.name === chosen ? 7 : 0;
           const k = reduce ? 1 : 0.12;
           b.h += (target - b.h) * k;
           b.lift += (liftTarget - b.lift) * k;
@@ -261,27 +307,89 @@ export function StayAtlas3D({
           b.mat.color.lerp(c, reduce ? 1 : 0.2);
           b.mat.emissive.set(b.name === chosen ? 0x02292d : 0x000000);
         }
-        // 숙소 점
-        const list = live.current.stays.filter((x) => x.g);
-        placed = list.slice(0, DOT_MAX);
-        let maxStay = 1;
-        for (const x of placed) maxStay = Math.max(maxStay, x.views);
-        placed.forEach((x, i) => {
-          const b = blockOf.get(x.province);
-          const [jx, jz] = jitter(x.name);
-          const focus = x.name === live.current.focusStay;
-          const size = (2.6 + 4.4 * Math.sqrt(x.views / maxStay)) * (focus ? 1.7 : 1);
-          dummy.position.set(x.g![0] - cx + jx, (b?.h ?? 3) + (b?.lift ?? 0) + size + 0.5, x.g![1] - cy + jz);
-          dummy.scale.setScalar(size);
-          dummy.updateMatrix();
-          dots.setMatrixAt(i, dummy.matrix);
-          dots.setColorAt(i, focus ? amber : white);
-        });
+        if (chosen !== flownTo) {
+          flownTo = chosen;
+          // 그 지역 숙소들의 가운데로 (중앙값이라 울릉도 같은 먼 섬에 끌려가지 않음)
+          const there = geo.prov[chosen] ? live.current.stays.filter((x) => x.g && x.province === chosen) : [];
+          const middle = (i: 0 | 1) => {
+            const at = there.map((x) => x.g![i]).sort((a, b) => a - b);
+            return at[Math.floor(at.length / 2)]!;
+          };
+          flight = there.length ? { target: new THREE.Vector3(middle(0) - cx, 12, middle(1) - cy), distance: 430 } : HOME;
+        }
+        if (flight) {
+          const k = reduce ? 1 : 0.07;
+          arm.subVectors(camera.position, controls.target);
+          const distance = arm.length() + (flight.distance - arm.length()) * k;
+          controls.target.lerp(flight.target, k);
+          camera.position.copy(controls.target).add(arm.setLength(distance));
+          if (Math.abs(distance - flight.distance) < 1 && controls.target.distanceTo(flight.target) < 1) flight = null;
+        }
+
+        // 숙소 아이콘·점
+        const { stays: list, focusStay: focused } = live.current;
+        if (list !== spotsFrom) {
+          spots = layOut(list);
+          spotsFrom = list;
+        }
+        // 확대해도 화면에서 비슷한 크기로 보이게 거리에 맞춤
+        const unit = camera.position.distanceTo(controls.target) * (geo.prov[chosen] ? 0.0165 : 0.0125);
+        const maxStay = Math.max(1, spots[0]?.stay.views ?? 1);
+        // 고른 숙소 → 고른 지역 → 조회수 순으로 자리를 잡음. 지역 이름표 자리는 비워 둠
+        const rank = (s: Spot) => (s.stay.name === focused ? 0 : s.stay.province === chosen ? 1 : 2);
+        const taken = Object.entries(geo.prov)
+          .filter(([p]) => st.has(p))
+          .map(([, [x, y]]) => ({ x: x - cx, z: y - cy }));
+        const standing = new Set<Spot>();
+        for (const s of [...spots].sort((p, q) => rank(p) - rank(q))) {
+          // 지역을 고르면 그 지역만 아이콘으로 (이웃 지역은 점)
+          if (rank(s) === 2 && geo.prov[chosen]) continue;
+          if (s.stay.name !== focused && taken.some((t) => Math.hypot(t.x - s.x, t.z - s.z) < unit * 1.9)) continue;
+          taken.push(s);
+          standing.add(s);
+        }
+        placed = [];
+        for (const icon of icons) icon.stays = [];
+        const facing = controls.getAzimuthalAngle();
+        for (const s of spots) {
+          const b = blockOf.get(s.stay.province);
+          const top = (b?.h ?? 3) + (b?.lift ?? 0);
+          const focus = s.stay.name === focused;
+          const weight = Math.sqrt(s.stay.views / maxStay);
+          s.grow += ((standing.has(s) ? 1 : 0) - s.grow) * (reduce ? 1 : 0.15);
+          if (s.grow > 0.05) {
+            // 위에서 내려다보므로 앞면이 보이게 카메라 쪽으로 젖힘
+            dummy.position.set(s.x, top + unit * 0.5, s.z);
+            dummy.rotation.set(-0.5, facing, 0);
+            dummy.scale.setScalar(unit * (0.9 + 0.35 * weight) * (focus ? 1.6 : 1) * s.grow);
+            dummy.updateMatrix();
+            s.icon.mesh.setMatrixAt(s.icon.stays.length, dummy.matrix);
+            s.icon.stays.push(s.stay);
+          } else {
+            const size = unit * (0.17 + 0.2 * weight);
+            dummy.position.set(s.x, top + size, s.z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.setScalar(size);
+            dummy.updateMatrix();
+            dots.setMatrixAt(placed.length, dummy.matrix);
+            placed.push(s.stay);
+          }
+        }
         dots.count = placed.length;
+        for (const icon of icons) {
+          icon.mesh.count = icon.stays.length;
+          icon.mesh.instanceMatrix.needsUpdate = true;
+        }
         dots.instanceMatrix.needsUpdate = true;
-        if (dots.instanceColor) dots.instanceColor.needsUpdate = true;
 
         controls.update();
+        // 지도가 화면 밖으로 사라지지 않게
+        const { target } = controls;
+        const x = THREE.MathUtils.clamp(target.x, -cx, cx);
+        const z = THREE.MathUtils.clamp(target.z, -cy, cy);
+        camera.position.x += x - target.x;
+        camera.position.z += z - target.z;
+        target.set(x, target.y, z);
         renderer.render(scene, camera);
 
         // 라벨 위치
@@ -307,6 +415,7 @@ export function StayAtlas3D({
         cancelAnimationFrame(raf);
         ro.disconnect();
         controls.dispose();
+        renderer.domElement.removeEventListener("mousedown", stopAutoScroll);
         renderer.domElement.removeEventListener("pointermove", onMove);
         renderer.domElement.removeEventListener("pointerdown", onDown);
         renderer.domElement.removeEventListener("pointerup", onUp);
@@ -317,6 +426,11 @@ export function StayAtlas3D({
         }
         ground.geometry.dispose();
         dots.geometry.dispose();
+        for (const icon of icons) {
+          icon.mesh.geometry.dispose();
+          icon.mesh.dispose();
+        }
+        iconMat.dispose();
         dotMat.dispose();
         renderer.dispose();
         renderer.domElement.remove();
@@ -332,7 +446,7 @@ export function StayAtlas3D({
 
   return (
     <div className="relative">
-      <div ref={wrap} className="h-[440px] w-full overflow-hidden rounded-2xl sm:h-[480px]" />
+      <div ref={wrap} className={`w-full overflow-hidden rounded-2xl ${size}`} />
       <div ref={labelsRef} className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
         {labels.map((name) => {
           const s = stats.get(name);
@@ -368,7 +482,7 @@ export function StayAtlas3D({
       {!ready ? (
         <div className="absolute inset-0 grid place-items-center text-[13px] text-[#5c6170]">입체 지도를 세우는 중...</div>
       ) : (
-        <p className="pointer-events-none absolute bottom-2 right-3 text-[11px] text-[#8a909c]">끌어서 돌리기 · 휠로 확대</p>
+        <p className="pointer-events-none absolute bottom-2 right-3 text-[11px] text-[#8a909c]">끌면 돌리기, 휠로 확대, 휠 누르고 끌면 이동</p>
       )}
     </div>
   );

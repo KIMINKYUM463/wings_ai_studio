@@ -103,15 +103,34 @@ export function joinRanges(samples: Float32Array, sampleRate: number, ranges: Si
  * 브라우저: TTS 한 줄의 AudioBuffer → 앞뒤 무음 자르고 긴 쉼 줄인 새 AudioBuffer. 자를 게 없으면 그대로.
  * 판정은 채널별 절댓값 최대(한 채널이라도 소리가 있으면 소리).
  */
-export function trimAudioBuffer(buf: AudioBuffer, shortenPauses = true): AudioBuffer {
-  const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c))
+export const trimAudioBuffer = (buf: AudioBuffer, shortenPauses = true): AudioBuffer => cutAudioBuffer(buf, trimRanges(buf, shortenPauses))
+
+export function trimRanges(buf: AudioBuffer, shortenPauses = true): Silence[] | null {
   const peak = new Float32Array(buf.length)
-  for (const d of chans) for (let i = 0; i < d.length; i += 1) peak[i] = Math.max(peak[i]!, Math.abs(d[i]!))
+  for (let c = 0; c < buf.numberOfChannels; c += 1) {
+    const d = buf.getChannelData(c)
+    for (let i = 0; i < d.length; i += 1) peak[i] = Math.max(peak[i]!, Math.abs(d[i]!))
+  }
   // 우리 수정: 제미나이는 문장 중간에 숨소리(-32dB쯤)를 넣어 -40dB 로는 쉼이 안 잡힘 → 그 목소리 크기보다 30dB 작으면 쉼
   const loudest = peak.reduce((a, b) => Math.max(a, b), 1e-4)
   const noiseDb = Math.max(NOISE_DB, 20 * Math.log10(loudest) - 30)
-  const ranges = keepRanges(detectSilences(peak, buf.sampleRate, noiseDb), buf.duration, shortenPauses)
+  return keepRanges(detectSilences(peak, buf.sampleRate, noiseDb), buf.duration, shortenPauses)
+}
+
+/** 자르기 전 시각 → 자른 뒤 시각 */
+export function timeAfterTrim(ranges: Silence[] | null, t: number): number {
+  if (!ranges) return t
+  let out = 0
+  for (const r of ranges) {
+    if (t <= r.start) break
+    out += Math.min(t, r.end) - r.start
+  }
+  return out
+}
+
+export function cutAudioBuffer(buf: AudioBuffer, ranges: Silence[] | null): AudioBuffer {
   if (!ranges) return buf
+  const chans = Array.from({ length: buf.numberOfChannels }, (_, c) => buf.getChannelData(c))
   const joined = chans.map((d) => joinRanges(d, buf.sampleRate, ranges))
   const out = new AudioBuffer({ numberOfChannels: chans.length, length: Math.max(1, joined[0]!.length), sampleRate: buf.sampleRate })
   joined.forEach((d, c) => out.copyToChannel(d, c))

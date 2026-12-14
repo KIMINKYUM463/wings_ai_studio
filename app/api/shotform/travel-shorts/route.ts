@@ -14,8 +14,9 @@ import {
   CLAUDE_STYLE_SYSTEM_PROMPT,
   MAY_CAPTION_SYSTEM,
   MAY_COVER_SYSTEM,
-  MAY_MAX_CHARS,
-  MAY_SHORTEN_PROMPT,
+  mayShortenPrompt,
+  scriptLengthRule,
+  scriptRange,
   SCRIPT_FRAMES,
   buildMayUserPrompt,
   cleanCoverText,
@@ -37,7 +38,8 @@ import { PHOTO_PICK_PROMPT } from "@/lib/travel-shorts/photo-pick"
 import { LOCALIZE_PROMPT, getTravelLang, parseLocalized } from "@/lib/travel-shorts/langs"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
-import { PHOTO_PROMPTS_PROMPT, parsePhotoPrompts, photoPromptLines, reelPhotos } from "@/lib/travel-shorts/may/photo-prompts"
+import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, type ClipShot } from "@/lib/travel-shorts/clip-shot"
+import { CLIP_CHECK_FRAMES, CLIP_CHECK_PROMPT, parseClipCheck } from "@/lib/travel-shorts/clip-check"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
 const ROLE_IDS = TRAVEL_PHOTO_ROLES.map((r) => r.id)
@@ -47,15 +49,17 @@ type ImportBody = { action: "import"; url?: string; openaiApiKey?: undefined }
 
 type AiKeys = { openai?: string; gemini?: string }
 
-/** maystudio shot-match(문장↔사진) · photo-prompts(사진별 영상 움직임) — 사진을 보고 고름 */
+/** maystudio shot-match(문장↔사진) — 사진을 보고 고름 */
 type MediaBody = {
-  action: "shotmatch" | "photoprompts"
+  action: "shotmatch"
   openaiApiKey?: string
   geminiApiKey?: string
   photos?: Array<{ id: string; dataUrl: string; role: TravelPhotoRole; note?: string; time?: TravelPhoto["time"] }>
   scenes?: TravelScene[]
 }
 
+type ClipPlanBody = { action: "clipshot" | "clipscene"; openaiApiKey?: string; geminiApiKey?: string; image?: string; role?: TravelPhotoRole; note?: string; fixedX?: number; shot?: ClipShot }
+type ClipCheckBody = { action: "clipcheck"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; frames?: string[] }
 /** 번호 붙인 사진 모음 한 장 → 쓸 사진 번호(1부터) */
 type PickPhotosBody = { action: "pickphotos"; openaiApiKey?: string; geminiApiKey?: string; sheet?: string; n?: number }
 
@@ -95,7 +99,7 @@ type ScriptBody = {
   openaiApiKey?: string
   geminiApiKey?: string
   info?: TravelInfo
-  photos?: Array<{ id: string; role: TravelPhotoRole; note?: string; time?: TravelPhoto["time"] }>
+  photos?: Array<{ id: string; role: TravelPhotoRole; note?: string; time?: TravelPhoto["time"]; clip?: boolean }>
   angles?: string[]
   /** "seven" = 사진 7장 공식 흐름 */
   formula?: string
@@ -108,7 +112,7 @@ type ScriptBody = {
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
 역할: water(수영장·자쿠지·워터파크·유수풀·스파 등 물놀이), hero(바다뷰·전경·야경 등 압도적인 장면), room(객실·욕실), unique(그 숙소만의 시설·공간), food(식사·카페), around(주변 풍경·관광지)
 focus: 이 사진을 세로 9:16 화면(가로의 약 1/3)으로 자를 때 주인공(탕·수영장·침대·바다 등 note 의 대상)이 통째로 가운데 오는 가로 위치. 0=왼쪽 끝, 1=오른쪽 끝. 기둥·벽·빈 정원보다 주인공 우선.
-motion: 이 사진을 짧은 영상으로 만들 때 움직일 것 하나를 영어 한 문장으로. 사진에 이미 있는 것만 움직인다(물결·튜브·천장 영상·커튼·조명·나무·구름). 스스로 움직이는 것(김·물·불·파도)이 없으면 카메라가 천천히, 눈에 보이게 움직인다(slow push-in, slow truck sideways, slow orbit, slow rise up, slow pull-back, slow tilt down, slow pan 중 하나). 커튼은 움직이지 않는다. 드론·낙엽·떠다니는 입자 금지. 사람·물건을 새로 넣지 않는다.
+motion: 이 사진을 영상으로 만들 때 사진 속에서 실제로 움직일 것 2~3가지와 그 움직임을 영어 한 문장(25단어 안)으로. 실제로 그 자리에서 찍은 것처럼 자연스러운 움직임만 쓴다(예: steam rises off the pool and drifts across the deck, bamboo sways in the breeze, lantern light shimmers on the water). 건물·가구·사람은 움직이지 않는다. 사진에 보이는 것만 쓰고, 카메라 움직임은 쓰지 않는다. 사람·물건·낙엽·떠다니는 입자를 새로 넣지 않는다.
 skip: 영상에 쓰면 안 되는 사진이면 이유를 적고, 괜찮으면 "". text=할인·가격·이벤트·안내 글씨나 큰 로고가 사진 위에 박힘, 배너·지도·평면도. face=사람 얼굴을 알아볼 수 있음(멀리 있거나 뒷모습이면 괜찮다). dull=변기가 보이는 화장실, 주차장, 빈 복도·엘리베이터. 간판이나 건물에 원래 붙어 있는 글씨는 괜찮다.
 time: 바깥이 보이는 사진이면 하늘과 빛으로 day(낮)·sunset(노을·해 질 무렵)·night(밤) 중 하나, 바깥이 안 보이는 실내면 "".
 JSON만 출력:
@@ -146,7 +150,7 @@ const ANGLE_EXTRA: Partial<Record<TravelAngle, string>> = {
 /** 사진 7장 공식 대본 흐름 (물놀이 2컷 → 공간 → 객실 → 물놀이 마무리) */
 const SEVEN_CUT_RULES = `대본 흐름(사진 7장 공식):
 - 1번: 스크롤을 멈추는 한 방. 2번: 국내에 이런 곳이 있다는 놀라움.
-- 여기만의 공간 장면은 그 공간이 주는 감각을 묘사한다.
+- 특정공간 장면은 그 공간이 주는 감각을 묘사한다.
 - 물놀이 장면은 날씨·계절 상관없이 즐기는 이득을 말한다.
 - 객실 장면은 누구와 어떻게 쉬는지 말한다.
 - 마지막 장면 둘째 줄은 '댓글 남기면 DM 드려요'. 댓글 단어는 쓰지 않는다.`
@@ -435,17 +439,20 @@ async function askScript(apiKey: AiKeys, user: string): Promise<string> {
 }
 
 /**
- * maystudio 목소리 대본 (writeMayScript): 한 덩어리 대본 → 소리 내어 다듬기 → 125자 넘으면 줄이기 →
+ * maystudio 목소리 대본 (writeMayScript): 한 덩어리 대본 → 소리 내어 다듬기 → 사진 수에 맞는 길이(scriptRange)로 늘리거나 줄이기 →
  * 문장 단위로 장면에 나눔. 장면보다 문장이 적으면 남는 장면은 자막 없이 사진만.
  */
 async function writeMayVariant(
   apiKey: AiKeys,
   frame: ScriptFrame,
   info: TravelInfo,
-  photos: Array<Pick<TravelPhoto, "note" | "time">>
+  photos: Array<Pick<TravelPhoto, "note" | "time"> & { clip?: boolean }>
 ): Promise<ParsedVariant | null> {
+  const photoNotes = photos.map(photoLabel)
+  const clipNotes = photos.filter((p) => p.clip).map(photoLabel)
+  const { min, max } = scriptRange(photos.length)
   const prompt = buildMayUserPrompt(
-    { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes: photos.map(photoLabel) },
+    { region: info.region, priceText: info.priceText, highlights: info.highlights, refScript: info.refScript, visited: info.visited, photoNotes, clipNotes },
     frame
   )
   let script = await askScript(apiKey, prompt)
@@ -457,10 +464,18 @@ async function writeMayVariant(
   // 다듬거나 줄이다가 유형 첫 문장이 사라지면 그 결과는 버림
   const opened = opensLikeFrame(frame, script)
   const keepsOpening = (t: string) => Boolean(t) && (!opened || opensLikeFrame(frame, t))
+  // 짧으면 사진마다 할 말이 모자라 휙휙 넘어감
+  for (let i = 0; i < 2 && scriptChars(script) < min; i += 1) {
+    const longer = await askScript(
+      apiKey,
+      `이 대본은 공백·부호 빼고 ${scriptChars(script)}자라 짧다. 아래 길이에 맞게 늘려 다시 써. 첫 문장과 말투는 그대로 두고, 대본에 아직 안 나온 사진 이야기를 넣어.\n${scriptLengthRule(photoNotes, clipNotes)}\n\n[사진] ${photoNotes.filter(Boolean).join(", ")}\n[사실] ${info.highlights.replace(/\n+/g, ", ")}\n없는 사실·숫자는 지어내지 마.\n\n[대본]\n${script}`
+    ).catch(() => "")
+    if (keepsOpening(longer) && scriptChars(longer) > scriptChars(script)) script = longer
+  }
   const polished = await askScript(apiKey, `${MAY_POLISH_PROMPT}\n\n${script}`).catch(() => "")
-  if (keepsOpening(polished)) script = polished
-  if (scriptChars(script) > MAY_MAX_CHARS) {
-    const shorter = await askScript(apiKey, `${MAY_SHORTEN_PROMPT}\n\n${script}`).catch(() => "")
+  if (keepsOpening(polished) && scriptChars(polished) >= Math.min(min, scriptChars(script)) * 0.95) script = polished
+  if (scriptChars(script) > max) {
+    const shorter = await askScript(apiKey, `${mayShortenPrompt(max)}\n\n${script}`).catch(() => "")
     if (keepsOpening(shorter)) script = shorter
   }
   script = notVisitedTone(tidyMayText(script), info.visited)
@@ -627,15 +642,26 @@ async function shotMatch(body: MediaBody, keys: AiKeys) {
   })
 }
 
-async function photoPrompts(body: MediaBody, keys: AiKeys) {
-  const used = reelPhotos(body.scenes ?? [], (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS).filter((p) => p.id && p.dataUrl))
-  if (!used.length) return NextResponse.json({ prompts: {} })
+/** AI 영상이 어색하지 않은지 원본 사진과 장면들을 나란히 보고 판단 */
+async function clipPlan(body: ClipPlanBody, keys: AiKeys) {
+  if (!body.image) return NextResponse.json({ error: "사진이 없습니다." }, { status: 400 })
+  const note = str(body.note, 60)
+  const whole = body.action === "clipshot"
+  const prompt = whole ? CLIP_SHOT_PROMPT(note, body.fixedX) : CLIP_SCENE_PROMPT(note, body.shot ?? "living")
+  const raw = await callAi(keys, [{ role: "user", content: [{ type: "text", text: prompt }, ...visionParts([{ dataUrl: body.image }])] }], 2000, { pro: true })
+  return NextResponse.json(whole ? parseClipShot(raw, body.role ?? "hero") : parseClipScene(raw))
+}
+
+async function clipCheck(body: ClipCheckBody, keys: AiKeys) {
+  const images = [body.photo, ...(body.frames ?? []).slice(0, CLIP_CHECK_FRAMES)].filter((u): u is string => Boolean(u))
+  if (images.length < 3) return NextResponse.json(parseClipCheck(null))
   const raw = await callAi(
     keys,
-    [{ role: "user", content: [{ type: "text", text: PHOTO_PROMPTS_PROMPT(photoPromptLines(used)) }, ...visionParts(used.map((u) => u.photo))] }],
-    1400
+    [{ role: "user", content: [{ type: "text", text: CLIP_CHECK_PROMPT }, ...visionParts(images.map((dataUrl) => ({ dataUrl })))] }],
+    2000,
+    { pro: true }
   )
-  return NextResponse.json({ prompts: Object.fromEntries(parsePhotoPrompts(raw, used)) })
+  return NextResponse.json(parseClipCheck(raw))
 }
 
 async function writeScript(body: ScriptBody, apiKey: AiKeys) {
@@ -646,7 +672,9 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   }
   const nameRule = info.hideName
     ? "숙소 이름과 지역명은 나레이션·헤드라인·제목에 절대 쓰지 말고 '여기', '이곳'으로 부른다. 해시태그에도 넣지 않는다."
-    : `숙소 이름(${info.placeName || "미입력"})은 꼭 필요할 때 한 번만, 지역(${info.region || "미입력"})은 자연스럽게 써도 된다.`
+    : !info.placeName.trim() && !info.region.trim()
+      ? "숙소 이름과 지역을 모른다. 지어내지 말고 사진에 보이는 것만 '여기'로 부르며 쓴다."
+      : `숙소 이름(${info.placeName || "미입력"})은 꼭 필요할 때 한 번만, 지역(${info.region || "미입력"})은 자연스럽게 써도 된다.`
   const brief = [
     `숙소/상품: ${info.placeName || "(미입력)"}`,
     `지역: ${info.region || "(미입력)"}`,
@@ -687,7 +715,7 @@ async function writeScript(body: ScriptBody, apiKey: AiKeys) {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | CoverIdeasBody | PickPhotosBody | LocalizeBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | ClipCheckBody | ClipPlanBody | CoverIdeasBody | PickPhotosBody | LocalizeBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -706,7 +734,8 @@ export async function POST(request: NextRequest) {
     if (body.action === "script") return await writeScript(body, apiKey)
     if (body.action === "coverideas") return await coverIdeas(body, apiKey)
     if (body.action === "shotmatch") return await shotMatch(body, apiKey)
-    if (body.action === "photoprompts") return await photoPrompts(body, apiKey)
+    if (body.action === "clipshot" || body.action === "clipscene") return await clipPlan(body, apiKey)
+    if (body.action === "clipcheck") return await clipCheck(body, apiKey)
     if (body.action === "translate") {
       const text = str(body.text, 300)
       if (!text) return NextResponse.json({ text: "" })

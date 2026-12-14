@@ -3,6 +3,8 @@
 import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import type { TravelDepth } from "./depth-camera.ts"
+import { isTravelFrame, type TravelFrameId } from "./frames.ts"
+import { TRAVEL_FX_MODES, type TravelFxMode } from "./fx.ts"
 import { subtitleChunks } from "./may/script.ts"
 export type TravelStep = "info" | "photos" | "script" | "template" | "voice" | "preview"
 
@@ -11,7 +13,7 @@ export const TRAVEL_STEPS: Array<{ id: TravelStep; label: string; description: s
   { id: "photos", label: "사진", description: "업로드·AI 분류" },
   { id: "script", label: "대본", description: "후킹 3안" },
   { id: "template", label: "템플릿", description: "영상 디자인" },
-  { id: "voice", label: "음성", description: "TTS·배경음" },
+  { id: "voice", label: "음성", description: "목소리 고르기" },
   { id: "preview", label: "완성", description: "미리보기·내보내기" },
 ]
 
@@ -40,7 +42,7 @@ export const TRAVEL_PHOTO_ROLES: Array<{ id: TravelPhotoRole; label: string; hin
   { id: "water", label: "물놀이", hint: "수영장·자쿠지·워터파크·스파처럼 첫 컷에 쓸 물놀이 장면" },
   { id: "hero", label: "시선 강탈", hint: "오션뷰·전경·야경처럼 압도적인 장면" },
   { id: "room", label: "객실", hint: "침대·욕실·창밖 뷰" },
-  { id: "unique", label: "여기만의 공간", hint: "루프탑·산책로·스파 등 차별 포인트" },
+  { id: "unique", label: "특정공간", hint: "루프탑·산책로·스파 등 차별 포인트" },
   { id: "food", label: "식사", hint: "조식·디너·라운지" },
   { id: "around", label: "주변", hint: "해변·관광지·이동 동선" },
 ]
@@ -74,12 +76,16 @@ export type TravelPhoto = {
   motionPrompt?: string
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
+  /** 사용자가 직접 정한 위치면 AI 가 다시 분류해도 바꾸지 않음 */
+  focusByUser?: boolean
   /** 입체 카메라용 깊이 지도 (depth-read 가 만듦) */
   depth?: TravelDepth
   /** AI 영상 검수: 다시 만들 표시와 고칠 점(review-fixes id)·메모 */
   review?: { redo?: boolean; fixes?: string[]; note?: string }
   /** AI 영상을 몇 번째로 만들었는지 (다시 만들면 2, 3…) */
   clipVersion?: number
+  /** AI 영상에서 직접 확인해 볼 곳. 영상은 그대로 씀 */
+  clipNote?: string
 }
 
 export type TravelInfo = {
@@ -152,7 +158,7 @@ export const TRAVEL_HOOK_ANGLES: Array<{ id: TravelAngle; label: string; descrip
   { id: "anti", label: "안티형", description: "원래 하려던 선택을 멈추게 해요", example: "해외여행 예약 잠깐 멈추세요" },
 ]
 
-/** 사진 7장 공식: 물놀이 3 · 여기만의 공간 2 · 객실 2 */
+/** 사진 7장 공식: 물놀이 3 · 특정공간 2 · 객실 2 */
 export const SEVEN_CUT_SLOTS: Array<{ role: TravelPhotoRole; count: number }> = [
   { role: "water", count: 3 },
   { role: "unique", count: 2 },
@@ -164,7 +170,7 @@ export const SEVEN_CUT_SIZE = 7
 export const SEVEN_CUT_ANGLES: TravelAngle[] = ["compare", "empathy", "anti"]
 
 /**
- * 7장 공식으로 고르고 순서를 정함: 물놀이 2컷으로 시작 → 여기만의 공간 → 객실 → 남은 물놀이로 마무리.
+ * 7장 공식으로 고르고 순서를 정함: 물놀이 2컷으로 시작 → 특정공간 → 객실 → 남은 물놀이로 마무리.
  * 물놀이 칸이 비면 시선 강탈 사진, 그래도 모자라면 남은 사진 중 점수 높은 것으로 채움.
  */
 export function pickSevenCuts<T extends { id: string; role: TravelPhotoRole }>(photos: T[], hookById: Map<string, number>): T[] {
@@ -265,10 +271,17 @@ export function withSceneSecs(times: Array<[number, number]>, scenes: TravelScen
   return times.map(([a, b], i) => [t, (t += scenes[i]?.sec ?? b - a)] as [number, number])
 }
 
+/** 자막 한 조각과 그 말이 시작되는 시각 (장면 안 상대 초) */
+export type CaptionCue = { text: string; at: number }
+
 export type TravelAudio = {
   blob: Blob
+  /** 배경음악을 섞기 전 목소리만. 예전에 만든 소리와 목소리 없는 영상에는 없음 */
+  voiceBlob?: Blob
   /** 장면별 [시작, 끝] 초 */
   sceneTimes: Array<[number, number]>
+  /** 장면마다 목소리에서 잰 자막 시각. 예전에 만든 소리에는 없음 */
+  cues?: CaptionCue[][]
   durationSec: number
   /** 어떤 대본으로 만들었는지 — 대본이 바뀌면 다시 생성 안내 */
   scriptKey: string
@@ -282,6 +295,10 @@ export type TravelProject = {
   step: TravelStep
   info: TravelInfo
   photos: TravelPhoto[]
+  /** 가져왔지만 영상에 안 쓰는 사진 (사진 단계에서 다시 넣을 수 있음) */
+  sparePhotos?: TravelPhoto[]
+  /** 새로 가져온 사진을 AI 가 아직 배치하지 않음 */
+  arrangePending?: boolean
   variants: TravelScriptVariant[]
   selectedVariant: number
   publish: TravelPublishMeta | null
@@ -300,6 +317,8 @@ export type TravelProject = {
   thumb?: { image: Blob; design: MvpThumbnailDesign; photoId?: string }
   /** 마지막 장면 안내 문구. ?? 자리에 댓글 키워드가 들어감. "" = 안 띄움, 없으면 기본 안내 */
   ending?: string
+  /** 마지막에 시청자에게 부탁할 말 (대본 쓰기 전에 고름) */
+  cta?: import("./cta").TravelCta
   /** 썸네일을 영상 맨 앞 한 장면(0.01초)으로 넣기 */
   coverFirst?: boolean
 }
@@ -333,6 +352,8 @@ export const TRAVEL_FONTS: Array<{ id: TravelFontId; label: string }> = [
 /** 자막 크기 배율·세로 위치(0 위 ~ 1 아래) 허용 범위 — 화면 슬라이더와 서버 검증이 같이 씀 */
 export const TRAVEL_CAPTION_SCALE = { min: 0.6, max: 1.5 }
 export const TRAVEL_CAPTION_Y = { min: 0.25, max: 0.8 }
+/** 자막 검정 테두리 굵기 (1080 기준) */
+export const TRAVEL_CAPTION_STROKE = { min: 0, max: 36 }
 
 export type TravelStyle = {
   look: TravelLookId
@@ -340,6 +361,7 @@ export type TravelStyle = {
   font?: TravelFontId
   captionScale?: number
   captionY?: number
+  captionStroke?: number
   captionColor?: string
   /** true = 수영장·불멍 같은 핵심 단어에 색을 안 입힘 */
   plainCaption?: boolean
@@ -359,6 +381,14 @@ export type TravelStyle = {
   lang?: TravelLangId
   /** 위아래 여백 틀: 위 여백에 제목 두 줄, 가운데 4:5 사진. 없으면 꽉 찬 화면 */
   band?: "black" | "white"
+  /** 마지막에 고른 영상 템플릿 (templates.ts). 자막만 고쳐도 무엇을 골랐는지 남음 */
+  template?: string
+  /** 템플릿 화면 틀 (frames.ts). 있으면 band 보다 먼저 */
+  frame?: TravelFrameId
+  /** 자동 화면 효과. 없으면 "lively" */
+  fx?: TravelFxMode
+  /** 전환 조합 번호 */
+  fxTurn?: number
   /** true = 입체 카메라를 끄고 사진을 평평하게 움직임 */
   flat?: boolean
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
@@ -366,16 +396,20 @@ export type TravelStyle = {
 }
 
 /** 서버 렌더가 받은 글꼴·자막 값 검증 — 모르는 값은 버리고 숫자는 범위 안으로 */
-export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionColor" | "plainCaption" | "band"> {
+export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionStroke" | "captionColor" | "plainCaption" | "band" | "frame" | "fx" | "fxTurn"> {
   const within = (v: unknown, r: { min: number; max: number }) =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : undefined
   return {
     font: TRAVEL_FONTS.find((f) => f.id === raw?.font)?.id,
     captionScale: within(raw?.captionScale, TRAVEL_CAPTION_SCALE),
     captionY: within(raw?.captionY, TRAVEL_CAPTION_Y),
+    captionStroke: within(raw?.captionStroke, TRAVEL_CAPTION_STROKE),
     captionColor: /^#[0-9a-f]{6}$/i.test(raw?.captionColor) ? raw.captionColor : undefined,
     ...(raw?.plainCaption === true ? { plainCaption: true } : {}),
     ...(raw?.band === "black" || raw?.band === "white" ? { band: raw.band } : {}),
+    ...(isTravelFrame(raw?.frame) ? { frame: raw.frame } : {}),
+    ...(TRAVEL_FX_MODES.some((m) => m.id === raw?.fx) ? { fx: raw.fx } : {}),
+    ...(Number.isInteger(raw?.fxTurn) && raw.fxTurn > 0 && raw.fxTurn < 1000 ? { fxTurn: raw.fxTurn } : {}),
   }
 }
 
@@ -424,8 +458,8 @@ export const EMPTY_TRAVEL_INFO: TravelInfo = {
 export const DEFAULT_TRAVEL_VOICE: TravelVoiceSettings = {
   voiceId: "gemini-Sulafat",
   speed: 1.1,
-  bgmId: "1",
-  bgmVolume: 35,
+  bgmId: "ssul-1",
+  bgmVolume: 30,
 }
 
 export const TRAVEL_MAX_PHOTOS = 10
@@ -466,22 +500,30 @@ export function travelScriptKey(variant: TravelScriptVariant | null): string {
 
 const sceneKeyHead = (s: TravelScene) => (s.sec ? `${s.photoId}@${s.sec}` : s.photoId)
 
-/** 음성을 만든 뒤 자막 글만 고쳤는지 (사진 순서·길이는 그대로) — 그러면 목소리를 그대로 쓸 수 있음 */
-export function onlyCaptionsChanged(audio: TravelAudio | null, variant: TravelScriptVariant | null): boolean {
-  if (!audio || !variant || audio.sceneTimes.length !== variant.scenes.length) return false
+/** 목소리가 실제로 읽은 장면별 글. 사진 순서나 길이가 바뀌어 장면이 안 맞으면 null */
+export function voicedLines(audio: TravelAudio, variant: TravelScriptVariant): string[] | null {
+  if (audio.sceneTimes.length !== variant.scenes.length) return null
+  const spans: Array<[number, number]> = []
   let from = 0
-  return variant.scenes.every((s, i) => {
+  for (const [i, s] of variant.scenes.entries()) {
     const head = `${i ? "|" : ""}${sceneKeyHead(s)}:`
     const at = audio.scriptKey.indexOf(head, from)
+    if (i ? at < 0 : at !== 0) return null
     from = at + head.length
-    return i ? at >= 0 : at === 0
-  })
+    spans.push([at, from])
+  }
+  return spans.map(([, start], i) => audio.scriptKey.slice(start, spans[i + 1]?.[0]))
 }
+
+/** 음성을 만든 뒤 자막 글만 고쳤는지 (사진 순서·길이는 그대로) — 그러면 목소리를 그대로 쓸 수 있음 */
+export const onlyCaptionsChanged = (audio: TravelAudio | null, variant: TravelScriptVariant | null): boolean =>
+  Boolean(audio && variant && voicedLines(audio, variant))
 
 /** 말자막 한 조각 최대 글자 수(공백 제외) — 이보다 길면 글자를 줄여야 한 줄에 들어가서 작아 보임 */
 export const CAPTION_CHUNK_MAX = 10
 const CAPTION_CHUNK_TINY = 4
-const CAPTION_CHUNKS_PER_SCENE = 3
+/** 짧은 조각을 붙여도 한 줄에 들어가는 길이 */
+const CAPTION_LINE_MAX = 12
 const chars = (s: string) => s.replace(/\s/g, "").length
 
 /** 외국어 한 줄 → 조각. 라틴 글자는 한글 반 폭으로 세고, 띄어쓰기 없는 일본어·중국어도 단어 중간은 안 끊음 */
@@ -507,50 +549,46 @@ function foreignChunks(row: string): string[] {
   return out
 }
 
-/** 장면 대본 → 한 화면에 띄울 조각들 (줄바꿈마다, 길면 어절 단위로, 너무 짧은 조각은 앞에 붙임). 합친 조각은 \n 으로 두 줄 */
+const isHangul = (s: string) => /[가-힣]/.test(s)
+/** 화면에서 차지하는 폭 어림 (한글 한 자 = 1) */
+const captionWidth = (s: string) => (isHangul(s) ? chars(s) : [...s].reduce((n, c) => n + (/[\u3000-\u9fff\uff00-\uffef]/.test(c) ? 1 : 0.5), 0))
+
+/** 장면 대본 → 차례로 띄울 한 줄짜리 조각들 (줄바꿈마다, 길면 어절 단위로, 너무 짧은 조각은 한 줄에 들어가면 붙임) */
 export function splitCaption(line: string): string[] {
-  const pieces: string[] = []
+  const out: string[] = []
   for (const row of line.split("\n").map((r) => r.trim()).filter(Boolean)) {
     // 긴 줄은 maystudio 자막 끊기(조사·어미 뒤에서 끊고 「먹을 / 수」「딱 / 좋은」은 안 끊음)
-    if (!/[가-힣]/.test(row)) pieces.push(...foreignChunks(row))
-    else if (chars(row) > CAPTION_CHUNK_MAX) pieces.push(...subtitleChunks(row, CAPTION_CHUNK_MAX))
-    else pieces.push(row)
-  }
-  const merged: string[] = []
-  for (const p of pieces) {
-    const prev = merged[merged.length - 1]
-    // 이미 두 줄이면 더 붙이지 않음 (세 줄로 쌓이면 사진을 가림)
-    if (prev !== undefined && !prev.includes("\n") && (chars(p) <= CAPTION_CHUNK_TINY || chars(prev) <= CAPTION_CHUNK_TINY)) merged[merged.length - 1] = `${prev}\n${p}`
-    else merged.push(p)
-  }
-  // 장면당 3조각까지 — 넘치면 가장 짧은 이웃끼리 합침
-  while (merged.length > CAPTION_CHUNKS_PER_SCENE) {
-    let best = 0
-    for (let i = 1; i < merged.length - 1; i += 1) {
-      if (chars(merged[i]!) + chars(merged[i + 1]!) < chars(merged[best]!) + chars(merged[best + 1]!)) best = i
+    const pieces = !isHangul(row) ? foreignChunks(row) : chars(row) > CAPTION_CHUNK_MAX ? subtitleChunks(row, CAPTION_CHUNK_MAX) : [row]
+    for (const p of pieces) {
+      const prev = out[out.length - 1]
+      if (prev === undefined) {
+        out.push(p)
+        continue
+      }
+      const joined = `${prev}${/[\u3040-\u30ff\u4e00-\u9fff]/.test(prev) ? "" : " "}${p}`
+      const tiny = Math.min(captionWidth(prev), captionWidth(p)) <= CAPTION_CHUNK_TINY
+      if (tiny && captionWidth(joined) <= CAPTION_LINE_MAX && !/[.!?。！？]$/.test(prev)) out[out.length - 1] = joined
+      else out.push(p)
     }
-    merged.splice(best, 2, `${merged[best]}\n${merged[best + 1]}`)
   }
-  return merged
+  return out
 }
 
 /**
- * 조각마다 [시작, 끝] (장면 안 상대 초). 글자 수에 비례해 나누되 조각당 minSec 이상,
- * 마지막 장면의 마지막 조각(행동 유도)은 lastMinSec 이상 보이게. 시간이 모자라면 조각을 합침
+ * 목소리에서 잰 시각이 없을 때의 어림: 조각마다 [시작, 끝] (장면 안 상대 초). 글자 수에 비례해 나누되 조각당 minSec 이상,
+ * 마지막 장면의 마지막 조각(행동 유도)은 lastMinSec 이상 보이게. 시간이 모자라면 최소 시간을 줄임
  */
 export function captionChunkTimes(
   chunks: string[],
   sceneSec: number,
   opts: { minSec?: number; lastMinSec?: number } = {}
 ): Array<{ text: string; start: number; end: number }> {
-  const minSec = opts.minSec ?? 0.8
-  const lastMin = opts.lastMinSec ?? minSec
-  let list = chunks.length ? [...chunks] : [""]
-  while (list.length > 1 && minSec * (list.length - 1) + lastMin > sceneSec) {
-    // 마지막 조각(행동 유도)은 따로 두고 그 앞 둘을 두 줄로 합침. 둘뿐이면 둘을 합침
-    const k = list.length > 2 ? list.length - 3 : 0
-    list = [...list.slice(0, k), `${list[k]}\n${list[k + 1]}`, ...list.slice(k + 2)]
-  }
+  const list = chunks.length ? chunks : [""]
+  const want = opts.minSec ?? 0.8
+  const wantLast = opts.lastMinSec ?? want
+  const squeeze = Math.min(1, sceneSec / (want * (list.length - 1) + wantLast))
+  const minSec = want * squeeze
+  const lastMin = wantLast * squeeze
   const total = Math.max(1, list.reduce((n, c) => n + chars(c), 0))
   const lastLen =
     list.length > 1

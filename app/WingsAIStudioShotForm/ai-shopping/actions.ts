@@ -3350,6 +3350,8 @@ export async function generateVideoWithSora2(
 export type ShoppingVideoGenerationModel =
   | "seedance-1-pro-fast"
   | "seedance-1.5-pro"
+  | "p-video"
+  | "p-video-2"
   | "p-video-draft"
   | "veo"
 
@@ -3385,8 +3387,10 @@ async function generateVideoWithSeedanceRaw(
   duration: number, // 영상 길이 (초 단위)
   replicateApiKey?: string,
   model: ShoppingVideoGenerationModel = "seedance-1-pro-fast",
-  /** 기본 계약은 제품 고정용 — 풍경·공간처럼 다른 움직임이 필요하면 통째로 교체 */
-  motionContract?: string
+  /** 기본 계약은 제품 고정용 — 풍경·공간처럼 다른 움직임이 필요하면 통째로 교체 ("" = 프롬프트만 보냄) */
+  motionContract?: string,
+  /** 끝 장면으로 고정할 그림 (P-Video 만) */
+  lastFrameUrl?: string
 ): Promise<string> {
   const REPLICATE_API_TOKEN = replicateApiKey || process.env.REPLICATE_API_TOKEN
 
@@ -3399,7 +3403,8 @@ async function generateVideoWithSeedanceRaw(
 
   const requestedDuration = duration
   const minimumDuration = model === "seedance-1.5-pro" ? 4 : 1
-  const maximumDuration = model === "p-video-draft" ? 10 : 12
+  const pVideo = model === "p-video" || model === "p-video-2" || model === "p-video-draft"
+  const maximumDuration = pVideo ? 10 : 12
   // 올림: 장면 음성보다 짧은 클립은 마지막 프레임에서 멈춰 보이므로 넉넉하게 요청
   duration = Math.min(maximumDuration, Math.max(minimumDuration, Math.ceil(duration - 0.05)))
   if (requestedDuration !== duration) {
@@ -3412,8 +3417,8 @@ async function generateVideoWithSeedanceRaw(
     const replicateModel =
       model === "seedance-1.5-pro"
         ? "bytedance/seedance-1.5-pro"
-        : model === "p-video-draft"
-          ? "prunaai/p-video"
+        : pVideo
+          ? model === "p-video-2" ? "prunaai/p-video-2" : "prunaai/p-video"
           : "bytedance/seedance-1-pro-fast"
     console.log(`[Shopping] ${replicateModel} 모델로 영상 생성 시작:`, imageUrl)
     console.log(`[Shopping] 프롬프트:`, prompt)
@@ -3437,15 +3442,17 @@ async function generateVideoWithSeedanceRaw(
     const apiUrl = `https://api.replicate.com/v1/models/${replicateModel}/predictions`
     
     const modelInput: Record<string, unknown> =
-      model === "p-video-draft"
+      pVideo
         ? {
             image: validImageUrl,
             prompt,
             resolution: "720p",
             fps: 24,
-            draft: true,
-            prompt_upsampling: true,
+            draft: model === "p-video-draft",
+            // 움직임 규칙을 따로 준 화면은 AI 가 문장을 부풀리면 없던 것이 생길 수 있어 그대로 보냄
+            prompt_upsampling: motionContract === undefined,
             save_audio: false,
+            ...(lastFrameUrl ? { last_frame_image: lastFrameUrl } : {}),
           }
         : {
             image: validImageUrl,
@@ -3453,7 +3460,7 @@ async function generateVideoWithSeedanceRaw(
             resolution: "720p",
             aspect_ratio: "9:16",
             // 움직임 규칙을 따로 준 화면(여행 사진)은 카메라가 움직여야 함. 제품 영상은 고정
-            camera_fixed: !motionContract,
+            camera_fixed: motionContract === undefined,
           }
     if (model === "seedance-1.5-pro") {
       // 판매용 기본값은 720p. 480p는 화면에서 AI 영상처럼 드러나 미리보기 용도로만 둔다.
@@ -3474,7 +3481,7 @@ async function generateVideoWithSeedanceRaw(
       throw new Error(`영상 길이 파라미터가 유효하지 않습니다: ${duration}초`)
     }
     
-    const motionGuardrails = motionContract ? `\n\n${motionContract}` : `
+    const motionGuardrails = motionContract !== undefined ? `\n\n${motionContract}` : `
 
 FINAL IMAGE-TO-VIDEO MOTION CONTRACT — HIGHEST PRIORITY:
 Create one stable, continuous, locked-off shot based strictly on the input image.

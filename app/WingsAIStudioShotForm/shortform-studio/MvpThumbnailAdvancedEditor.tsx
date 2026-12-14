@@ -54,6 +54,9 @@ import {
   THUMBNAIL_STAGE_BASE_W,
   THUMBNAIL_TEMPLATES,
   THUMBNAIL_TEMPLATE_CATEGORIES,
+  TRAVEL_THUMBNAIL_CATEGORIES,
+  TRAVEL_THUMBNAIL_TEMPLATES,
+  findThumbnailTemplate,
   THUMBNAIL_DEFAULT_STROKE_WIDTH,
   THUMBNAIL_TEXT_COLOR_PRESETS,
   normalizeThumbnailHexColor,
@@ -120,6 +123,8 @@ type Props = {
   hookingInput?: ThumbnailHookingInput
   /** 스튜디오 재진입 시 복원 — 없으면 hookingText로 새 디자인 생성 */
   initialDesign?: MvpThumbnailDesign | null
+  /** true = 쇼핑 대신 여행 숏폼 템플릿 */
+  travel?: boolean
   onApply: (thumbnailDataUrl: string, hooking: MvpThumbnailHookingText, design: MvpThumbnailDesign) => void
 }
 
@@ -546,7 +551,7 @@ const ThumbnailTemplatePreview = memo(function ThumbnailTemplatePreview({
 
 /** 템플릿 적용 — 편집 적용과 왼쪽 미리보기가 같은 함수를 써서 결과가 항상 동일 */
 function designWithTemplate(d: MvpThumbnailDesign, templateId: string): MvpThumbnailDesign {
-  const tpl = THUMBNAIL_TEMPLATES.find((t) => t.id === templateId)
+  const tpl = findThumbnailTemplate(templateId)
   const hooking = hookingFromThumbnailDesign(d)
   const hasHooking = Boolean(hooking.line1.trim() && hooking.line2.trim())
   const hookingForTpl = hasHooking
@@ -602,6 +607,7 @@ export function MvpThumbnailAdvancedEditor({
   productName,
   hookingInput,
   initialDesign = null,
+  travel = false,
   onApply,
 }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
@@ -661,7 +667,7 @@ export function MvpThumbnailAdvancedEditor({
             }),
           }
         })()
-      : createThumbnailDesign(backgroundUrl, hookingText)
+      : createThumbnailDesign(backgroundUrl, hookingText, travel ? TRAVEL_THUMBNAIL_TEMPLATES[0]!.id : undefined)
 
     resetDesign(nextDesign)
     clipboardRef.current = null
@@ -671,7 +677,7 @@ export function MvpThumbnailAdvancedEditor({
     setErr(null)
     setBgUrlDraft(backgroundUrl)
     setZoomMul(1)
-  }, [open, backgroundUrl, initialDesign, hookingText, resetDesign])
+  }, [open, backgroundUrl, initialDesign, hookingText, resetDesign, travel])
 
   useEffect(() => {
     const area = canvasAreaRef.current
@@ -953,11 +959,11 @@ export function MvpThumbnailAdvancedEditor({
   )
   const templatePreviews = useMemo(
     () =>
-      THUMBNAIL_TEMPLATES.map((tpl) => ({
+      (travel ? TRAVEL_THUMBNAIL_TEMPLATES : THUMBNAIL_TEMPLATES).map((tpl) => ({
         tpl,
         design: designWithTemplate(templatePreviewBase, tpl.id),
       })),
-    [templatePreviewBase]
+    [templatePreviewBase, travel]
   )
 
   const currentHookingForAi = useMemo((): MvpThumbnailHookingText => {
@@ -1546,7 +1552,7 @@ export function MvpThumbnailAdvancedEditor({
             </nav>
 
             {/* 왼쪽 패널 */}
-            <aside className="flex w-[300px] shrink-0 flex-col border-r border-[#e3e6ec] bg-white">
+            <aside className="flex w-[324px] shrink-0 flex-col border-r border-[#e3e6ec] bg-white">
               <div className="flex-1 overflow-y-auto p-4">
                 {sideTab === "template" ? (
                   <div className="space-y-3">
@@ -1554,15 +1560,17 @@ export function MvpThumbnailAdvancedEditor({
                       <div className="flex items-baseline justify-between">
                         <p className="text-[13px] font-bold tracking-tight text-slate-900">디자인 템플릿</p>
                         <span className="text-[10px] font-medium tabular-nums text-slate-400">
-                          {THUMBNAIL_TEMPLATES.length}종
+                          {templatePreviews.length}종
                         </span>
                       </div>
                       <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                        조회수 높은 쇼핑·살림 쇼츠 표지에서 뽑은 스타일입니다. 지금 배경과 후킹 문구로 미리 보여드려요.
+                        {travel
+                          ? "여행 숏폼용이에요. 「인기 릴스형」은 조회수 상위 숙소 릴스 48개에서 본 틀이에요."
+                          : "조회수 높은 쇼핑·살림 쇼츠 표지에서 뽑은 스타일입니다. 지금 배경과 후킹 문구로 미리 보여드려요."}
                       </p>
                     </div>
                     <div role="tablist" aria-label="템플릿 분류" className="flex flex-wrap gap-1.5">
-                      {[{ id: "all" as const, label: "전체" }, ...THUMBNAIL_TEMPLATE_CATEGORIES].map((c) => {
+                      {[{ id: "all" as const, label: "전체" }, ...(travel ? TRAVEL_THUMBNAIL_CATEGORIES : THUMBNAIL_TEMPLATE_CATEGORIES)].map((c) => {
                         const active = templateCategory === c.id
                         return (
                           <button
@@ -2984,7 +2992,7 @@ export function MvpThumbnailAdvancedEditor({
 
           <footer className="flex h-10 shrink-0 items-center justify-between border-t border-[#e3e6ec] bg-white px-4 text-[10px] text-slate-500">
             <span>
-              {design.aiBaked ? "쇼핑숏폼 AI 합성" : THUMBNAIL_TEMPLATES.find((t) => t.id === design.templateId)?.label ?? "커스텀"} ·
+              {design.aiBaked ? "쇼핑숏폼 AI 합성" : findThumbnailTemplate(design.templateId)?.label ?? "커스텀"} ·
               1080×1920
             </span>
             <span className="flex items-center gap-1">

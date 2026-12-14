@@ -13,7 +13,7 @@ const PAD = 8;
 const PEAKS_PER_SEC = 24;
 
 /** 소리 크기 막대 (0~1). 소리를 못 읽으면 빈 배열 */
-function usePeaks(blob: Blob | undefined): number[] {
+export function usePeaks(blob: Blob | undefined): number[] {
   const [peaks, setPeaks] = useState<number[]>([]);
   useEffect(() => {
     let off = false;
@@ -153,8 +153,8 @@ export function TravelTimelineBar({
               {/* 자막: 화면에 실제로 나뉘어 뜨는 조각 그대로 */}
               <div className="relative h-9">
                 {variant.scenes.flatMap((s, i) => {
-                  const [from, to] = timeline.scenes[i] ?? [0, 0];
-                  return speechChunks(s.line, to - from, i === variant.scenes.length - 1).map((c, k) => (
+                  const [from] = timeline.scenes[i] ?? [0, 0];
+                  return speechChunks(s.line, timeline, i).map((c, k) => (
                     <span
                       key={`${s.photoId}-${k}`}
                       title={c.text.replace(/\n/g, " ")}

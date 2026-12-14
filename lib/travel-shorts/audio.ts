@@ -1,18 +1,21 @@
 /** 장면별 TTS → 하나의 WAV + 장면 시간표 (브라우저 전용) */
 
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
-import { voicePreviewBgmSrc } from "@/lib/shotform-factory-voice-preview-bgm"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
-import { lineJoiner } from "@/lib/travel-shorts/langs"
-import { trimAudioBuffer } from "@/lib/travel-shorts/may/audio-trim"
+import { travelBgmSrc, travelBgmVolume } from "@/lib/travel-shorts/bgm"
+import { captionStarts, speechText } from "@/lib/travel-shorts/caption-sync"
+import { KEEP_SEC, cutAudioBuffer, timeAfterTrim, trimAudioBuffer, trimRanges } from "@/lib/travel-shorts/may/audio-trim"
 import { TRAVEL_MIN_SCENE_SEC } from "@/lib/travel-shorts/render"
-import { splitByChars, voiceGroups } from "@/lib/travel-shorts/voice-groups"
 import {
   TRAVEL_NO_VOICE,
   equalSceneTimes,
+  splitCaption,
   travelScriptKey,
+  voicedLines,
   withSceneSecs,
+  type CaptionCue,
   type TravelAudio,
+  type TravelScene,
   type TravelScriptVariant,
   type TravelVoiceSettings,
 } from "@/lib/travel-shorts/types"
@@ -68,8 +71,24 @@ async function buildBgmOnlyAudio(variant: TravelScriptVariant, voice: TravelVoic
   const sceneTimes = withSceneSecs(equalSceneTimes(variant.scenes.length, voice.lengthSec ?? 20, TRAVEL_MIN_SCENE_SEC), variant.scenes)
   const durationSec = sceneTimes[sceneTimes.length - 1]?.[1] ?? 0
   onStatus?.("배경음 맞추는 중")
-  const blob = await bgmTrack(voicePreviewBgmSrc(voice.bgmId), durationSec)
+  const blob = await bgmTrack(travelBgmSrc(voice.bgmId), durationSec)
   return { blob, sceneTimes, durationSec, scriptKey: travelScriptKey(variant) }
+}
+
+/** 목소리는 그대로 두고 배경음악만 새로 섞음 */
+export async function remixTravelBgm(audio: Pick<TravelAudio, "voiceBlob" | "durationSec">, voice: TravelVoiceSettings): Promise<Blob> {
+  const src = travelBgmSrc(voice.bgmId)
+  if (voice.voiceId === TRAVEL_NO_VOICE) return bgmTrack(src, audio.durationSec)
+  if (!audio.voiceBlob) throw new Error("목소리를 한 번 다시 만든 뒤 바꿀 수 있어요.")
+  if (!src) return audio.voiceBlob
+  const url = URL.createObjectURL(audio.voiceBlob)
+  try {
+    const mixed = await mixTtsWithBgmWavBlobUrl(url, src, travelBgmVolume(voice.bgmId, voice.bgmVolume))
+    revokeIfBlob(mixed.blobUrl)
+    return mixed.wavBlob
+  } finally {
+    revokeIfBlob(url)
+  }
 }
 
 /** 뒤에 무음을 붙여 minSec 이상으로 */
@@ -80,62 +99,144 @@ function padBuffer(buf: AudioBuffer, minSec: number): AudioBuffer {
   return out
 }
 
-/** maystudio audio-trim: 줄마다 앞뒤 무음을 자르고 문장 안 0.25초 넘는 쉼은 0.12초로 (실패하면 원본) */
-async function trimLineUrl(url: string, minSec = 0): Promise<string> {
+const decode = async (data: ArrayBuffer) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(data)
+
+/** 한 번에 만드는 장면 수 — 많으면 음성 서비스의 분당 한도에 걸림 */
+const VOICE_PARALLEL = 3
+const RETRY_WAIT_MS = 15_000
+/** 자막이 말보다 아주 조금 먼저 떠야 같이 나오는 것으로 느껴짐 */
+const CAPTION_LEAD_SEC = 0.04
+
+/** 글 한 덩이를 읽힘. 분당 한도(429)에 걸리면 기다렸다 두 번까지 다시 */
+async function speak(text: string, voice: TravelVoiceSettings): Promise<AudioBuffer> {
+  let url = ""
+  for (let tries = 0; !url; tries += 1) {
+    try {
+      url = await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed })
+    } catch (e) {
+      if (tries === 2 || !(e instanceof Error) || !/429|RESOURCE_EXHAUSTED/.test(e.message)) throw e
+      await new Promise((r) => setTimeout(r, RETRY_WAIT_MS))
+    }
+  }
   try {
-    const buf = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await (await fetch(url)).arrayBuffer())
-    const out = padBuffer(trimAudioBuffer(buf), minSec)
-    if (out === buf) return url
-    if (url.startsWith("blob:")) URL.revokeObjectURL(url)
-    return URL.createObjectURL(encodeWav(out))
-  } catch {
-    return url
+    return await decode(await (await fetch(url)).arrayBuffer())
+  } finally {
+    revokeIfBlob(url)
   }
 }
 
+/** 장면 하나를 읽고, 자막 조각마다 말이 시작되는 시각을 잼. 앞뒤 무음과 긴 쉼은 자름 */
+async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings): Promise<{ url: string; cues: CaptionCue[] }> {
+  const chunks = splitCaption(scene.line)
+  const raw = await speak(speechText(chunks), voice)
+  const starts = captionStarts(raw.getChannelData(0), raw.sampleRate, chunks)
+  let buf: AudioBuffer
+  let at: number[]
+  if (starts) {
+    const ranges = trimRanges(raw)
+    buf = cutAudioBuffer(raw, ranges)
+    at = starts.map((t) => timeAfterTrim(ranges, t))
+  } else {
+    // 쉼표에서 안 쉬는 목소리: 조각마다 따로 읽혀 이어 붙이면 시각을 확실히 알 수 있음
+    const parts: AudioBuffer[] = []
+    for (const c of chunks) parts.push(trimAudioBuffer(await speak(c, voice)))
+    buf = new AudioBuffer({ length: parts.reduce((n, p) => n + p.length, 0), numberOfChannels: 1, sampleRate: raw.sampleRate })
+    at = []
+    let n = 0
+    for (const p of parts) {
+      buf.copyToChannel(p.getChannelData(0), 0, n)
+      if (n) at.push(n / buf.sampleRate + KEEP_SEC)
+      n += p.length
+    }
+  }
+  return {
+    url: URL.createObjectURL(encodeWav(padBuffer(buf, scene.sec ?? 0))),
+    cues: chunks.map((text, i) => ({ text, at: i ? Math.max(0, at[i - 1]! - CAPTION_LEAD_SEC) : 0 })),
+  }
+}
+
+export type VoiceProgress = { reading: number[]; done: number[] }
+
+/** 장면마다 목소리를 따로 만들어 이어 붙임 → 장면이 바뀌는 때와 목소리가 정확히 맞음 */
 export async function buildTravelAudio(
   variant: TravelScriptVariant,
   voice: TravelVoiceSettings,
-  onStatus?: (label: string) => void
+  onStatus?: (label: string, progress?: VoiceProgress) => void
 ): Promise<TravelAudio> {
   if (voice.voiceId === TRAVEL_NO_VOICE) return buildBgmOnlyAudio(variant, voice, onStatus)
-  const lineUrls: string[] = []
+  const { scenes } = variant
+  const urls: string[] = []
+  const cues: CaptionCue[][] = []
+  const reading = new Set<number>()
+  const done = new Set<number>()
+  const report = () =>
+    onStatus?.(`장면 ${done.size}/${scenes.length} 완성`, { reading: [...reading].sort((a, b) => a - b), done: [...done] })
+  let next = 0
+  let failed = false
+  const worker = async () => {
+    while (next < scenes.length && !failed) {
+      const i = next++
+      reading.add(i)
+      report()
+      try {
+        const made = await sceneVoice(scenes[i]!, voice)
+        urls[i] = made.url
+        cues[i] = made.cues
+      } catch (e) {
+        failed = true
+        throw e
+      }
+      reading.delete(i)
+      done.add(i)
+      report()
+    }
+  }
   try {
-    const { scenes } = variant
-    const groups = voiceGroups(scenes)
-    for (const [g, ids] of groups.entries()) {
-      onStatus?.(`문장 ${g + 1}/${groups.length} 음성 만드는 중`)
-      const lines = ids.map((i) => scenes[i]!.line.replace(/\s*\n\s*/g, " ").trim())
-      const text = lines.join(lineJoiner(lines.join("")))
-      const url = await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed })
-      lineUrls.push(await trimLineUrl(url, scenes[ids[0]!]!.sec))
-    }
+    const results = await Promise.allSettled(Array.from({ length: Math.min(VOICE_PARALLEL, scenes.length) }, worker))
+    const bad = results.find((r) => r.status === "rejected")
+    if (bad) throw bad.reason
     onStatus?.("하나로 합치는 중")
-    // 앞뒤 무음·문장 안 긴 쉼은 trimLineUrl 에서 이미 잘랐으니 다시 자르지 않음. 문장 사이도 바로 이어 붙임
-    const merged = await mergeAudioUrlsToWavBlobUrl(lineUrls, {
-      trimSilence: false,
-      interClipPadSec: 0,
-    })
-    let blob = merged.wavBlob
-    const bgmSrc = voicePreviewBgmSrc(voice.bgmId)
-    if (bgmSrc) {
-      onStatus?.("배경음 섞는 중")
-      const mixed = await mixTtsWithBgmWavBlobUrl(merged.blobUrl, bgmSrc, voice.bgmVolume)
-      blob = mixed.wavBlob
-      revokeIfBlob(mixed.blobUrl)
-    }
+    // 앞뒤 무음·문장 안 긴 쉼은 sceneVoice 에서 이미 잘랐으니 다시 자르지 않음. 장면 사이도 바로 이어 붙임
+    const merged = await mergeAudioUrlsToWavBlobUrl(urls, { trimSilence: false, interClipPadSec: 0 })
     revokeIfBlob(merged.blobUrl)
-
     let t = 0
-    const sceneTimes = merged.lineDurationsSec
-      .flatMap((d, g) => splitByChars(groups[g]!.map((i) => scenes[i]!.line), d))
-      .map((d) => {
-      const span: [number, number] = [t, t + d]
-      t += d
-      return span
-    })
-    return { blob, sceneTimes, durationSec: t, scriptKey: travelScriptKey(variant) }
+    const sceneTimes = merged.lineDurationsSec.map((d): [number, number] => [t, (t += d)])
+    const voiceBlob = merged.wavBlob
+    onStatus?.("배경음악 섞는 중")
+    const blob = await remixTravelBgm({ voiceBlob, durationSec: t }, voice)
+    return { blob, voiceBlob, sceneTimes, cues, durationSec: t, scriptKey: travelScriptKey(variant) }
   } finally {
-    lineUrls.forEach(revokeIfBlob)
+    urls.forEach(revokeIfBlob)
+  }
+}
+
+/** 장면 하나만 다시 읽어 끼워 넣음. 다른 장면의 목소리는 그대로, 뒤 장면 시각만 밀림 */
+export async function remakeSceneVoice(audio: TravelAudio, variant: TravelScriptVariant, voice: TravelVoiceSettings, index: number): Promise<TravelAudio> {
+  const lines = voicedLines(audio, variant)
+  if (!audio.voiceBlob || !lines) throw new Error("장면이 바뀌어서 전체 음성을 다시 만들어야 해요.")
+  const { url, cues } = await sceneVoice(variant.scenes[index]!, voice)
+  try {
+    const rate = 44100
+    const [old, clip] = await Promise.all([audio.voiceBlob.arrayBuffer().then(decode), fetch(url).then((r) => r.arrayBuffer()).then(decode)])
+    const [from, to] = audio.sceneTimes[index]!
+    const a = Math.round(from * rate)
+    const b = Math.min(old.length, Math.round(to * rate))
+    const out = new AudioBuffer({ length: old.length - (b - a) + clip.length, numberOfChannels: old.numberOfChannels, sampleRate: rate })
+    for (let c = 0; c < old.numberOfChannels; c += 1) {
+      const src = old.getChannelData(c)
+      const dst = out.getChannelData(c)
+      dst.set(src.subarray(0, a))
+      dst.set(clip.getChannelData(Math.min(c, clip.numberOfChannels - 1)), a)
+      dst.set(src.subarray(b), a + clip.length)
+    }
+    const shift = clip.duration - (to - from)
+    const sceneTimes = audio.sceneTimes.map(([s, e], i): [number, number] => (i < index ? [s, e] : i === index ? [s, e + shift] : [s + shift, e + shift]))
+    const durationSec = audio.durationSec + shift
+    const voiceBlob = encodeWav(out)
+    // 아직 안 고친 다른 장면은 옛 글로 남겨서 「대본이 바뀌었어요」가 계속 보이게
+    const scriptKey = travelScriptKey({ ...variant, scenes: variant.scenes.map((s, i) => (i === index ? s : { ...s, line: lines[i]! })) })
+    return { blob: await remixTravelBgm({ voiceBlob, durationSec }, voice), voiceBlob, sceneTimes, ...(audio.cues ? { cues: audio.cues.map((c, i) => (i === index ? cues : c)) } : {}), durationSec, scriptKey }
+  } finally {
+    revokeIfBlob(url)
   }
 }

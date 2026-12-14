@@ -32,7 +32,6 @@ import {
   type AutoBuildStageId,
   type SevenCutStageId,
 } from "@/lib/travel-shorts/auto-build";
-import { shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import {
   deleteTravelProject,
   listTravelProjects,
@@ -40,7 +39,6 @@ import {
   saveTravelProject,
 } from "@/lib/travel-shorts/store";
 import {
-  SEVEN_CUT_SIZE,
   TRAVEL_MAX_PHOTOS,
   TRAVEL_STEPS,
   newTravelProject,
@@ -52,13 +50,16 @@ import { TravelPhotosStep } from "./TravelPhotosStep";
 import { TravelPreviewStep } from "./TravelPreviewStep";
 import { TravelScriptStep } from "./TravelScriptStep";
 import { TravelVoiceStep } from "./TravelVoiceStep";
+import { TravelStage } from "./TravelStage";
 import { TravelTemplateStep } from "./TravelTemplateStep";
+import { useTravelClips } from "./use-travel-clips";
 import {
   ErrorNote,
   assertPhotoOpens,
   btnGhost,
   inputClass,
   isPhotoFile,
+  useBlobUrl,
 } from "./travel-ui";
 
 const AUTOSAVE_MS = 600;
@@ -75,7 +76,11 @@ function stepDone(project: TravelProject, step: TravelStep): boolean {
     case "script":
       return project.variants.length > 0;
     case "template":
-      return Boolean(project.audio) || project.step === "voice" || project.step === "preview";
+      return (
+        Boolean(project.audio) ||
+        project.step === "voice" ||
+        project.step === "preview"
+      );
     case "voice":
       return Boolean(project.audio);
     case "preview":
@@ -94,13 +99,7 @@ function relativeTime(ts: number): string {
 
 /** 프로젝트 카드 커버 — 첫 사진 */
 function Cover({ blob }: { blob?: Blob }) {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!blob) return setUrl("");
-    const next = URL.createObjectURL(blob);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [blob]);
+  const url = useBlobUrl(blob);
   if (!url) {
     return (
       <div className="flex h-full w-full items-center justify-center bg-[linear-gradient(135deg,#0a7c86_0%,#0e3a40_100%)]">
@@ -184,9 +183,6 @@ export default function TravelShoppingPage() {
     stage: SevenCutStageId;
     detail?: string;
   } | null>(null);
-  const [sevenAnimate, setSevenAnimate] = useState(false);
-  const [sevenVoice, setSevenVoice] = useState(false);
-  const [hasReplicate, setHasReplicate] = useState(false);
   const sevenInput = useRef<HTMLInputElement>(null);
   const stepNav = useRef<HTMLElement>(null);
   const openStep = project?.step;
@@ -218,7 +214,6 @@ export default function TravelShoppingPage() {
 
   useEffect(() => {
     void refreshList();
-    setHasReplicate(Boolean(shotformReplicateKey()));
   }, [refreshList]);
 
   /** 변경 후 잠깐 기다렸다가 저장 (타이핑마다 저장하지 않도록) */
@@ -243,6 +238,8 @@ export default function TravelShoppingPage() {
     );
   }, []);
 
+  const clips = useTravelClips(project, update);
+
   const goStep = (step: TravelStep) => update((p) => ({ ...p, step }));
 
   const create = async () => {
@@ -254,13 +251,13 @@ export default function TravelShoppingPage() {
 
   const buildFromLink = async () => {
     const url = linkUrl.trim();
-    if (!url || building) return;
+    if (!url || building || sevenBuilding) return;
     setError("");
     setNotice("");
     setBuilding({ stage: "import" });
     try {
       const result = await autoBuildFromCoupang(
-        newTravelProject("쿠팡 링크 숏폼"),
+        newTravelProject("링크 숏폼"),
         url,
         {
           onStage: (stage, detail) => setBuilding({ stage, detail }),
@@ -273,9 +270,7 @@ export default function TravelShoppingPage() {
       setNotice(result.error ?? "");
       setProject(result.project);
     } catch (e) {
-      setError(
-        e instanceof Error ? e.message : "쿠팡 링크를 불러오지 못했습니다.",
-      );
+      setError(e instanceof Error ? e.message : "링크를 불러오지 못했습니다.");
     } finally {
       setBuilding(null);
     }
@@ -294,7 +289,6 @@ export default function TravelShoppingPage() {
       const result = await autoBuildFromPhotos(
         newTravelProject("사진 7장 숏폼"),
         files,
-        { animate: sevenAnimate && hasReplicate, voice: sevenVoice },
         {
           onStage: (stage, detail) => setSevenBuilding({ stage, detail }),
           onProject: (p) => void saveTravelProject(p),
@@ -371,137 +365,123 @@ export default function TravelShoppingPage() {
             </Link>
           </div>
 
-          <header className="mt-10 md:mt-14">
-            <p className="text-sm font-bold text-[#0a7c86]">AI 여행쇼핑숏폼</p>
-            <h1 className="mt-3 text-[38px] font-black leading-[1.08] tracking-[-0.04em] sm:text-5xl md:text-[60px]">
-              숙소 사진만 올리면,
-              <br />
-              <span className="text-[#5c6170]">떠나고 싶어지는 숏폼.</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-[#5c6170]">
-              AI가 사진 순서와 대본, 배경음까지 맞춰 세로 영상으로 만들어요. 아직 숙소를
-              못 정했다면 아래 지도에서 다른 채널 반응이 터진 곳을 골라 보세요.
-            </p>
-          </header>
-
-          {/* 사진만 올리면 끝 — 물놀이 3 · 여기만의 공간 2 · 객실 2 */}
-          <section
-            aria-labelledby="seven-cut-title"
-            className="mt-10 rounded-[24px] border-2 border-[#0a7c86] bg-white p-6 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.28)] sm:p-8"
-          >
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative mt-6 overflow-hidden rounded-[28px] bg-[linear-gradient(155deg,#071a2f_0%,#0b4a5c_42%,#d9745c_82%,#ffc48a_100%)] px-5 pb-8 pt-9 text-white shadow-[0_40px_80px_-40px_rgba(7,26,47,0.8)] sm:px-9 sm:pt-12 lg:rounded-[36px]">
+            {/* 지는 해 */}
+            <span
+              aria-hidden
+              className="ts-move pointer-events-none absolute -bottom-40 right-[6%] h-[460px] w-[460px] rounded-full bg-[radial-gradient(circle,#ffe9b8_0%,#ffb36b_38%,rgba(255,140,96,0)_70%)] opacity-80"
+              style={{ animation: "ts-sun 7s ease-in-out infinite alternate" }}
+            />
+            <div className="relative grid items-center gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="min-w-0">
-                <h2
-                  id="seven-cut-title"
-                  className="text-2xl font-black tracking-[-0.03em]"
-                >
-                  사진 올려서 바로 만들기
-                </h2>
-                <p className="mt-1 text-sm leading-relaxed text-[#5c6170]">
-                  물놀이 3장 · 여기만의 공간 2장 · 객실 2장, 이렇게 {SEVEN_CUT_SIZE}장이면
-                  가장 좋아요. AI가 사진을 골라 물놀이 장면부터 배치하고, 짧게 끊기는
-                  자막 대본 3가지와 배경음까지 넣어 20초 영상으로 만들어요.
-                </p>
-                <label
-                  className={`mt-3 flex flex-wrap items-center gap-x-2 text-sm ${hasReplicate ? "text-[#2a2e38]" : "text-[#9aa0ad]"}`}
-                >
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#0a7c86]"
-                    checked={sevenAnimate && hasReplicate}
-                    disabled={!hasReplicate || sevenBuilding !== null}
-                    onChange={(e) => setSevenAnimate(e.target.checked)}
-                  />
-                  사진을 움직이는 AI 영상으로 만들기
-                  <span className="text-xs text-[#5c6170]">
-                    {hasReplicate
-                      ? "· Replicate 요금이 장마다 나가요, 장당 1~2분"
-                      : "· 숏폼 홈 → 설정에서 Replicate 키를 넣으면 켤 수 있어요"}
-                  </span>
-                </label>
-                <label className="mt-2 flex flex-wrap items-center gap-x-2 text-sm text-[#2a2e38]">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-[#0a7c86]"
-                    checked={sevenVoice}
-                    disabled={sevenBuilding !== null}
-                    onChange={(e) => setSevenVoice(e.target.checked)}
-                  />
-                  AI 목소리 넣기
-                  <span className="text-xs text-[#5c6170]">
-                    · 끄면 인스타 여행 릴스 대부분처럼 배경음과 자막만
-                  </span>
-                </label>
-              </div>
-              <input
-                ref={sevenInput}
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                aria-label="숙소 사진 선택"
-                onChange={(e) => void buildFromPhotos(e.target.files)}
-              />
-              <Button
-                type="button"
-                disabled={building !== null || sevenBuilding !== null}
-                onClick={() => sevenInput.current?.click()}
-                className="h-14 shrink-0 rounded-2xl bg-[#0a7c86] px-7 text-base font-black text-white hover:bg-[#086a73]"
-              >
-                {sevenBuilding ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <ImagePlus className="mr-2 h-4 w-4" aria-hidden />
-                )}
-                {sevenBuilding ? "만드는 중" : "사진 골라서 만들기"}
-              </Button>
-            </div>
-            {sevenBuilding ? (
-              <StageList
-                stages={SEVEN_CUT_STAGES}
-                current={sevenBuilding.stage}
-                detail={sevenBuilding.detail}
-              />
-            ) : null}
-          </section>
+                <header>
+                  <p className="text-sm font-bold text-[#9fe9e4]">
+                    AI 여행쇼핑숏폼
+                  </p>
+                  <h1 className="mt-3 text-[38px] font-black leading-[1.08] tracking-[-0.04em] sm:text-5xl xl:text-[58px]">
+                    숙소 링크 하나면,
+                    <br />
+                    떠나고 싶어지는 숏폼.
+                  </h1>
+                  <p className="mt-5 max-w-md text-base leading-relaxed text-white/85">
+                    AI가 사진을 고르고 대본과 목소리까지 맞춰 세로 영상으로
+                    만들어요.
+                  </p>
+                </header>
 
-          {/* 보조: 쿠팡 링크가 이미 있으면 자동으로 끝까지 */}
-          <div className="mt-4 rounded-2xl border border-[#e3e6ec] bg-white/60 p-3 sm:pl-5">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <span className="shrink-0 text-sm font-semibold text-[#2a2e38]">
-                쿠팡 링크로 자동 완성
-              </span>
-              <Input
-                id="travel-link"
-                value={linkUrl}
-                disabled={building !== null}
-                onChange={(e) => setLinkUrl(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && void buildFromLink()}
-                className={`${inputClass} mt-0`}
-                placeholder="https://trip.coupang.com/tp/products/... (사진·대본·음성까지 한 번에)"
-                aria-label="쿠팡 트래블 링크"
-              />
-              <Button
-                type="button"
-                disabled={building !== null || !linkUrl.trim()}
-                onClick={() => void buildFromLink()}
-                className={`${btnGhost} shrink-0`}
-              >
-                {building ? (
-                  <Loader2 className="mr-1 h-4 w-4 animate-spin motion-reduce:animate-none" />
-                ) : (
-                  <Link2 className="mr-1 h-4 w-4" />
-                )}
-                {building ? "만드는 중" : "자동으로 만들기"}
-              </Button>
+                {/* 링크 하나로 끝까지. 링크가 없으면 내 사진으로 */}
+                <section
+                  aria-labelledby="travel-link-title"
+                  className="mt-7 rounded-[24px] bg-white p-5 text-[#0e1016] shadow-[0_30px_60px_-30px_rgba(3,10,25,0.7)] sm:p-6"
+                >
+                  <h2
+                    id="travel-link-title"
+                    className="text-xl font-black tracking-[-0.03em]"
+                  >
+                    링크로 자동 완성
+                  </h2>
+                  <p className="mt-1 text-sm leading-relaxed text-[#5c6170]">
+                    쿠팡트래블 숙소 링크를 넣으면 사진, 대본, 목소리까지 한
+                    번에 만들어요.
+                  </p>
+                  <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                    <Input
+                      id="travel-link"
+                      value={linkUrl}
+                      disabled={building !== null || sevenBuilding !== null}
+                      onChange={(e) => setLinkUrl(e.target.value)}
+                      onKeyDown={(e) =>
+                        e.key === "Enter" && void buildFromLink()
+                      }
+                      className={`${inputClass} mt-0 h-14 text-base md:text-base`}
+                      placeholder="쿠팡트래블 링크를 붙여 넣으세요"
+                      aria-label="숙소 링크"
+                    />
+                    <Button
+                      type="button"
+                      disabled={
+                        building !== null ||
+                        sevenBuilding !== null ||
+                        !linkUrl.trim()
+                      }
+                      onClick={() => void buildFromLink()}
+                      className={`h-14 shrink-0 rounded-2xl bg-[#0a7c86] px-7 text-base font-black text-white hover:bg-[#086a73] ${focusRing}`}
+                    >
+                      {building ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                      ) : (
+                        <Link2 className="mr-2 h-4 w-4" aria-hidden />
+                      )}
+                      {building ? "만드는 중" : "자동으로 만들기"}
+                    </Button>
+                  </div>
+                  {building ? (
+                    <StageList
+                      stages={AUTO_BUILD_STAGES}
+                      current={building.stage}
+                      detail={building.detail}
+                    />
+                  ) : null}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[#eceef3] pt-4 text-sm text-[#5c6170]">
+                    링크가 없나요?
+                    <input
+                      ref={sevenInput}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      aria-label="숙소 사진 선택"
+                      onChange={(e) => void buildFromPhotos(e.target.files)}
+                    />
+                    <Button
+                      type="button"
+                      disabled={building !== null || sevenBuilding !== null}
+                      onClick={() => sevenInput.current?.click()}
+                      className={btnGhost}
+                    >
+                      {sevenBuilding ? (
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin motion-reduce:animate-none" />
+                      ) : (
+                        <ImagePlus className="mr-1.5 h-4 w-4" aria-hidden />
+                      )}
+                      {sevenBuilding ? "만드는 중" : "내 사진으로 만들기"}
+                    </Button>
+                    <span>
+                      물놀이 3장, 특별한 공간 2장, 객실 2장이면 가장 좋아요.
+                    </span>
+                  </div>
+                  {sevenBuilding ? (
+                    <StageList
+                      stages={SEVEN_CUT_STAGES}
+                      current={sevenBuilding.stage}
+                      detail={sevenBuilding.detail}
+                    />
+                  ) : null}
+                </section>
+              </div>
+              <TravelStage />
             </div>
-              {building ? (
-                <StageList
-                  stages={AUTO_BUILD_STAGES}
-                  current={building.stage}
-                  detail={building.detail}
-                />
-              ) : null}
           </div>
 
           <ErrorNote message={error} />
@@ -527,7 +507,10 @@ export default function TravelShoppingPage() {
                   </p>
                 </div>
                 <div className="relative mb-3 flex-1 border-t-2 border-dashed border-[#d5d9e1]">
-                  <Plane className="absolute -top-[11px] left-1/2 h-5 w-5 -translate-x-1/2 rotate-45 bg-white text-[#0a7c86]" />
+                  <Plane
+                    className="ts-move absolute -top-[11px] left-1/2 h-5 w-5 -translate-x-1/2 rotate-45 bg-white text-[#0a7c86]"
+                    style={{ animation: "ts-route 5s ease-in-out infinite" }}
+                  />
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-semibold text-[#9aa0ad]">도착</p>
@@ -555,8 +538,8 @@ export default function TravelShoppingPage() {
                 placeholder="예: 12월 강원 풀빌라 숏폼"
               />
               <p className="mt-3 text-sm text-[#5c6170]">
-                만들면 바로 1단계 숙소 지도가 열려요. 숙소를 고른 뒤 사진·대본·목소리
-                순서로 이어 갑니다.
+                만들면 바로 1단계 숙소 지도가 열려요. 숙소를 고른 뒤
+                사진·대본·목소리 순서로 이어 갑니다.
               </p>
             </div>
 
@@ -588,7 +571,10 @@ export default function TravelShoppingPage() {
                 onClick={() => void create()}
                 className={`h-14 w-full rounded-2xl bg-white text-base font-black text-[#0e1016] hover:bg-[#f0f7f8] disabled:bg-white/80 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/50`}
               >
-                <PlaneTakeoff className="mr-2 h-5 w-5 text-[#0a7c86]" aria-hidden />
+                <PlaneTakeoff
+                  className="mr-2 h-5 w-5 text-[#0a7c86]"
+                  aria-hidden
+                />
                 프로젝트 만들기
               </Button>
             </div>
@@ -640,7 +626,8 @@ export default function TravelShoppingPage() {
                   아직 떠난 여행이 없어요
                 </p>
                 <p className="mt-1 text-sm text-[#5c6170]">
-                  위에서 사진을 올리거나 지도에서 시작하면 첫 숏폼이 여기에 쌓입니다.
+                  위에서 사진을 올리거나 지도에서 시작하면 첫 숏폼이 여기에
+                  쌓입니다.
                 </p>
               </div>
             ) : (
@@ -911,9 +898,11 @@ export default function TravelShoppingPage() {
           </p>
         ) : null}
         {project.step === "info" ? <TravelInfoStep {...stepProps} /> : null}
-        {project.step === "photos" ? <TravelPhotosStep {...stepProps} /> : null}
+        {project.step === "photos" ? <TravelPhotosStep {...stepProps} clips={clips} /> : null}
         {project.step === "script" ? <TravelScriptStep {...stepProps} /> : null}
-        {project.step === "template" ? <TravelTemplateStep {...stepProps} /> : null}
+        {project.step === "template" ? (
+          <TravelTemplateStep {...stepProps} />
+        ) : null}
         {project.step === "voice" ? <TravelVoiceStep {...stepProps} /> : null}
         {project.step === "preview" ? (
           <TravelPreviewStep

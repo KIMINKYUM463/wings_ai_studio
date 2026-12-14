@@ -164,6 +164,18 @@ export function usePhotoUrls(photos: TravelPhoto[]): Map<string, string> {
   return urls;
 }
 
+/** 파일 주소. 만들기와 지우기를 한 effect 에 둬야 화면이 다시 붙을 때 지워진 주소가 남지 않음 */
+export function useBlobUrl(blob: Blob | undefined): string {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!blob) return setUrl("");
+    const next = URL.createObjectURL(blob);
+    setUrl(next);
+    return () => URL.revokeObjectURL(next);
+  }, [blob]);
+  return url;
+}
+
 export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

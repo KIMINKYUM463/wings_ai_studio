@@ -12,22 +12,16 @@ import {
   Music,
   Pause,
   Play,
-  Sparkles,
+  SkipBack,
   Video,
   Maximize2,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { TRAVEL_AFFILIATE_DISCLOSURE, translateReviewNote, writeTravelMotionPrompts } from "@/lib/travel-shorts/ai-client";
-import { travelFixText } from "@/lib/travel-shorts/review-fixes";
-import { TravelClipReview } from "./TravelClipReview";
+import { TRAVEL_AFFILIATE_DISCLOSURE } from "@/lib/travel-shorts/ai-client";
+import { PostEditor } from "./PostEditor";
 import { renderTravelInCloud } from "@/lib/travel-shorts/cloud-render";
-import {
-  REPLICATE_KEY_MISSING,
-  animateTravelPhotos,
-  shotformReplicateKey,
-} from "@/lib/travel-shorts/animate";
 import {
   TRAVEL_CANVAS_H,
   TRAVEL_CANVAS_W,
@@ -42,20 +36,23 @@ import {
   prepareTravelSfx,
   recordTravelVideo,
   sceneIndexAt,
+  travelCaptionStroke,
   travelCaptionY,
   travelEnding,
   type TravelFrameInput,
   type TravelTimeline,
 } from "@/lib/travel-shorts/render";
+import { ctaPinned } from "@/lib/travel-shorts/cta";
 import { getTravelLang } from "@/lib/travel-shorts/langs";
 import { travelSfxPlan } from "@/lib/travel-shorts/sfx-plan";
 import {
   DEFAULT_TRAVEL_STYLE,
   TRAVEL_CAPTION_SCALE,
+  TRAVEL_CAPTION_STROKE,
   TRAVEL_CAPTION_Y,
   TRAVEL_FONTS,
-  TRAVEL_LOOKS,
   TRAVEL_MAX_HASHTAGS,
+  TRAVEL_NO_VOICE,
   selectedTravelScript,
   travelScriptKey,
   type TravelStyle,
@@ -70,19 +67,22 @@ import {
   downloadBlob,
   inputClass,
   labelClass,
+  useBlobUrl,
   type TravelStepProps,
 } from "./travel-ui";
 import { CoverPanel } from "./CoverPanel";
-import { EndingEditor } from "./EndingEditor";
 import { useTravelDepth } from "./useTravelDepth";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
 import { SfxPicker } from "./SfxPicker";
 import { TravelLocalizePanel } from "./TravelLocalizePanel";
+import { templateOf } from "@/lib/travel-shorts/templates";
+import { TravelFxPanel } from "./TravelFxPanel";
+import { TravelBgmPanel } from "./TravelBgmPanel";
 import { TravelSfxPanel } from "./TravelSfxPanel";
 import { TravelTimelineBar } from "./TravelTimelineBar";
 
 const PREVIEW_W = 360;
-const EDIT_TABS = ["장면", "효과음", "자막 스타일", "썸네일", "움직이는 영상", "업로드", "해외버전"] as const;
+const EDIT_TABS = ["장면", "배경음악", "효과음", "화면 효과", "자막 스타일", "썸네일", "입체 카메라", "업로드", "해외버전"] as const;
 type EditTab = (typeof EDIT_TABS)[number];
 /** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
 const CAPTION_SHOWN_SEC = 0.5;
@@ -147,6 +147,8 @@ export function TravelPreviewStep({
   /** 멈춘 화면에서 클립 탐색(seek)이 끝나면 다시 그리기 위한 신호 */
   const [seekTick, setSeekTick] = useState(0);
   const style = project.style ?? DEFAULT_TRAVEL_STYLE;
+  const template = templateOf(style);
+  const captionStroke = travelCaptionStroke(style);
   const patchStyle = (next: Partial<TravelStyle>) =>
     update((p) => ({
       ...p,
@@ -192,7 +194,6 @@ export function TravelPreviewStep({
       setCoverFontTick((n) => n + 1);
     });
   }, [style.look, style.font, style.coverFont]);
-  const [animating, setAnimating] = useState("");
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const patchCaption = (next: Partial<TravelStyle>) => {
@@ -253,19 +254,12 @@ export function TravelPreviewStep({
     };
   }, [videoKey]);
 
-  const audioUrl = useMemo(
-    () => (audio ? URL.createObjectURL(audio.blob) : ""),
-    [audio],
-  );
-  useEffect(
-    () => () => (audioUrl ? URL.revokeObjectURL(audioUrl) : undefined),
-    [audioUrl],
-  );
+  const audioUrl = useBlobUrl(audio?.blob);
 
   const timeline: TravelTimeline | null = useMemo(() => {
     if (!variant) return null;
     return audio
-      ? { scenes: audio.sceneTimes, durationSec: audio.durationSec }
+      ? { scenes: audio.sceneTimes, cues: audio.cues, durationSec: audio.durationSec }
       : estimateTravelTimeline(variant);
   }, [variant, audio]);
 
@@ -455,82 +449,6 @@ export function TravelPreviewStep({
         variant.scenes.some((s) => s.photoId === p.id),
       )
     : [];
-  const clipCount = usedPhotos.filter((p) => p.video).length;
-
-  /** @param redo 검수에서 「다시 만들기」 표시한 클립만 고칠 점을 붙여 다시 만듦 */
-  const animatePhotos = async (redo = false) => {
-    if (!variant || !timeline) return;
-    if (!shotformReplicateKey()) return setError(REPLICATE_KEY_MISSING);
-    setError("");
-    setPlaying(false);
-    const redoPhotos = usedPhotos.filter((p) => p.video && p.review?.redo);
-    const extraById = new Map<string, string>();
-    if (redo) {
-      setAnimating("고칠 점 정리 중");
-      for (const p of redoPhotos) {
-        const note = await translateReviewNote(p.review?.note ?? "");
-        extraById.set(p.id, [travelFixText(p.review?.fixes), note].filter(Boolean).join(" "));
-      }
-    }
-    let targets = redo ? redoPhotos.map((ph) => ({ ...ph, video: undefined })) : usedPhotos;
-    if (!redo) {
-      // maystudio: 대본 줄과 사진을 같이 보고 사진마다 움직임 한 줄 (카메라 이동을 영상 전체에 섞음)
-      setAnimating("움직임 정하는 중");
-      const prompts = await writeTravelMotionPrompts(usedPhotos.filter((p) => !p.video), variant);
-      if (prompts.size) {
-        targets = targets.map((ph) => (prompts.has(ph.id) ? { ...ph, motionPrompt: prompts.get(ph.id) } : ph));
-        update((p) => ({
-          ...p,
-          photos: p.photos.map((ph) => (prompts.has(ph.id) ? { ...ph, motionPrompt: prompts.get(ph.id) } : ph)),
-        }));
-      }
-    }
-    const total = targets.filter((p) => !p.video).length;
-    let finished = 0;
-    setAnimating(`0/${total}`);
-    const sceneSec = new Map(
-      variant.scenes.map((s, i) => {
-        const [start, end] = timeline.scenes[i] ?? [0, 4];
-        return [s.photoId, end - start] as const;
-      }),
-    );
-    try {
-      const { failed } = await animateTravelPhotos(
-        targets,
-        sceneSec,
-        (photoId, video) => {
-          finished += 1;
-          setAnimating(`${finished}/${total}`);
-          update((p) => ({
-            ...p,
-            photos: p.photos.map((ph) =>
-              ph.id === photoId
-                ? {
-                    ...ph,
-                    video,
-                    clipVersion: (ph.clipVersion ?? 1) + (redo ? 1 : 0),
-                    review: redo ? undefined : ph.review,
-                  }
-                : ph,
-            ),
-          }));
-        },
-        Boolean(project.animatePeople),
-        extraById,
-      );
-      if (failed.length)
-        setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
-    } finally {
-      setAnimating("");
-    }
-  };
-
-  const clearClips = () =>
-    update((p) => ({
-      ...p,
-      photos: p.photos.map(({ video: _video, ...ph }) => ph),
-    }));
-
   const exportThumbnail = () => {
     if (!frameInput) return;
     const canvas = document.createElement("canvas");
@@ -598,7 +516,7 @@ export function TravelPreviewStep({
     .filter(Boolean)
     .join("\n\n");
   const keyword = pub?.commentKeyword.trim() || "링크";
-  const pinnedComment = lang?.pinned(keyword) ?? `📌 숙소 정보는 댓글에 '${keyword}' 남기면 DM으로 보내드려요! (광고·제휴 링크 포함)`;
+  const pinnedComment = lang?.pinned(keyword) ?? ctaPinned(project, keyword);
   const dmReply = project.info.bookingUrl.trim()
     ? [
         lang?.dm ?? `안녕하세요! 영상 속 숙소는 ${project.info.placeName.trim() || "여기"}예요 👇`,
@@ -665,6 +583,11 @@ export function TravelPreviewStep({
     // 휴대폰에서는 미리보기가 화면 위로 벗어나 있음 (다 보이면 움직이지 않음)
     if (!stay) canvasRef.current?.scrollIntoView({ block: "nearest" });
   };
+  /** 재생 중이면 처음부터 이어서 재생 */
+  const toStart = () => {
+    seek(0, true);
+    if (playing) window.setTimeout(() => setPlaying(true), 0);
+  };
 
   const controls = (
     <div
@@ -685,6 +608,16 @@ export function TravelPreviewStep({
           <Play className="h-4 w-4" />
         )}
       </Button>
+      <button
+        type="button"
+        disabled={!frameInput || exporting !== null}
+        onClick={toStart}
+        aria-label="맨 앞으로"
+        title="맨 앞으로"
+        className="-ml-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#0e1016] hover:bg-[#f0f2f5] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 disabled:opacity-40"
+      >
+        <SkipBack className="h-5 w-5" aria-hidden />
+      </button>
       <input
         type="range"
         min={0}
@@ -783,6 +716,14 @@ export function TravelPreviewStep({
               됩니다.
             </p>
           ) : null}
+          {audio && !audio.cues && project.voice.voiceId !== TRAVEL_NO_VOICE ? (
+            <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#f0dcae] bg-[#fdf8ec] px-4 py-3 text-sm text-[#7a5410]">
+              <p className="min-w-0 flex-1 break-keep">예전에 만든 목소리라 자막 시각이 어림이에요. 목소리를 다시 만들면 말과 자막이 딱 맞아요.</p>
+              <Button type="button" variant="outline" className={btnGhost} onClick={() => update((p) => ({ ...p, step: "voice" }))}>
+                음성 단계로
+              </Button>
+            </div>
+          ) : null}
           <ErrorNote message={error} />
       </section>
 
@@ -857,6 +798,8 @@ export function TravelPreviewStep({
               ))}
             </div>
             <div
+              // 탭을 바꾸면 맨 위부터 보이게
+              key={tab}
               data-tab-scroll
               role="tabpanel"
               aria-label={tab}
@@ -868,12 +811,20 @@ export function TravelPreviewStep({
                   variant={variant}
                   frameInput={frameInput}
                   fontTick={coverFontTick}
-                  disabled={exporting !== null || cloud !== null || !!animating}
+                  disabled={exporting !== null || cloud !== null}
                   update={update}
                   onSeek={seek}
                   current={current}
                   playing={playing}
                   onSfx={setSfxAt}
+                />
+              ) : null}
+              {tab === "배경음악" ? (
+                <TravelBgmPanel
+                  project={project}
+                  update={update}
+                  disabled={exporting !== null || cloud !== null}
+                  onMixed={() => setPlaying(false)}
                 />
               ) : null}
               {tab === "효과음" ? (
@@ -890,43 +841,35 @@ export function TravelPreviewStep({
                   onSeek={(sec) => seek(sec, true)}
                 />
               ) : null}
+              {tab === "화면 효과" ? (
+                <TravelFxPanel
+                  style={style}
+                  disabled={exporting !== null || cloud !== null}
+                  onChange={patchStyle}
+                  onPlay={() => {
+                    seek(Math.max(0, (timeline?.scenes[1]?.[0] ?? 0) - 0.8));
+                    window.setTimeout(() => setPlaying(true), 0);
+                  }}
+                />
+              ) : null}
               {tab === "자막 스타일" ? (
         <StepCard
           title="자막 스타일"
-          description="스타일을 고르면 한 번에 바뀌고, 글꼴·자막 크기·위치·색은 아래에서 따로 고칠 수 있어요. 미리보기에 바로 보여요."
+          description="4단계에서 고른 템플릿은 그대로 두고 글꼴, 자막 크기, 높이, 색만 바꿔요."
         >
-          <p className={labelClass} id="style-band">
-            화면 틀
-          </p>
-          <div className="mt-2 grid grid-cols-3 gap-2" role="group" aria-labelledby="style-band">
-            {([
-              [undefined, "꽉 찬 화면"],
-              ["black", "검정 여백 + 제목"],
-              ["white", "흰 여백 + 제목"],
-            ] as const).map(([band, label]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => patchCaption({ band })}
-                aria-pressed={style.band === band}
-                className={`flex flex-col items-center gap-2 rounded-2xl border-2 px-2 py-3 text-center text-[15px] font-bold text-[#0e1016] transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
-                  style.band === band ? "border-[#0a7c86] bg-[#eef7f8]" : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
-                }`}
-              >
-                {frameInput ? (
-                  <FrameThumb
-                    input={{ ...frameInput, style: { ...style, band } }}
-                    at={CAPTION_SHOWN_SEC}
-                    fontTick={coverFontTick}
-                    label=""
-                    className="block w-[72px] rounded-lg border border-[#e3e6ec]"
-                  />
-                ) : null}
-                {label}
-              </button>
-            ))}
+          <div className="flex items-center gap-4 rounded-2xl bg-[#f4f6f9] p-3.5">
+            {frameInput ? (
+              <FrameThumb input={frameInput} at={CAPTION_SHOWN_SEC} fontTick={coverFontTick} label="" className="block w-[60px] shrink-0 rounded-lg" />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] text-[#5c6170]">고른 템플릿</p>
+              <p className="text-[17px] font-bold text-[#0e1016]">{template?.label ?? "직접 고친 디자인"}</p>
+            </div>
+            <Button type="button" variant="outline" className={`${btnGhost} shrink-0`} onClick={() => update((p) => ({ ...p, step: "template" }))}>
+              템플릿 바꾸기
+            </Button>
           </div>
-          {style.band ? (
+          {(style.frame ? !style.frame.startsWith("say") : style.band) ? (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               {([0, 1] as const).map((row) => (
                 <label key={row} className={labelClass}>
@@ -951,41 +894,22 @@ export function TravelPreviewStep({
             </div>
           ) : null}
 
-          <p className={`mb-2 mt-5 ${labelClass}`}>자막 스타일</p>
-          <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="채널 스타일">
-            {TRAVEL_LOOKS.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                onClick={() => patchStyle({ look: l.id })}
-                aria-pressed={style.look === l.id}
-                className={`rounded-2xl border-2 px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
-                  style.look === l.id
-                    ? "border-[#0a7c86] bg-[#eef7f8]"
-                    : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
-                }`}
-              >
-                <span className="block text-[15px] font-bold text-[#0e1016]">{l.label}</span>
-                <span className="mt-0.5 block text-[13px] text-[#5c6170]">{l.description}</span>
-              </button>
-            ))}
-          </div>
-
           <div className="flex gap-3">
             <div className="min-w-0 flex-1">
               <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
                 <p className={labelClass} id="style-font">
                   글꼴
                 </p>
-                {style.font || style.captionScale || style.captionY || style.captionColor ? (
+                {style.font !== template?.style.font || style.captionScale || style.captionY || style.captionStroke !== undefined || style.captionColor ? (
                   <button
                     type="button"
                     className={chipClass(false)}
                     onClick={() =>
                       patchCaption({
-                        font: undefined,
+                        font: template?.style.font,
                         captionScale: undefined,
                         captionY: undefined,
+                        captionStroke: undefined,
                         captionColor: undefined,
                       })
                     }
@@ -995,7 +919,7 @@ export function TravelPreviewStep({
                 ) : null}
               </div>
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-font">
-                {[{ id: undefined, label: "스타일 기본" }, ...TRAVEL_FONTS].map((f) => (
+                {[{ id: template?.style.font, label: "템플릿 기본" }, ...TRAVEL_FONTS.filter((f) => f.id !== template?.style.font)].map((f) => (
                   <button
                     key={f.label}
                     type="button"
@@ -1033,6 +957,20 @@ export function TravelPreviewStep({
                     className="mt-1 h-11 w-full accent-[#0a7c86]"
                   />
                 </label>
+                {captionStroke !== null ? (
+                  <label className={`block ${labelClass}`}>
+                    자막 테두리 굵기 {captionStroke || "없음"}
+                    <input
+                      type="range"
+                      min={TRAVEL_CAPTION_STROKE.min}
+                      max={TRAVEL_CAPTION_STROKE.max}
+                      step={1}
+                      value={captionStroke}
+                      onChange={(e) => patchCaption({ captionStroke: Number(e.target.value) })}
+                      className="mt-1 h-11 w-full accent-[#0a7c86]"
+                    />
+                  </label>
+                ) : null}
               </div>
 
               <p className={`mt-5 ${labelClass}`} id="style-caption-color">
@@ -1040,7 +978,7 @@ export function TravelPreviewStep({
               </p>
               <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-caption-color">
                 {[
-                  [undefined, "스타일 기본"],
+                  [undefined, "템플릿 기본"],
                   ["#ffffff", "흰색"],
                   ["#ffe14d", "노랑"],
                   ["#7ef0d8", "민트"],
@@ -1086,11 +1024,11 @@ export function TravelPreviewStep({
           </div>
 
           <p className={`mt-5 ${labelClass}`} id="style-accent">
-            강조 색 (상단 둘째 줄)
+            제목 둘째 줄 색
           </p>
           <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="style-accent">
             {[
-              ["", "스타일 기본"],
+              [template?.style.accent ?? "", "템플릿 기본"],
               ["#ffe14d", "노랑"],
               ["#7ef0d8", "민트"],
               ["#ff8fb1", "핑크"],
@@ -1114,10 +1052,6 @@ export function TravelPreviewStep({
                 {label}
               </button>
             ))}
-          </div>
-
-          <div className="mt-5">
-            <EndingEditor project={project} update={update} />
           </div>
 
           <label htmlFor="style-handle" className={`mt-5 block ${labelClass}`}>
@@ -1157,7 +1091,7 @@ export function TravelPreviewStep({
           </div>
         </StepCard>
               ) : null}
-              {tab === "움직이는 영상" ? (
+              {tab === "입체 카메라" ? (
         <>
         <StepCard
           title="입체 카메라"
@@ -1190,84 +1124,17 @@ export function TravelPreviewStep({
           ) : null}
         </StepCard>
         <StepCard
-          title="AI 영상으로 바꾸기 (유료)"
-          description="사진을 AI로 몇 초짜리 영상으로 바꿔요. 물결·커튼·구름처럼 장면에 있는 것만 자연스럽게 움직입니다."
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              disabled={
-                !!animating ||
-                exporting !== null ||
-                clipCount === usedPhotos.length
-              }
-              onClick={() => void animatePhotos()}
-              className={btnInk}
-            >
-              {animating ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
-              ) : (
-                <Sparkles className="mr-2 h-4 w-4" />
-              )}
-              {animating
-                ? `영상 만드는 중 ${animating}`
-                : clipCount === usedPhotos.length
-                  ? "모든 장면이 영상이에요"
-                  : clipCount > 0
-                    ? `남은 ${usedPhotos.length - clipCount}장 영상으로`
-                    : `사진 ${usedPhotos.length}장 모두 영상으로`}
+          title="AI 영상 (유료)"
+          description="사진을 AI 영상으로 바꾸는 일은 사진 단계에서 해요. 만든 영상은 여기 미리보기에 바로 나와요."
+          actions={
+            <Button type="button" variant="outline" className={btnGhost} onClick={() => update((p) => ({ ...p, step: "photos" }))}>
+              사진 단계로
             </Button>
-            {clipCount > 0 && !animating ? (
-              <Button
-                type="button"
-                variant="outline"
-                className={btnGhost}
-                onClick={clearClips}
-              >
-                사진으로 되돌리기
-              </Button>
-            ) : null}
-            <span className="text-sm text-[#5c6170]">
-              영상 {clipCount}/{usedPhotos.length}장 · Replicate 유료(장당 수 초
-              분량) · 1장에 1~2분
-            </span>
-          </div>
-          <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
-            <input
-              type="checkbox"
-              checked={Boolean(project.animatePeople)}
-              onChange={(e) =>
-                update((p) => ({ ...p, animatePeople: e.target.checked }))
-              }
-              className="mt-0.5 h-5 w-5 shrink-0 accent-[#0a7c86]"
-            />
-            <span>
-              사람 등장 연출 (커플·가족 뒷모습, 물에 손 담그는 1인칭)
-              <span className="mt-0.5 block text-[13px] text-[#5c6170]">
-                다음에 만드는 영상부터 적용돼요. 인스타에 올릴 때 &apos;AI 정보&apos;
-                표시를 켜 주세요.
-              </span>
-            </span>
-          </label>
-          <TravelClipReview
-            photos={usedPhotos}
-            busy={!!animating || exporting !== null}
-            onReview={(photoId, review) =>
-              update((p) => ({
-                ...p,
-                photos: p.photos.map((ph) => (ph.id === photoId ? { ...ph, review } : ph)),
-              }))
-            }
-            onDrop={(photoId) =>
-              update((p) => ({
-                ...p,
-                photos: p.photos.map((ph) =>
-                  ph.id === photoId ? { ...ph, video: undefined, review: undefined } : ph,
-                ),
-              }))
-            }
-            onRedo={() => void animatePhotos(true)}
-          />
+          }
+        >
+          <p className="text-[15px] text-[#3a4050]">
+            영상 {usedPhotos.filter((p) => p.video).length}개, 사진 {usedPhotos.filter((p) => !p.video).length}장을 쓰고 있어요.
+          </p>
         </StepCard>
         </>
               ) : null}
@@ -1388,15 +1255,23 @@ export function TravelPreviewStep({
         </StepCard>
 
         <StepCard
-          title="업로드 패키지"
-          description="릴스·쇼츠에 그대로 붙여 넣으세요."
+          title="인스타에 올릴 글"
+          description="영상을 저장한 뒤, 아래 글을 복사해 붙여 넣으세요."
         >
           <div className="space-y-3">
             {pub?.titles.map((title, i) => (
               <CopyBlock key={title} label={`제목 ${i + 1}`} text={title} />
             ))}
+            {pub ? (
+              <PostEditor
+                publish={pub}
+                onChange={(next) =>
+                  update((p) => (p.publish ? { ...p, publish: { ...p.publish, ...next } } : p))
+                }
+              />
+            ) : null}
             <CopyBlock
-              label="게시글 (본문 + 해시태그 + 제휴 고지)"
+              label="올릴 글 전체 (본문, 해시태그, 광고 표시)"
               text={postText}
             />
             <CopyBlock label="고정 댓글" text={pinnedComment} />

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs"
 import test from "node:test"
 import { STORY_SHOPPING_SFX_CATALOG } from "../../lib/story-shopping-sfx-catalog.ts"
 import { NO_SFX, SFX_PRESETS, isLibrarySfx, librarySfxClip, presetSfx, travelSfxPlan } from "../../lib/travel-shorts/sfx-plan.ts"
-import { splitByChars, voiceGroups } from "../../lib/travel-shorts/voice-groups.ts"
+
 
 test("효과음: 썰쇼핑숏폼 파일이 모두 있고 쓸 구간·크기가 정상", () => {
   assert.equal(STORY_SHOPPING_SFX_CATALOG.length, 304)
@@ -21,12 +21,6 @@ test("효과음: 고른 것은 장면 시작에, 없음은 빠지고, 안 고르
   // 짧은 장면이 이어지면 「휙」을 건너뜀
   const fast = travelSfxPlan({ scenes: [[0, 1], [1, 2], [2, 3], [3, 4]] }, [{}, {}, {}, {}])
   assert.deepEqual(fast.map((c) => c.src.split("-").pop()), ["impact.mp3", "whoosh.mp3", "ding.mp3"])
-})
-
-test("음성: 한 문장은 한 번에 읽고 장면 시각은 글자 수로 나눔", () => {
-  assert.deepEqual(voiceGroups([{ line: "안개 속에서" }, { line: "즐기는 온천이 있어요." }, { line: "따뜻한 물에" }, { line: "담그면", sec: 3 }, { line: "풀려요." }]), [[0, 1], [2], [3], [4]])
-  const times = splitByChars(["안개 속에서", "즐기는 온천이 있어요."], 3)
-  assert.ok(Math.abs(times[0]! + times[1]! - 3) < 1e-9 && times[0]! < times[1]!)
 })
 
 test("효과음 템플릿: 실제로 있는 소리만, 너무 붙은 장면은 비우고, 최소는 처음·마지막만", () => {

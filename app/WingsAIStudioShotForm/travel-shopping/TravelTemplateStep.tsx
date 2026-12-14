@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { estimateTravelTimeline, ensureTravelFonts, loadTravelImages, travelEnding, type TravelFrameInput } from "@/lib/travel-shorts/render";
-import { TRAVEL_TEMPLATES, TRAVEL_TEMPLATE_GROUPS, applyTemplate, currentTemplate } from "@/lib/travel-shorts/templates";
+import { TRAVEL_TEMPLATES, TRAVEL_TEMPLATE_GROUPS, applyTemplate, templateOf } from "@/lib/travel-shorts/templates";
 import { DEFAULT_TRAVEL_STYLE, selectedTravelScript, type TravelStyle } from "@/lib/travel-shorts/types";
 import { FrameThumb } from "./SceneEditor";
 import { NextButton, StepCard, chipClass, inputClass, labelClass, type TravelStepProps } from "./travel-ui";
@@ -74,7 +74,7 @@ export function TravelTemplateStep({ project, update, onNext }: TravelStepProps)
     );
 
   const patchStyle = (next: Partial<TravelStyle>) => update((p) => ({ ...p, style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), ...next } }));
-  const now = currentTemplate(style);
+  const now = templateOf(style);
   const last = variant.scenes.length - 1;
   const spots = [...new Set([0, Math.floor(last / 2), last])];
   const at = (input?.timeline.scenes[Math.min(scene, last)]?.[0] ?? 0) + CAPTION_SHOWN_SEC;

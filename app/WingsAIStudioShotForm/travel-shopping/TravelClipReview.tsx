@@ -3,6 +3,7 @@
 /** AI 영상 검수: 장면마다 클립을 보고 「다시 만들기」(고칠 점 버튼·메모) 또는 「빼기」(사진으로) — maystudio 검수 방식 */
 
 import { useEffect, useState } from "react";
+import { isAiClip } from "@/lib/travel-shorts/scene-edit";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TRAVEL_REVIEW_FIXES } from "@/lib/travel-shorts/review-fixes";
@@ -35,6 +36,8 @@ function ClipThumb({ video }: { video: Blob }) {
 export function TravelClipReview({
   photos,
   busy,
+  open,
+  onOpen,
   onReview,
   onDrop,
   onRedo,
@@ -42,21 +45,22 @@ export function TravelClipReview({
   /** 장면에 쓰인 사진 (순서대로) */
   photos: TravelPhoto[];
   busy: boolean;
+  open: boolean;
+  onOpen: (open: boolean) => void;
   onReview: (photoId: string, review: Review) => void;
   /** 클립 빼고 사진으로 */
   onDrop: (photoId: string) => void;
   onRedo: () => void;
 }) {
-  const clips = photos.filter((p) => p.video);
+  const clips = photos.filter(isAiClip);
   const redoCount = clips.filter((p) => p.review?.redo).length;
-  const [open, setOpen] = useState(false);
   if (!clips.length) return null;
 
   return (
     <div className="mt-5 border-t border-[#eef0f4] pt-4">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => onOpen(!open)}
         aria-expanded={open}
         className="text-sm font-semibold text-[#0a7c86] underline-offset-4 hover:underline"
       >
@@ -73,7 +77,7 @@ export function TravelClipReview({
               const r = p.review ?? {};
               const set = (patch: Partial<Review>) => onReview(p.id, { ...r, ...patch });
               return (
-                <li key={p.id} className="flex gap-3 rounded-xl border border-[#eef0f4] p-3">
+                <li key={p.id} id={`clip-${p.id}`} className="flex gap-3 rounded-xl border border-[#eef0f4] p-3">
                   <ClipThumb video={p.video!} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-[#0e1016]">

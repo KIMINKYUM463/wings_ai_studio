@@ -1,24 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Loader2, Mic2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import VoiceEnginePicker, { type Engine } from "@/components/wings-shopping-v2/VoiceEnginePicker";
 import { fetchSupertonicHealth } from "@/lib/supertonic-runtime-client";
 import { isDeployedSite } from "@/lib/wings-shopping-v2/browser-keys";
 import { GEMINI_VOICES } from "@/lib/wings-shopping-v2/tts/gemini-voices";
-import { VOICE_PREVIEW_BGM_OPTIONS } from "@/lib/shotform-factory-voice-preview-bgm";
 import { FISH_VOICE_PREFIX } from "@/lib/fish-audio";
 import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers";
-import { buildTravelAudio, revokeIfBlob } from "@/lib/travel-shorts/audio";
-import { withCalmAudio } from "@/lib/travel-shorts/scene-edit";
+import { buildTravelAudio, type VoiceProgress } from "@/lib/travel-shorts/audio";
+import { calmScript, sortPhotosByScenes, withCalmAudio } from "@/lib/travel-shorts/scene-edit";
 import {
   DEFAULT_TRAVEL_VOICE,
   TRAVEL_LENGTH_PRESETS,
   TRAVEL_NO_VOICE,
   selectedTravelScript,
   travelScriptKey,
+  type TravelAudio,
   type TravelVoiceSettings,
 } from "@/lib/travel-shorts/types";
 import {
@@ -28,11 +27,12 @@ import {
   btnInk,
   chipClass,
   labelClass,
-  panelClass,
-  rangeClass,
-  selectClass,
+  useBlobUrl,
   type TravelStepProps,
 } from "./travel-ui";
+import { voicePersonaPhoto } from "@/components/wings-shopping-v2/VoiceFace";
+import { VOICE_REVEAL_MS, VoiceMakeScene } from "./VoiceMakeScene";
+import { SceneVoiceList } from "./SceneVoiceList";
 import { FishVoicePicker } from "./FishVoicePicker";
 import "../wings-shopping-v2/wings-shopping-v2.css";
 
@@ -44,6 +44,9 @@ const pickerTheme = { "--amber": "#0a7c86", background: "transparent", fontFamil
 
 export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   const [busy, setBusy] = useState("");
+  const [progress, setProgress] = useState<VoiceProgress>({ reading: [], done: [] });
+  /** 다 만든 목소리. 파형 장면을 보여 준 뒤 프로젝트에 저장 */
+  const [made, setMade] = useState<TravelAudio | null>(null);
   const [error, setError] = useState("");
   const { voice } = project;
   const [fish, setFish] = useState(() => voice.voiceId.startsWith(FISH_VOICE_PREFIX));
@@ -52,11 +55,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
     project.audio && project.audio.scriptKey !== travelScriptKey(variant),
   );
 
-  const audioUrl = useMemo(
-    () => (project.audio ? URL.createObjectURL(project.audio.blob) : ""),
-    [project.audio],
-  );
-  useEffect(() => () => revokeIfBlob(audioUrl), [audioUrl]);
+  const audioUrl = useBlobUrl(project.audio?.voiceBlob ?? project.audio?.blob);
 
   const patchVoice = (next: Partial<TravelVoiceSettings>) =>
     update((p) => ({ ...p, voice: { ...p.voice, ...next } }));
@@ -81,8 +80,19 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
   const generate = async () => {
     if (!variant) return;
     setError("");
+    setProgress({ reading: [], done: [] });
+    const script = noVoice ? variant : calmScript(variant, project.photos);
+    if (script.scenes.length !== variant.scenes.length)
+      update((p) => ({ ...p, variants: p.variants.map((v) => (v === variant ? script : v)), photos: sortPhotosByScenes(p.photos, script.scenes) }));
     try {
-      const audio = await buildTravelAudio(variant, voice, setBusy);
+      const audio = await buildTravelAudio(script, voice, (label, now) => {
+        setBusy(label);
+        if (now) setProgress(now);
+      });
+      if (audio.voiceBlob) {
+        setMade(audio);
+        await new Promise((r) => setTimeout(r, VOICE_REVEAL_MS));
+      }
       update((p) => withCalmAudio(p, audio));
     } catch (e) {
       const off = voice.voiceId.startsWith("supertonic-") && !(await fetchSupertonicHealth()).online;
@@ -92,20 +102,37 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
           : e instanceof Error ? e.message : "음성 생성 실패",
       );
     } finally {
+      setMade(null);
       setBusy("");
     }
   };
 
   const noVoice = voice.voiceId === TRAVEL_NO_VOICE;
   const gemini = voice.voiceId.startsWith(GEMINI_VOICE_PREFIX);
+  const persona = gemini ? GEMINI_VOICES.find((v) => v.id === voice.voiceId.slice(GEMINI_VOICE_PREFIX.length)) : undefined;
+  const personaName = persona?.name.split(" (")[0];
+  /** 목소리를 만드는 동안에는 고르는 화면 대신 만드는 장면 */
+  const making = Boolean(busy) && !noVoice;
 
   return (
     <StepCard
       eyebrow="5단계 · 음성"
-      title="목소리·배경음"
-      description="장면마다 따로 읽은 뒤 이어 붙여서, 자막과 사진이 목소리에 딱 맞춰 넘어갑니다."
+      title="목소리"
+      description="장면마다 따로 읽은 뒤 이어 붙여서, 자막과 사진이 목소리에 딱 맞춰 넘어갑니다. 배경음악은 완성 단계에서 골라요."
     >
-      <div className="space-y-7">
+      {making && variant ? (
+        <VoiceMakeScene
+          variant={variant}
+          photos={project.photos}
+          name={personaName ?? voice.voiceLabel ?? "고른"}
+          face={persona && personaName ? voicePersonaPhoto(personaName, persona.name.match(/\((.+)\)/)?.[1]) : undefined}
+          reading={progress.reading}
+          read={progress.done}
+          status={busy}
+          audio={made}
+        />
+      ) : null}
+      <div className={making ? "hidden" : "space-y-7"}>
         <div className="flex flex-wrap gap-2" role="group" aria-label="목소리 넣기">
           <button
             type="button"
@@ -135,7 +162,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
             className={chipClass(noVoice)}
             onClick={() => patchVoice({ voiceId: TRAVEL_NO_VOICE })}
           >
-            목소리 없이 자막과 배경음만
+            목소리 없이 자막과 배경음악만
           </button>
         </div>
 
@@ -184,55 +211,8 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
                 </button>
               ))}
             </div>
-            {!voice.bgmId ? (
-              <p className="mt-2 text-sm text-[#a86a00]">
-                배경음을 고르지 않으면 소리 없는 영상이 돼요.
-              </p>
-            ) : null}
           </div>
         ) : null}
-
-        <div className={`grid gap-6 md:grid-cols-2 ${panelClass}`}>
-          <div>
-            <Label htmlFor="voice-bgm" className={labelClass}>
-              배경음
-            </Label>
-            <select
-              id="voice-bgm"
-              value={voice.bgmId}
-              onChange={(e) => patchVoice({ bgmId: e.target.value })}
-              className={selectClass}
-            >
-              <option value="">없음</option>
-              {VOICE_PREVIEW_BGM_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <Label htmlFor="voice-bgm-volume" className={labelClass}>
-              배경음 크기{" "}
-              <span className="tabular-nums text-[#0a7c86]">
-                {voice.bgmVolume}
-              </span>
-            </Label>
-            <input
-              id="voice-bgm-volume"
-              type="range"
-              min={0}
-              max={100}
-              step={5}
-              disabled={!voice.bgmId || noVoice}
-              value={voice.bgmVolume}
-              onChange={(e) =>
-                patchVoice({ bgmVolume: Number(e.target.value) })
-              }
-              className={rangeClass}
-            />
-          </div>
-        </div>
 
         <div className="flex flex-wrap gap-2">
           <Button
@@ -249,7 +229,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
             {busy
               ? busy
               : noVoice
-                ? "배경음으로 맞추기"
+                ? "이 길이로 맞추기"
                 : fish && !voice.voiceId.startsWith(FISH_VOICE_PREFIX)
                   ? "목소리를 먼저 골라 주세요"
                 : project.audio
@@ -259,7 +239,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         </div>
       </div>
 
-      {project.audio ? (
+      {project.audio && !making ? (
         <div className="mt-7 rounded-2xl border border-[#0a7c86]/20 bg-[#eef7f8] p-5">
           {stale ? (
             <p
@@ -270,16 +250,13 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
               맞습니다.
             </p>
           ) : null}
-          <audio controls src={audioUrl} className="w-full" />
+          {noVoice ? null : <audio controls src={audioUrl} className="w-full" />}
           <p className="mt-3 text-sm tabular-nums text-[#5c6170]">
             <span className="font-bold text-[#0e1016]">
               총 {project.audio.durationSec.toFixed(1)}초
-            </span>{" "}
-            · 장면별{" "}
-            {project.audio.sceneTimes
-              .map(([s, e]) => `${(e - s).toFixed(1)}s`)
-              .join(" / ")}
+            </span>
           </p>
+          {noVoice || !variant ? null : <SceneVoiceList project={project} variant={variant} update={update} />}
         </div>
       ) : null}
 
@@ -289,10 +266,12 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         disabled={!project.audio || stale}
         label="미리보기로"
         hint={
-          stale
+          busy
+            ? "목소리를 만들고 있어요."
+            : stale
             ? "대본이 바뀌었어요. 음성을 다시 만들어 주세요."
             : noVoice
-              ? "「배경음으로 맞추기」를 먼저 눌러 주세요."
+              ? "「이 길이로 맞추기」를 먼저 눌러 주세요."
               : "전체 음성을 먼저 만들어 주세요."
         }
       />
