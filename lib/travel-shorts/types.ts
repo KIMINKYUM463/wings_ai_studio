@@ -491,7 +491,7 @@ export function newTravelProject(name: string): TravelProject {
     voice: { ...DEFAULT_TRAVEL_VOICE },
     audio: null,
     adLabel: true,
-    style: { ...DEFAULT_TRAVEL_STYLE, cover: "hot" },
+    style: { ...DEFAULT_TRAVEL_STYLE, cover: "hot", fx: "cinema" },
   }
 }
 
