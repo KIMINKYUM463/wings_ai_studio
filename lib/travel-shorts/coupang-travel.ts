@@ -16,6 +16,10 @@ export type CoupangTravelImport = {
   region: string
   highlights: string
   photos: Array<{ url: string; role: TravelPhotoRole; note: string }>
+  /** 상세페이지에 붙은 긴 안내 그림. 안에 든 사진은 화면에서 잘라 씀 (detail-cut) */
+  detailImages?: string[]
+  /** 숙박이 아니라 입장권 */
+  ticket?: boolean
   /** 예: 1박 129,000원~ (날짜마다 달라질 수 있음) */
   priceText?: string
 }
@@ -146,6 +150,8 @@ function pickPhotosWithCap(
 }
 
 type RawProduct = {
+  /** ACCOMMODATION | TICKET ... */
+  productType?: string
   productName?: string
   location?: { address?: string }
   imageGroups?: RawGroup[]
@@ -156,7 +162,15 @@ type RawProduct = {
     reviewContent?: { title?: string }
     attachmentInfo?: { attachments?: Array<{ originPath?: string; attachmentType?: string; blinded?: boolean }> }
   }
+  content?: { content?: string }
   representativeVendorItem?: { price?: Record<string, unknown> }
+}
+
+/** 상세페이지 HTML 안의 쿠팡 그림 주소 */
+function detailImageUrls(content: unknown): string[] {
+  if (typeof content !== "string") return []
+  const urls = [...content.matchAll(/<img[^>]+src=["']((?:https:)?\/\/[\w.-]+\.coupangcdn\.com\/[^"']+)["']/gi)].map((m) => m[1]!.replace(/^\/\//, "https://"))
+  return [...new Set(urls)].slice(0, 20)
 }
 
 function buildHighlights(product: RawProduct): string {
@@ -242,6 +256,8 @@ export function parseCoupangTravelHtml(html: string, finalUrl: string): CoupangT
     region: regionFromAddress(String(product.location?.address ?? "")),
     highlights: buildHighlights(product),
     photos,
+    detailImages: detailImageUrls(product.content?.content),
+    ticket: product.productType === "TICKET",
     priceText: won ? `1박 ${Math.round(won).toLocaleString("ko-KR")}원~` : "",
   }
 }

@@ -5,6 +5,7 @@ import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
 import { shotformOpenAiKey } from "@/lib/shotform-factory-seo"
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render"
+import { CUT_SCAN_WIDTH, findPhotoBoxes } from "@/lib/travel-shorts/detail-cut"
 import { parseCoupangTravelHtml } from "@/lib/travel-shorts/coupang-travel"
 import { localPrice, type TravelLang, type TravelLocalized } from "@/lib/travel-shorts/langs"
 import { FISH_VOICE_PREFIX } from "@/lib/fish-audio"
@@ -139,8 +140,10 @@ export async function localizeTravelProject(project: TravelProject, variant: Tra
   }
 }
 
-/** AI 없이 고르게 뽑음 */
-export function spreadPhotos(all: TravelPhoto[]): TravelPhoto[] {
+/** AI 없이 고르게 뽑음. 상세페이지에서 자른 것은 지도·안내 그림이 섞일 수 있어 대표 사진이 모자랄 때만 */
+export function spreadPhotos(photos: TravelPhoto[]): TravelPhoto[] {
+  const main = photos.filter((p) => !/^cp-.+-d\d+$/.test(p.id))
+  const all = main.length >= TRAVEL_PICK_PHOTOS ? main : photos
   return spreadIndexes(all.length, Math.min(all.length, TRAVEL_PICK_PHOTOS)).map((i) => all[i]!)
 }
 
@@ -182,18 +185,55 @@ export async function pickTravelPhotos(all: TravelPhoto[]): Promise<TravelPhoto[
 /** 한 번에 내려받는 최대 장수 (프로젝트는 브라우저에 저장됨) */
 const IMPORT_MAX = 40
 
+/** 상세페이지 그림에서 사진만 잘라 냄. 실패한 그림은 건너뜀 */
+async function cutDetailPhotos(urls: string[], get: (u: string) => Promise<Response | null>): Promise<Blob[]> {
+  const out: Blob[] = []
+  // 세로 2만 px 가 넘는 그림도 있어 메모리를 아끼려고 한 장씩
+  for (const url of urls) {
+    const res = await get(url)
+    const bmp = res?.ok ? await createImageBitmap(await res.blob()).catch(() => null) : null
+    if (!bmp) continue
+    try {
+      if (bmp.width < 600) continue
+      const k = bmp.width / CUT_SCAN_WIDTH
+      const scan = document.createElement("canvas")
+      scan.width = CUT_SCAN_WIDTH
+      scan.height = Math.round(bmp.height / k)
+      const ctx = scan.getContext("2d", { willReadFrequently: true })!
+      ctx.drawImage(bmp, 0, 0, scan.width, scan.height)
+      for (const box of findPhotoBoxes(ctx.getImageData(0, 0, scan.width, scan.height).data, scan.width, scan.height)) {
+        const cut = document.createElement("canvas")
+        cut.width = Math.round(box.w * k)
+        cut.height = Math.round(box.h * k)
+        cut.getContext("2d")!.drawImage(bmp, box.x * k, box.y * k, cut.width, cut.height, 0, 0, cut.width, cut.height)
+        const blob = await new Promise<Blob | null>((r) => cut.toBlob(r, "image/jpeg", 0.92))
+        if (blob) out.push(blob)
+      }
+    } catch {
+      // 너무 큰 그림 등 → 이 그림만 빼고 계속
+    } finally {
+      bmp.close()
+    }
+  }
+  return spreadIndexes(out.length, Math.min(out.length, IMPORT_MAX)).map((i) => out[i]!)
+}
+
 export async function importCoupangTravel(
   url: string,
   /** 사진을 한 장 내려받을 때마다 (진행 화면용) */
   onPhoto?: (photo: TravelPhoto, total: number) => void,
   /** 서버가 막혔을 때 사용자가 붙여넣은 페이지 소스 */
-  html?: string
+  html?: string,
+  /** 라이트판: 상세페이지 사진도 잘라 담고, 입장권 가격에서 "1박" 을 뺌 */
+  lite?: boolean
 ): Promise<{ info: Partial<TravelInfo>; photos: TravelPhoto[] }> {
   const data: {
     placeName: string
     region: string
     highlights: string
     photos: Array<{ url: string; role: TravelPhotoRole; note: string }>
+    detailImages?: string[]
+    ticket?: boolean
     platform?: TravelInfo["platform"]
     priceText?: string
   } = html ? parseCoupangTravelHtml(html, url.trim()) : await postJson({ action: "import", url: url.trim() })
@@ -202,6 +242,7 @@ export async function importCoupangTravel(
   const stamp = Date.now().toString(36)
   const downloaded: Array<TravelPhoto | null> = chosen.map(() => null)
   const get = (u: string) => fetch(`/api/shotform/image-proxy?url=${encodeURIComponent(u)}`).catch(() => null)
+  const details = cutDetailPhotos(lite ? (data.detailImages ?? []) : [], get)
   let next = 0
   // 한꺼번에 다 부르면 사진 서버가 막을 수 있어 여섯 장씩
   await Promise.all(
@@ -219,7 +260,10 @@ export async function importCoupangTravel(
       }
     })
   )
-  const photos = downloaded.filter((p): p is TravelPhoto => p !== null)
+  const photos = [
+    ...downloaded.filter((p): p is TravelPhoto => p !== null),
+    ...(await details).map((blob, i): TravelPhoto => ({ id: `cp-${stamp}-d${i}`, blob, role: "unique" })),
+  ]
   if (!photos.length) throw new Error("숙소 사진을 내려받지 못했습니다. 잠시 후 다시 시도해 주세요.")
 
   return {
@@ -229,7 +273,7 @@ export async function importCoupangTravel(
       highlights: data.highlights,
       bookingUrl: url.trim(),
       platform: data.platform ?? "coupang-travel",
-      ...(data.priceText ? { priceText: data.priceText } : {}),
+      ...(data.priceText ? { priceText: lite && data.ticket ? data.priceText.replace("1박 ", "") : data.priceText } : {}),
     },
     photos,
   }

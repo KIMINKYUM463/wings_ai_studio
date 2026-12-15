@@ -186,6 +186,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
         (photo, total) =>
           setPulled((v) => ({ photos: [...v.photos, photo], total })),
         html,
+        project.lite,
       );
       setBlocked("");
       // 마지막 사진이 자리에 내려앉을 때까지
