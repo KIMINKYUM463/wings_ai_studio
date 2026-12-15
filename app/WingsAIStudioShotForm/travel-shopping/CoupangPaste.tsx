@@ -27,6 +27,14 @@ export function CoupangPaste({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
+            onClick={(e) => {
+              // 붙여넣을 화면이 그대로 남게 따로 창을 띄움. 팝업이 막혀 있으면 보통 링크처럼 새 탭으로
+              const win = window.open("", "_blank", "popup,width=1280,height=900");
+              if (!win) return;
+              e.preventDefault();
+              win.opener = null;
+              win.location.href = url;
+            }}
             className="inline-flex items-center gap-1 font-bold text-[#0a7c86] underline underline-offset-4"
           >
             숙소 페이지 열기
