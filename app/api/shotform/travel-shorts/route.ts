@@ -60,6 +60,7 @@ type MediaBody = {
 
 type ClipPlanBody = { action: "clipshot" | "clipscene"; openaiApiKey?: string; geminiApiKey?: string; image?: string; role?: TravelPhotoRole; note?: string; fixedX?: number; shot?: ClipShot }
 type ClipCheckBody = { action: "clipcheck"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; frames?: string[] }
+type WaterPointsBody = { action: "waterpoints"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; note?: string }
 /** 번호 붙인 사진 모음 한 장 → 쓸 사진 번호(1부터) */
 type PickPhotosBody = { action: "pickphotos"; openaiApiKey?: string; geminiApiKey?: string; sheet?: string; n?: number }
 
@@ -112,11 +113,12 @@ type ScriptBody = {
 const CLASSIFY_SYSTEM = `너는 숙소·여행 숏폼 편집자다. 사진마다 역할을 하나 고르고, 영상 첫 컷으로 얼마나 눈길을 끄는지 점수를 매긴다.
 역할: water(수영장·자쿠지·워터파크·유수풀·스파 등 물놀이), hero(바다뷰·전경·야경 등 압도적인 장면), room(객실·욕실), unique(그 숙소만의 시설·공간), food(식사·카페), around(주변 풍경·관광지)
 focus: 이 사진을 세로 9:16 화면(가로의 약 1/3)으로 자를 때 주인공(탕·수영장·침대·바다 등 note 의 대상)이 통째로 가운데 오는 가로 위치. 0=왼쪽 끝, 1=오른쪽 끝. 기둥·벽·빈 정원보다 주인공 우선.
+focusY: 같은 주인공의 세로 위치. 0=맨 위, 1=맨 아래.
 motion: 이 사진을 영상으로 만들 때 사진 속에서 실제로 움직일 것 2~3가지와 그 움직임을 영어 한 문장(25단어 안)으로. 실제로 그 자리에서 찍은 것처럼 자연스러운 움직임만 쓴다(예: steam rises off the pool and drifts across the deck, bamboo sways in the breeze, lantern light shimmers on the water). 건물·가구·사람은 움직이지 않는다. 사진에 보이는 것만 쓰고, 카메라 움직임은 쓰지 않는다. 사람·물건·낙엽·떠다니는 입자를 새로 넣지 않는다.
 skip: 영상에 쓰면 안 되는 사진이면 이유를 적고, 괜찮으면 "". text=할인·가격·이벤트·안내 글씨나 큰 로고가 사진 위에 박힘, 배너·지도·평면도. face=사람 얼굴을 알아볼 수 있음(멀리 있거나 뒷모습이면 괜찮다). dull=변기가 보이는 화장실, 주차장, 빈 복도·엘리베이터. 간판이나 건물에 원래 붙어 있는 글씨는 괜찮다.
 time: 바깥이 보이는 사진이면 하늘과 빛으로 day(낮)·sunset(노을·해 질 무렵)·night(밤) 중 하나, 바깥이 안 보이는 실내면 "".
 JSON만 출력:
-{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0~1(사진마다 주인공의 실제 가로 위치를 보고 소수 둘째 자리까지),"motion":"one English sentence","skip":"|text|face|dull","time":"|day|sunset|night"}]}`
+{"photos":[{"id":"입력 id 그대로","role":"water|hero|room|unique|food|around","note":"보이는 것 한 줄(20자 이내, 사실만)","hook":1~10,"focus":0~1(사진마다 주인공의 실제 가로 위치를 보고 소수 둘째 자리까지),"focusY":0~1,"motion":"one English sentence","skip":"|text|face|dull","time":"|day|sunset|night"}]}`
 
 const SCRIPT_SYSTEM = `너는 한국 숏폼(릴스·쇼츠) 여행 제휴 마케터다. 사진 순서대로 장면마다 나레이션 한 마디를 쓴다.
 규칙:
@@ -312,6 +314,7 @@ async function classify(body: ClassifyBody, apiKey: AiKeys) {
       const role = ROLE_IDS.includes(o.role as TravelPhotoRole) ? (o.role as TravelPhotoRole) : "around"
       const hook = Math.min(10, Math.max(1, Number(o.hook) || 5))
       const focus = Number(o.focus)
+      const focusY = Number(o.focusY ?? NaN)
       return {
         id,
         role,
@@ -321,6 +324,7 @@ async function classify(body: ClassifyBody, apiKey: AiKeys) {
         skip: str(o.skip, 8),
         ...(o.time === "day" || o.time === "sunset" || o.time === "night" ? { time: o.time } : {}),
         ...(Number.isFinite(focus) ? { focus: Math.min(1, Math.max(0, focus)) } : {}),
+        ...(Number.isFinite(focusY) ? { focusY: Math.min(1, Math.max(0, focusY)) } : {}),
       }
     })
     .filter((p) => known.has(p.id))
@@ -664,6 +668,25 @@ async function clipCheck(body: ClipCheckBody, keys: AiKeys) {
   return NextResponse.json(parseClipCheck(raw))
 }
 
+/** 사진 속 물 위의 점들 [가로, 세로] 0~1. 물의 테두리는 브라우저가 이 점에서 시작해 땀 (flash 는 구석의 작은 욕조를 짚어 pro 를 씀) */
+async function waterPoints(body: WaterPointsBody, keys: AiKeys) {
+  if (!keys.gemini || !body.photo) return NextResponse.json({ error: "물결은 제미나이 API 키가 있어야 해요." }, { status: 400 })
+  const prompt = `Photo description: ${str(body.note, 200)}\n` +
+    'Point to each separate body of water in this photo (water inside a pool, hot spring bath, tub or jacuzzi, or sea, lake, river), biggest first, at most 2. The first point must be on the water surface that covers the largest area of the picture. Ignore small or distant tubs. Put each point in the middle of the open water surface, away from edges, rims, rails, seats, people and bright reflections. Answer as JSON {"points":[[y,x]]} with y and x normalized to 0-1000. Look carefully: dark, still or steaming water also counts. Only if no water surface is visible at all, answer {"points":[]}.'
+  const messages: ChatMessage[] = [{ role: "user", content: [{ type: "text", text: prompt }, ...visionParts([{ dataUrl: body.photo }])] }]
+  const ask = () => callGemini(keys.gemini!, messages, 3000, "gemini-2.5-pro")
+  // 가끔 깨진 JSON 을 줘서 한 번 더
+  const raw = await ask().catch(ask)
+  // 목록만 바로 주기도 함
+  const found: unknown = Array.isArray(raw) ? raw : raw.points
+  if (!Array.isArray(found)) return NextResponse.json({ error: "사진에서 물을 찾지 못했어요." }, { status: 502 })
+  const points = found.slice(0, 2).flatMap((p) => {
+    const [y, x] = (Array.isArray(p) ? p : Array.isArray(p?.point) ? p.point : []).map(Number)
+    return x >= 0 && x <= 1000 && y >= 0 && y <= 1000 ? [[x / 1000, y / 1000]] : []
+  })
+  return NextResponse.json({ points })
+}
+
 async function writeScript(body: ScriptBody, apiKey: AiKeys) {
   const info = body.info
   const photos = (body.photos ?? []).slice(0, TRAVEL_MAX_PHOTOS)
@@ -718,7 +741,7 @@ export const maxDuration = 300
 
 export async function POST(request: NextRequest) {
   try {
-    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | ClipCheckBody | ClipPlanBody | CoverIdeasBody | PickPhotosBody | LocalizeBody
+    const body = (await request.json()) as ClassifyBody | ScriptBody | ImportBody | TranslateBody | MediaBody | ClipCheckBody | ClipPlanBody | CoverIdeasBody | PickPhotosBody | WaterPointsBody | LocalizeBody
     if (body.action === "import") {
       // 쿠팡은 전용 파서(사진 묶음·후기 사진), 그 외 숙소 사이트는 JSON-LD·OG 태그
       const url = body.url ?? ""
@@ -732,6 +755,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "OpenAI 또는 Gemini API 키가 필요합니다. (설정에서 입력)" }, { status: 400 })
     }
     if (body.action === "classify") return await classify(body, apiKey)
+    if (body.action === "waterpoints") return await waterPoints(body, apiKey)
     if (body.action === "pickphotos") return await pickPhotos(body, apiKey)
     if (body.action === "localize") return await localize(body, apiKey)
     if (body.action === "script") return await writeScript(body, apiKey)

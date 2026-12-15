@@ -15,6 +15,7 @@ import {
   type TravelTimeline,
 } from "@/lib/travel-shorts/render"
 import { warpPixels, type TravelDepth } from "@/lib/travel-shorts/depth-camera"
+import type { TravelWater } from "@/lib/travel-shorts/water"
 import { getTravelLang } from "@/lib/travel-shorts/langs"
 import { NO_SFX, isLibrarySfx, travelSfxPlan } from "@/lib/travel-shorts/sfx-plan"
 import {
@@ -47,7 +48,7 @@ export type TravelRenderJob = {
   ending?: string
   style: TravelStyle
   /** 단색 여백은 브라우저에서 이미 걷어낸 사진 */
-  photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number; depth?: TravelDepth }>
+  photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number; focusY?: number; water?: TravelWater; depth?: TravelDepth }>
   audioUrl?: string
   /** 영상 맨 앞 한 장면으로 넣을 썸네일 */
   coverUrl?: string
@@ -60,12 +61,12 @@ const httpUrl = (v: unknown) => {
   return assertPublicHttpUrl(v).toString()
 }
 
-/** 깊이 지도: 크기와 내용이 맞을 때만 */
-function readDepth(raw: any): { depth?: TravelDepth } {
+/** 깊이·물 자리 지도: 크기와 내용이 맞을 때만 */
+function readMap(raw: any): TravelDepth | undefined {
   const { w, h, data } = raw ?? {}
-  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 2 || h < 2 || w > 512 || h > 512 || typeof data !== "string") return {}
+  if (!Number.isInteger(w) || !Number.isInteger(h) || w < 2 || h < 2 || w > 512 || h > 512 || typeof data !== "string") return undefined
   const bytes = new Uint8Array(Buffer.from(data, "base64"))
-  return bytes.length === w * h ? { depth: { w, h, data: bytes } } : {}
+  return bytes.length === w * h ? { w, h, data: bytes } : undefined
 }
 
 /** 요청 검증 — 서버가 받는 주소는 공개 http(s) 만 */
@@ -79,12 +80,15 @@ export function validateTravelRenderJob(b: any): TravelRenderJob {
     if (!id) throw new Error("사진 id 가 없습니다")
     ids.add(id)
     const fx = Number(p?.focusX)
+    const fy = Number(p?.focusY ?? NaN)
     return {
       id,
       url: httpUrl(p.url),
       ...(p.videoUrl ? { videoUrl: httpUrl(p.videoUrl) } : {}),
       ...(Number.isFinite(fx) ? { focusX: Math.min(1, Math.max(0, fx)) } : {}),
-      ...readDepth(p?.depth),
+      ...(Number.isFinite(fy) ? { focusY: Math.min(1, Math.max(0, fy)) } : {}),
+      water: readMap(p?.water),
+      depth: readMap(p?.depth),
     }
   })
   const scenes = Array.isArray(b?.variant?.scenes) ? b.variant.scenes : []
@@ -224,7 +228,7 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
   const pixels = new Map<unknown, { w: number; h: number; data: Uint8ClampedArray }>()
   let warped = createCanvas(TRAVEL_CANVAS_W, TRAVEL_CANVAS_H)
   let warpedPixels = warped.getContext("2d").createImageData(TRAVEL_CANVAS_W, TRAVEL_CANVAS_H)
-  const warp: NonNullable<TravelFrameInput["warp"]> = (img, grid, W, H) => {
+  const warp: NonNullable<TravelFrameInput["warp"]> = (img, grid, W, H, water) => {
     if (warped.height !== H) {
       warped = createCanvas(W, H)
       warpedPixels = warped.getContext("2d").createImageData(W, H)
@@ -238,7 +242,7 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
       src = { w: img.width, h: img.height, data: g.getImageData(0, 0, img.width, img.height).data }
       pixels.set(img, src)
     }
-    warpPixels(src.data, src.w, src.h, grid, warpedPixels.data, W, H)
+    warpPixels(src.data, src.w, src.h, grid, warpedPixels.data, W, H, water)
     warped.getContext("2d").putImageData(warpedPixels, 0, 0)
     return warped as unknown as HTMLCanvasElement
   }
@@ -263,6 +267,8 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
     clipFrame: (id, since) =>
       clips.has(id) ? (frameCache.get(frameKey(id, since)) as unknown as ImageBitmap | undefined) : undefined,
     focusX: new Map(job.photos.flatMap((p) => (typeof p.focusX === "number" ? [[p.id, p.focusX] as const] : []))),
+    water: new Map(job.photos.flatMap((p) => (p.water ? [[p.id, p.water] as const] : []))),
+    focusY: new Map(job.photos.flatMap((p) => (typeof p.focusY === "number" ? [[p.id, p.focusY] as const] : []))),
   }
 
   // 오디오: 나레이션 + 효과음 (브라우저 녹화와 같은 시각·크기)

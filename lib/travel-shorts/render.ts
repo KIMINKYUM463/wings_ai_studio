@@ -1,6 +1,7 @@
 /** 여행쇼핑숏폼 프레임 — 미리보기·MP4·썸네일이 모두 이 그리기 함수 하나를 씁니다 */
 
-import { warpGrid, warpWithGl, type TravelDepth } from "@/lib/travel-shorts/depth-camera"
+import { warpGrid, warpWithGl, type TravelDepth, type WarpWater } from "@/lib/travel-shorts/depth-camera"
+import type { TravelWater } from "@/lib/travel-shorts/water"
 import { EXTRA_COVERS, isExtraCover } from "@/lib/travel-shorts/covers"
 import { TRAVEL_FRAMES, inkOn, type TravelFrame } from "@/lib/travel-shorts/frames"
 import {
@@ -187,6 +188,10 @@ export type TravelFrameInput = {
   clipFrame?: (photoId: string, since: number) => SceneSource | undefined
   /** 사진 id → 세로로 자를 때 주인공의 가로 위치(0 왼쪽 ~ 1 오른쪽). 없으면 가운데 */
   focusX?: Map<string, number>
+  /** 사진별 물 자리 (일렁이게) */
+  water?: Map<string, TravelWater>
+  /** 사진별 주인공 세로 위치 0~1 (카메라가 다가갈 자리) */
+  focusY?: Map<string, number>
   /** 사진 id → 깊이 지도. 있으면 입체 카메라로 그림 */
   depth?: Map<string, TravelDepth>
   /** 서버 렌더: 깊이대로 옮겨 그리는 방법 (브라우저는 WebGL) */
@@ -387,6 +392,40 @@ function motionTransform(motion: TravelMotion, p: number): { zoom: number; dx: n
   }
 }
 
+/** 깊이를 모르는 사진: 모두 같은 거리 = 평평한 카메라와 같은 움직임 */
+const EVEN_DEPTH: TravelDepth = { w: 2, h: 2, data: new Uint8Array(4).fill(128) }
+
+const ease = (x: number) => x * x * (3 - 2 * x)
+
+/** '고급스럽게'일 때의 카메라: 볼거리(ax, ay = 화면 안 자리 0~1)를 붙잡고 더 깊게 움직임 */
+function cinemaTransform(motion: TravelMotion, p: number, ax: number, ay: number): { zoom: number; dx: number; dy: number } {
+  const hold = (zoom: number, dx = 0, dy = 0) => ({ zoom, dx: dx + (0.5 - ax) * (zoom - 1), dy: dy + (0.5 - ay) * (zoom - 1) })
+  // 끝에서 멈춰 서지 않게 일정한 속도를 조금 섞음
+  const e = 0.65 * ease(p) + 0.35 * p
+  switch (motion) {
+    case "push-in":
+      return hold(1.02 + 0.3 * e)
+    case "pull-out":
+      return hold(1.34 - 0.3 * e)
+    case "rise":
+      // 훅 다가간 뒤 천천히 머묾
+      return hold(1.02 + 0.2 * easeOut(p / 0.3) + 0.08 * p)
+    case "pan-left":
+      return { zoom: 1.2 + 0.05 * e, dx: 0.09 - 0.18 * e, dy: 0.045 - 0.09 * e }
+    case "pan-right":
+      return { zoom: 1.2 + 0.05 * e, dx: -0.09 + 0.18 * e, dy: 0.045 - 0.09 * e }
+  }
+}
+
+/** 사진의 주인공이 잘린 화면 안에서 놓이는 자리 0~1 */
+function focusOnScreen(iw: number, ih: number, W: number, H: number, focusX: number, focusY: number): [number, number] {
+  const fit = Math.max(W / iw, H / ih)
+  const w = W / (iw * fit)
+  const h = H / (ih * fit)
+  const at = (v: number) => Math.min(0.85, Math.max(0.15, v))
+  return [at((focusX - Math.min(1 - w, Math.max(0, focusX - w / 2))) / w), at((focusY - (1 - h) / 2) / h)]
+}
+
 /** 깊이가 있으면 평평할 때보다 크게 움직여도 어색하지 않음 */
 const DEPTH_CAMERA = 1.5
 
@@ -433,10 +472,12 @@ function drawPhoto(
   alpha: number,
   camera = 1,
   focusX = 0.5,
-  depth?: { map: TravelDepth; warp: typeof warpWithGl },
+  depth?: { map: TravelDepth; warp: typeof warpWithGl; water?: WarpWater },
   /** 사진이 차지하는 높이 (여백 틀이면 화면보다 낮음) */
   H = ctx.canvas.height,
-  W = ctx.canvas.width
+  W = ctx.canvas.width,
+  /** '고급스럽게' 카메라가 다가갈 세로 위치 0~1. 없으면 기본 카메라 */
+  cinemaY?: number
 ) {
   const [iw, ih] = img ? sourceSize(img) : [0, 0]
   if (!img || !iw || !ih) {
@@ -444,12 +485,12 @@ function drawPhoto(
     ctx.fillRect(0, 0, W, H)
     return
   }
-  const m = motionTransform(motion, p)
+  const m = cinemaY === undefined ? motionTransform(motion, p) : cinemaTransform(motion, p, ...focusOnScreen(iw, ih, W, H, focusX, cinemaY))
   if (depth) {
     const fit = Math.max(W / iw, H / ih)
     const w = W / (iw * fit)
     const h = H / (ih * fit)
-    const k = camera * DEPTH_CAMERA
+    const k = camera * (cinemaY === undefined ? DEPTH_CAMERA : 1)
     const grid = warpGrid(depth.map, {
       w,
       h,
@@ -459,7 +500,7 @@ function drawPhoto(
       dx: m.dx * k,
       dy: m.dy * k,
     })
-    const warped = depth.warp(img as ImageBitmap, grid, W, H)
+    const warped = depth.warp(img as ImageBitmap, grid, W, H, depth.water)
     if (warped) {
       ctx.save()
       ctx.globalAlpha = alpha
@@ -477,7 +518,9 @@ function drawPhoto(
   const maxX = (dw - W) / 2
   const maxY = (dh - H) / 2
   // 가로로 남는 사진은 주인공(focusX)이 가운데 오게 자르고, 카메라 이동은 그 안에서만
-  const baseX = Math.min(0, Math.max(W - dw, W / 2 - focusX * dw))
+  const centered = (w: number) => Math.min(0, Math.max(W - w, W / 2 - focusX * w))
+  // 다가가는 카메라는 화면 가운데를 기준으로 커져야 붙잡은 자리가 흔들리지 않음
+  const baseX = cinemaY === undefined ? centered(dw) : W / 2 + (centered(dw / zoom) - W / 2) * zoom
   const x = Math.min(0, Math.max(W - dw, baseX + Math.max(-maxX, Math.min(maxX, dx * W))))
   const y = (H - dh) / 2 + Math.max(-maxY, Math.min(maxY, dy * H))
   ctx.save()
@@ -937,6 +980,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const fx = (id: string) => input.focusX?.get(id) ?? 0.5
   const look = lookOf(input.style)
   const fxMode = input.style?.fx ?? "lively"
+  const fy = (id: string) => (fxMode === "cinema" ? (input.focusY?.get(id) ?? 0.5) : undefined)
   const band = input.style?.band
   const frame: TravelFrame | undefined = input.style?.frame && TRAVEL_FRAMES[input.style.frame]
   /** 사진이 화면 일부에만 놓이는 틀 */
@@ -948,11 +992,13 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const cam = (id: string, src: SceneSource | undefined) => (src && src !== input.images.get(id) ? look.camera * 0.5 : look.camera)
   // 움직이는 클립이 아닌 사진에만
   const depthOf = (id: string, src: SceneSource | undefined) => {
-    const map = input.depth?.get(id)
-    return map && src === input.images.get(id) ? { map, warp: input.warp ?? warpWithGl } : undefined
+    if (!src || src !== input.images.get(id)) return undefined
+    const water = fxMode === "cinema" ? input.water?.get(id) : undefined
+    const map = input.depth?.get(id) ?? (water?.w ? EVEN_DEPTH : undefined)
+    return map && { map, warp: input.warp ?? warpWithGl, ...(water?.w ? { water: { mask: water, t } } : {}) }
   }
   const curSrc = sceneSource(input, scene.photoId, since)
-  const cur = (alpha = 1) => drawPhoto(ctx, curSrc, scene.motion, p, alpha, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH, photoW)
+  const cur = (alpha = 1) => drawPhoto(ctx, curSrc, scene.motion, p, alpha, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH, photoW, fy(scene.photoId))
 
   ctx.save()
   if (inset) {
@@ -980,10 +1026,11 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     const k = easeOut(since / FADE_SEC)
     const prevSec = timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]
     const prevSrc = sceneSource(input, prev.photoId, prevSec)
-    const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, look.camera, fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW)
+    const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, look.camera, fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW, fy(prev.photoId))
+    const prevAt = prevSrc && focusOnScreen(...sourceSize(prevSrc), photoW, photoH, fx(prev.photoId), fy(prev.photoId) ?? 0.5)
     ctx.save()
     if (kind) {
-      drawSceneSwitch(ctx, kind, since / switchSec(fxMode, sceneSec), photoW, photoH, look.accent, drawPrev, cur)
+      drawSceneSwitch(ctx, kind, since / switchSec(fxMode, sceneSec), photoW, photoH, look.accent, drawPrev, cur, prevAt && [prevAt[0] * photoW, prevAt[1] * photoH])
     } else if (look.transition === "slide") {
       ctx.translate(-k * photoW, 0)
       drawPrev()
@@ -997,7 +1044,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
       cur()
     } else {
       drawPrev()
-      drawPhoto(ctx, curSrc, scene.motion, p, since / FADE_SEC, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH, photoW)
+      drawPhoto(ctx, curSrc, scene.motion, p, since / FADE_SEC, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH, photoW, fy(scene.photoId))
     }
     ctx.restore()
   } else if (i === 0 && fxMode === "lively" && since < OPENING_SEC) {

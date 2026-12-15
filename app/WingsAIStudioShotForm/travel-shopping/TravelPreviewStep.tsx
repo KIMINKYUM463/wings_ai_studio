@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { TRAVEL_AFFILIATE_DISCLOSURE } from "@/lib/travel-shorts/ai-client";
+import { TRAVEL_AFFILIATE_DISCLOSURE, hasTravelAiKey, readPhotoWater } from "@/lib/travel-shorts/ai-client";
 import { PostEditor } from "./PostEditor";
 import { renderTravelInCloud } from "@/lib/travel-shorts/cloud-render";
 import {
@@ -71,7 +71,9 @@ import {
   type TravelStepProps,
 } from "./travel-ui";
 import { CoverPanel } from "./CoverPanel";
-import { useTravelDepth } from "./useTravelDepth";
+import { usePhotoMaps } from "./usePhotoMaps";
+import { readPhotoDepth } from "@/lib/travel-shorts/depth-read";
+import { mayHaveWater } from "@/lib/travel-shorts/water";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
 import { SfxPicker } from "./SfxPicker";
 import { TravelLocalizePanel } from "./TravelLocalizePanel";
@@ -156,7 +158,11 @@ export function TravelPreviewStep({
       ...p,
       style: { ...(p.style ?? DEFAULT_TRAVEL_STYLE), ...next },
     }));
-  const depth = useTravelDepth(project.photos, !style.flat, (id, map) =>
+  const water = usePhotoMaps("water", project.photos, style.fx === "cinema" && hasTravelAiKey(), readPhotoWater, (id, map) =>
+    update((p) => ({ ...p, photos: p.photos.map((ph) => (ph.id === id ? { ...ph, water: map } : ph)) })),
+    mayHaveWater,
+  );
+  const depth = usePhotoMaps("depth", project.photos, !style.flat, readPhotoDepth, (id, map) =>
     update((p) => ({ ...p, photos: p.photos.map((ph) => (ph.id === id ? { ...ph, depth: map } : ph)) })),
   );
   const cover = style.cover ?? "auto";
@@ -284,6 +290,10 @@ export function TravelPreviewStep({
             logo: logoImg ?? undefined,
             focusX: new Map(
               project.photos.flatMap((ph) => (typeof ph.focusX === "number" ? [[ph.id, ph.focusX] as const] : [])),
+            ),
+            water: new Map(project.photos.flatMap((ph) => (ph.water ? [[ph.id, ph.water] as const] : []))),
+            focusY: new Map(
+              project.photos.flatMap((ph) => (typeof ph.focusY === "number" ? [[ph.id, ph.focusY] as const] : [])),
             ),
           }
         : null,
@@ -429,7 +439,7 @@ export function TravelPreviewStep({
     try {
       const blob = await renderTravelInCloud({
         // 편집 뒤 안 맞는 옛 소리가 들어가지 않게, 지금 장면과 맞는 것만
-        project: { ...project, audio, photos: await depth.settle(project.photos) },
+        project: { ...project, audio, photos: await water.settle(await depth.settle(project.photos)) },
         variant,
         timeline,
         firstFrame,
@@ -848,6 +858,7 @@ export function TravelPreviewStep({
                 <TravelFxPanel
                   style={style}
                   disabled={exporting !== null || cloud !== null}
+                  water={water}
                   onChange={patchStyle}
                   onPlay={() => {
                     seek(Math.max(0, (timeline?.scenes[1]?.[0] ?? 0) - 0.8));

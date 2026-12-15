@@ -1,24 +1,23 @@
-/** 사진의 깊이를 사용자 컴퓨터에서 읽음 (public/travel-depth-worker.js). 화면이 멈추지 않게 따로 돌림 */
+/** 사진의 깊이·물 자리를 사용자 컴퓨터에서 읽음 (public/travel-*-worker.js). 화면이 멈추지 않게 따로 돌림 */
 
 import { loadPhotoBitmap } from "@/lib/travel-shorts/render"
 import type { TravelDepth } from "@/lib/travel-shorts/depth-camera"
 
-/** 모델이 보는 크기 */
-const IN = 518
-
-let worker: Worker | null = null
+const workers = new Map<string, Worker>()
 let n = 0
 
-export async function readPhotoDepth(blob: Blob): Promise<TravelDepth> {
+/** maxSide = 모델이 보는 크기 */
+export async function readPhotoMap(script: string, blob: Blob, maxSide: number, extra?: object): Promise<TravelDepth> {
   const full = await loadPhotoBitmap(blob)
-  const k = Math.min(1, IN / Math.max(full.width, full.height))
+  const k = Math.min(1, maxSide / Math.max(full.width, full.height))
   const bitmap = await createImageBitmap(full, {
     resizeWidth: Math.round(full.width * k),
     resizeHeight: Math.round(full.height * k),
     resizeQuality: "high",
   })
   full.close()
-  const w = (worker ??= new Worker("/travel-depth-worker.js", { type: "module" }))
+  const w = workers.get(script) ?? new Worker(script, { type: "module" })
+  workers.set(script, w)
   const id = ++n
   return new Promise((resolve, reject) => {
     const stop = (fail?: Error) => {
@@ -26,17 +25,19 @@ export async function readPhotoDepth(blob: Blob): Promise<TravelDepth> {
       w.removeEventListener("error", onError)
       if (fail) reject(fail)
     }
-    const onMessage = ({ data }: MessageEvent<{ id: number; depth?: TravelDepth; error?: string }>) => {
+    const onMessage = ({ data }: MessageEvent<{ id: number; map?: TravelDepth; error?: string }>) => {
       if (data.id !== id) return
-      stop(data.depth ? undefined : new Error(data.error || "깊이를 읽지 못했어요"))
-      if (data.depth) resolve(data.depth)
+      stop(data.map ? undefined : new Error(data.error || "사진을 읽지 못했어요"))
+      if (data.map) resolve(data.map)
     }
     const onError = () => {
-      worker = null
-      stop(new Error("깊이 읽기 도구를 불러오지 못했어요"))
+      workers.delete(script)
+      stop(new Error("사진 읽기 도구를 불러오지 못했어요"))
     }
     w.addEventListener("message", onMessage)
     w.addEventListener("error", onError)
-    w.postMessage({ id, bitmap }, [bitmap])
+    w.postMessage({ id, bitmap, ...extra }, [bitmap])
   })
 }
+
+export const readPhotoDepth = ({ blob }: { blob: Blob }) => readPhotoMap("/travel-depth-worker.js", blob, 518)

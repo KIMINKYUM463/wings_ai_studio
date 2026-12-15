@@ -59,6 +59,8 @@ export function TravelTemplateStep({ project, update, onNext }: TravelStepProps)
             ending: travelEnding(project.ending, project.publish?.commentKeyword),
             style,
             focusX: new Map(project.photos.flatMap((p) => (typeof p.focusX === "number" ? [[p.id, p.focusX] as const] : []))),
+            water: new Map(project.photos.flatMap((ph) => (ph.water ? [[ph.id, ph.water] as const] : []))),
+            focusY: new Map(project.photos.flatMap((p) => (typeof p.focusY === "number" ? [[p.id, p.focusY] as const] : []))),
           }
         : null,
     [variant, images, project.info, project.adLabel, project.publish?.commentKeyword, project.ending, project.photos, style],

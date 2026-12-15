@@ -13,6 +13,8 @@ import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
 import { dayToNight, endAtNight, localSeasonNote, seasonNote } from "@/lib/travel-shorts/caption-marks"
 import { dropSkipped, largePhotoUrl, mergePhotoNote, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
+import { readPhotoMap } from "@/lib/travel-shorts/depth-read"
+import { softenInside, type TravelWater } from "@/lib/travel-shorts/water"
 import type {
   TravelAngle,
   TravelInfo,
@@ -284,7 +286,7 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   const payload = await Promise.all(
     photos.map(async (p) => ({ id: p.id, dataUrl: await photoToSmallDataUrl(p.blob) }))
   )
-  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number; skip?: string; time?: TravelPhoto["time"] }> }>(
+  const data = await postTravelApi<{ photos: Array<{ id: string; role: TravelPhotoRole; note: string; hook: number; motion?: string; focus?: number; focusY?: number; skip?: string; time?: TravelPhoto["time"] }> }>(
     { action: "classify", photos: payload }
   )
   const byId = new Map(data.photos.map((p) => [p.id, p]))
@@ -292,10 +294,18 @@ export async function classifyTravelPhotos(photos: TravelPhoto[], opts: { sevenC
   const updated = usable.map((p) => {
     const hit = byId.get(p.id)
     if (!hit) return p
-    return { ...p, role: hit.role, note: mergePhotoNote(p, hit.note), motionPrompt: hit.motion || p.motionPrompt, focusX: p.focusByUser ? p.focusX : (hit.focus ?? p.focusX), time: hit.time }
+    return { ...p, role: hit.role, note: mergePhotoNote(p, hit.note), motionPrompt: hit.motion || p.motionPrompt, focusX: p.focusByUser ? p.focusX : (hit.focus ?? p.focusX), focusY: hit.focusY ?? p.focusY, time: hit.time }
   })
   const hooks = new Map(data.photos.map((p) => [p.id, p.hook]))
   return dayToNight(opts.sevenCut ? pickSevenCuts(updated, hooks) : recommendPhotoOrder(updated, hooks))
+}
+
+/** 사진 속 물 자리: AI 가 물 위에 점을 찍고, 테두리는 브라우저가 땀. 물이 없으면 크기 0 */
+export async function readPhotoWater({ blob, note }: TravelPhoto): Promise<TravelWater> {
+  const { points } = await postTravelApi<{ points: Array<[number, number]> }>({ action: "waterpoints", photo: await photoToSmallDataUrl(blob, 1024, 0.85), note })
+  if (!points.length) return { w: 0, h: 0, data: new Uint8Array() }
+  const map = await readPhotoMap("/travel-water-worker.js", blob, 1024, { points })
+  return { ...map, data: softenInside(map.data, map.w, map.h) }
 }
 
 /** 사진 → AI 에 보낼 작은 사진 묶음 */

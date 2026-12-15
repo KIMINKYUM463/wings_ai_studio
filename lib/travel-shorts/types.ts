@@ -3,6 +3,7 @@
 import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import type { TravelDepth } from "./depth-camera.ts"
+import type { TravelWater } from "./water.ts"
 import { isTravelFrame, type TravelFrameId } from "./frames.ts"
 import { TRAVEL_FX_MODES, type TravelFxMode } from "./fx.ts"
 import { subtitleChunks } from "./may/script.ts"
@@ -76,6 +77,10 @@ export type TravelPhoto = {
   motionPrompt?: string
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
+  /** 물 자리 지도. '고급스럽게'에서 일렁임 */
+  water?: TravelWater
+  /** 주인공의 세로 위치 0~1 (카메라가 다가갈 자리) */
+  focusY?: number
   /** 사용자가 직접 정한 위치면 AI 가 다시 분류해도 바꾸지 않음 */
   focusByUser?: boolean
   /** 입체 카메라용 깊이 지도 (depth-read 가 만듦) */

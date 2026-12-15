@@ -1,6 +1,6 @@
 "use client";
 
-import { Play, RefreshCw } from "lucide-react";
+import { Loader2, Play, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { TRAVEL_FX_MODES } from "@/lib/travel-shorts/fx";
 import type { TravelStyle } from "@/lib/travel-shorts/types";
@@ -10,11 +10,14 @@ import { StepCard, btnGhost, btnInk } from "./travel-ui";
 export function TravelFxPanel({
   style,
   disabled,
+  water,
   onChange,
   onPlay,
 }: {
   style: TravelStyle;
   disabled: boolean;
+  /** 물 자리 찾기 상태 ('고급스럽게'에서만) */
+  water: { busy: boolean; error: string; retry: () => void };
   onChange: (next: Partial<TravelStyle>) => void;
   /** 첫 전환 조금 앞부터 재생 */
   onPlay: () => void;
@@ -22,7 +25,7 @@ export function TravelFxPanel({
   const now = style.fx ?? "lively";
   return (
     <StepCard title="화면 효과" description="대본을 보고 장면마다 알아서 넣어요. 온천이면 김, 수영장이면 물방울, 불멍이면 불티가 움직여요.">
-      <div className="grid gap-2.5 sm:grid-cols-3" role="group" aria-label="화면 효과">
+      <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="화면 효과">
         {TRAVEL_FX_MODES.map((m) => (
           <button
             key={m.id}
@@ -39,6 +42,23 @@ export function TravelFxPanel({
           </button>
         ))}
       </div>
+      {now === "cinema" && (water.busy || water.error) ? (
+        <p role="status" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#5c6170]">
+          {water.busy ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
+              사진에서 물을 찾는 중이에요. 끝나면 물결이 움직여요.
+            </>
+          ) : (
+            <>
+              물결을 넣지 못했어요. ({water.error})
+              <button type="button" onClick={water.retry} className="font-bold text-[#0a7c86] underline underline-offset-4">
+                다시 하기
+              </button>
+            </>
+          )}
+        </p>
+      ) : null}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button type="button" className={btnInk} disabled={disabled} onClick={onPlay}>
           <Play className="mr-2 h-4 w-4" />

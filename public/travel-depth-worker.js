@@ -69,7 +69,7 @@ self.onmessage = async ({ data: { id, bitmap } }) => {
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) small[y * w + x] = depth.data[Math.min(height - 1, Math.floor((y + 0.5) / k)) * width + Math.min(width - 1, Math.floor((x + 0.5) / k))]
     const data = tidy(small, w, h)
-    self.postMessage({ id, depth: { w, h, data } }, [data.buffer])
+    self.postMessage({ id, map: { w, h, data } }, [data.buffer])
   } catch (e) {
     self.postMessage({ id, error: String(e?.message || e) })
   }

@@ -4,6 +4,11 @@
  * 어디를 옮길지는 여기서 한 번만 계산하고(warpGrid), 브라우저는 WebGL 로, 서버는 픽셀 계산으로 그린다.
  */
 
+import { WATER_GLSL, ripple, waterSpan, type TravelWater } from "./water.ts"
+
+/** 일렁일 물 자리와 시각(초) */
+export type WarpWater = { mask: TravelWater; t: number }
+
 /** 사진의 깊이 지도. 0 = 가장 멂, 255 = 가장 가까움 */
 export type TravelDepth = { w: number; h: number; data: Uint8Array }
 
@@ -88,7 +93,10 @@ export function warpGrid(depth: TravelDepth, view: DepthView, out = new Float32A
 }
 
 /** 서버용: 칸 사이를 이어 가며 픽셀마다 사진 색을 읽어 그림 (src·dst 는 RGBA) */
-export function warpPixels(src: Uint8ClampedArray, sw: number, sh: number, grid: Float32Array, dst: Uint8ClampedArray, W: number, H: number) {
+export function warpPixels(src: Uint8ClampedArray, sw: number, sh: number, grid: Float32Array, dst: Uint8ClampedArray, W: number, H: number, water?: WarpWater) {
+  const wave = new Float64Array(3)
+  const aspect = sw / sh
+  const [top, bottom] = water ? waterSpan(water.mask) : [0, 1]
   const row = (GRID_W + 1) * 2
   for (let y = 0; y < H; y += 1) {
     const gy = ((y + 0.5) / H) * GRID_H
@@ -104,8 +112,19 @@ export function warpPixels(src: Uint8ClampedArray, sw: number, sh: number, grid:
       const w10 = fx * (1 - fy)
       const w01 = (1 - fx) * fy
       const w11 = fx * fy
-      const u = grid[a]! * w00 + grid[a + 2]! * w10 + grid[b]! * w01 + grid[b + 2]! * w11
-      const v = grid[a + 1]! * w00 + grid[a + 3]! * w10 + grid[b + 1]! * w01 + grid[b + 3]! * w11
+      let u = grid[a]! * w00 + grid[a + 2]! * w10 + grid[b]! * w01 + grid[b + 2]! * w11
+      let v = grid[a + 1]! * w00 + grid[a + 3]! * w10 + grid[b + 1]! * w01 + grid[b + 3]! * w11
+      let light = 1
+      if (water) {
+        const { mask, t } = water
+        const m = depthAt(mask, u, v)
+        if (m > 0) {
+          ripple(u, v, t, aspect, top, bottom, wave)
+          u += wave[0]! * m
+          v += wave[1]! * m
+          light += (wave[2]! - 1) * m
+        }
+      }
       const px = Math.min(sw - 1.001, Math.max(0, u * sw - 0.5))
       const py = Math.min(sh - 1.001, Math.max(0, v * sh - 0.5))
       const x0 = px | 0
@@ -119,15 +138,15 @@ export function warpPixels(src: Uint8ClampedArray, sw: number, sh: number, grid:
       const c01 = (1 - tx) * ty
       const c11 = tx * ty
       const o = (y * W + x) * 4
-      dst[o] = src[p]! * c00 + src[p + 4]! * c10 + src[q]! * c01 + src[q + 4]! * c11
-      dst[o + 1] = src[p + 1]! * c00 + src[p + 5]! * c10 + src[q + 1]! * c01 + src[q + 5]! * c11
-      dst[o + 2] = src[p + 2]! * c00 + src[p + 6]! * c10 + src[q + 2]! * c01 + src[q + 6]! * c11
+      dst[o] = (src[p]! * c00 + src[p + 4]! * c10 + src[q]! * c01 + src[q + 4]! * c11) * light
+      dst[o + 1] = (src[p + 1]! * c00 + src[p + 5]! * c10 + src[q + 1]! * c01 + src[q + 5]! * c11) * light
+      dst[o + 2] = (src[p + 2]! * c00 + src[p + 6]! * c10 + src[q + 2]! * c01 + src[q + 6]! * c11) * light
       dst[o + 3] = 255
     }
   }
 }
 
-type Gl = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; uv: WebGLBuffer; textures: Map<ImageBitmap, WebGLTexture> }
+type Gl = { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext; uv: WebGLBuffer; sea: WebGLUniformLocation | null; maskOf?: TravelWater; textures: Map<ImageBitmap, WebGLTexture> }
 /** 그래픽 메모리에 올려 둘 사진 수 (3000px 사진 한 장이 약 32MB) */
 const MAX_TEXTURES = 6
 let shared: Gl | null | undefined
@@ -148,7 +167,12 @@ function setupGl(): Gl | null {
   const program = gl.createProgram()!
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, "#version 300 es\nin vec2 pos;in vec2 uv;out vec2 t;void main(){t=uv;gl_Position=vec4(pos.x*2.-1.,1.-pos.y*2.,0.,1.);}"))
   // -0.5: 줄여 그릴 때 흐려지지 않게 한 단계 또렷한 쪽을 씀
-  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, "#version 300 es\nprecision highp float;uniform sampler2D img;in vec2 t;out vec4 c;void main(){c=texture(img,t,-0.5);}"))
+  gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float;uniform sampler2D img;uniform sampler2D mask;uniform vec4 sea;in vec2 t;out vec4 c;
+${WATER_GLSL}
+void main(){vec2 p=t;float light=1.;
+if(sea.y>0.){float m=texture(mask,t).r;if(m>0.){vec3 r=ripple(t,sea.x,sea.y,sea.z,sea.w);p+=r.xy*m;light+=(r.z-1.)*m;}}
+c=texture(img,p,-0.5);c.rgb*=light;}`))
   gl.linkProgram(program)
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null
   gl.useProgram(program)
@@ -178,11 +202,17 @@ function setupGl(): Gl | null {
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, index, gl.STATIC_DRAW)
   const uv = gl.createBuffer()!
   attribute("uv", uv)
-  return { canvas, gl, uv, textures: new Map() }
+  // 1번 자리 = 물 자리 지도
+  gl.uniform1i(gl.getUniformLocation(program, "mask"), 1)
+  gl.activeTexture(gl.TEXTURE1)
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v)
+  gl.activeTexture(gl.TEXTURE0)
+  return { canvas, gl, uv, sea: gl.getUniformLocation(program, "sea"), textures: new Map() }
 }
 
 /** 브라우저용: 칸 지도대로 사진을 그린 그림판을 돌려줌 (바로 다음에 옮겨 그려야 함). WebGL 이 없으면 null */
-export function warpWithGl(img: ImageBitmap, grid: Float32Array, W: number, H: number): HTMLCanvasElement | null {
+export function warpWithGl(img: ImageBitmap, grid: Float32Array, W: number, H: number, water?: WarpWater): HTMLCanvasElement | null {
   if (shared === undefined) shared = setupGl()
   if (!shared) return null
   const { canvas, gl, uv, textures } = shared
@@ -208,6 +238,16 @@ export function warpWithGl(img: ImageBitmap, grid: Float32Array, W: number, H: n
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   }
+  if (water && shared.maskOf !== water.mask) {
+    shared.maskOf = water.mask
+    gl.activeTexture(gl.TEXTURE1)
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, water.mask.w, water.mask.h, 0, gl.RED, gl.UNSIGNED_BYTE, water.mask.data)
+    gl.activeTexture(gl.TEXTURE0)
+  }
+  // y = 사진의 가로세로 비 (0 이면 물 없음)
+  if (water) gl.uniform4f(shared.sea, water.t, img.width / img.height, ...waterSpan(water.mask))
+  else gl.uniform4f(shared.sea, 0, 0, 0, 0)
   gl.bindBuffer(gl.ARRAY_BUFFER, uv)
   gl.bufferData(gl.ARRAY_BUFFER, grid, gl.DYNAMIC_DRAW)
   gl.drawElements(gl.TRIANGLES, GRID_W * GRID_H * 6, gl.UNSIGNED_INT, 0)
