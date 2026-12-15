@@ -23,6 +23,7 @@ export function TravelSfxPanel({
   onChange,
   onPick,
   onSeek,
+  simple,
 }: {
   variant: TravelScriptVariant;
   timeline: TravelTimeline;
@@ -35,6 +36,8 @@ export function TravelSfxPanel({
   onChange: (sfx: SceneSfx) => void;
   onPick: (scene: number) => void;
   onSeek: (sec: number) => void;
+  /** 템플릿만 고르기 (라이트판) */
+  simple?: boolean;
 }) {
   const now: SceneSfx = variant.scenes.map((s) => s.sfx);
   const [preset, setPreset] = useState<{ id: SfxPreset; turn: number; made: string } | null>(null);
@@ -60,9 +63,13 @@ export function TravelSfxPanel({
   return (
     <StepCard
       title="효과음"
-      description="템플릿으로 한 번에 넣고, 마음에 안 드는 장면만 바꾸세요. 크기는 목소리보다 작게 자동으로 맞춰요."
+      description={
+        simple
+          ? "느낌만 고르면 장면에 맞춰 넣어요. 크기는 목소리보다 작게 자동으로 맞춰요."
+          : "템플릿으로 한 번에 넣고, 마음에 안 드는 장면만 바꾸세요. 크기는 목소리보다 작게 자동으로 맞춰요."
+      }
       actions={
-        <Button
+        simple ? undefined : <Button
           type="button"
           variant="outline"
           className={btnGhost}
@@ -115,8 +122,8 @@ export function TravelSfxPanel({
                 : "장면마다 직접 고른 상태예요"}
           </p>
 
-          <p className={`mt-6 ${labelClass}`}>장면마다 고르기</p>
-          <ol className="mt-2 divide-y divide-[#e3e6ec] rounded-2xl border border-[#e3e6ec]">
+          {simple ? null : <p className={`mt-6 ${labelClass}`}>장면마다 고르기</p>}
+          <ol className={simple ? "hidden" : "mt-2 divide-y divide-[#e3e6ec] rounded-2xl border border-[#e3e6ec]"}>
             {variant.scenes.map((s, i) => {
               const cue = cues.get(i);
               const start = timeline.scenes[i]?.[0] ?? 0;
@@ -156,7 +163,7 @@ export function TravelSfxPanel({
               );
             })}
           </ol>
-          {now.some((id) => id !== NO_SFX) ? (
+          {!simple && now.some((id) => id !== NO_SFX) ? (
             <Button type="button" variant="outline" className={`mt-3 ${btnGhost}`} disabled={disabled} onClick={() => apply(now.map(() => NO_SFX))}>
               모두 빼기
             </Button>

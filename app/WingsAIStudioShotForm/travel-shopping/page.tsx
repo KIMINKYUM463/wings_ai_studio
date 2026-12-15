@@ -55,6 +55,7 @@ import { COUPANG_BLOCKED } from "@/lib/travel-shorts/coupang-travel";
 import { CoupangPaste } from "./CoupangPaste";
 import { TravelTemplateStep } from "./TravelTemplateStep";
 import { useTravelClips } from "./use-travel-clips";
+import { useTravelProject } from "./use-travel-project";
 import {
   ErrorNote,
   assertPhotoOpens,
@@ -63,8 +64,6 @@ import {
   isPhotoFile,
   useBlobUrl,
 } from "./travel-ui";
-
-const AUTOSAVE_MS = 600;
 
 /** 단계별 완료 여부 — 탭에 체크 표시 */
 function stepDone(project: TravelProject, step: TravelStep): boolean {
@@ -167,12 +166,9 @@ function StageList({
 
 export default function TravelShoppingPage() {
   const [projects, setProjects] = useState<TravelProject[]>([]);
-  const [project, setProject] = useState<TravelProject | null>(null);
+  const { project, setProject, saveState, dirtyRef, update } = useTravelProject();
   const [loading, setLoading] = useState(true);
   const [newName, setNewName] = useState("");
-  const [saveState, setSaveState] = useState<"saved" | "saving" | "error">(
-    "saved",
-  );
   const [error, setError] = useState("");
   /** 자동 만들기가 중간에 멈췄을 때 프로젝트 화면 위에 띄우는 안내 */
   const [notice, setNotice] = useState("");
@@ -202,7 +198,6 @@ export default function TravelShoppingPage() {
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(
     null,
   );
-  const dirtyRef = useRef(false);
 
   const refreshList = useCallback(async () => {
     try {
@@ -219,28 +214,6 @@ export default function TravelShoppingPage() {
   useEffect(() => {
     void refreshList();
   }, [refreshList]);
-
-  /** 변경 후 잠깐 기다렸다가 저장 (타이핑마다 저장하지 않도록) */
-  useEffect(() => {
-    if (!project || !dirtyRef.current) return;
-    setSaveState("saving");
-    const timer = window.setTimeout(() => {
-      saveTravelProject(project)
-        .then(() => {
-          dirtyRef.current = false;
-          setSaveState("saved");
-        })
-        .catch(() => setSaveState("error"));
-    }, AUTOSAVE_MS);
-    return () => window.clearTimeout(timer);
-  }, [project]);
-
-  const update = useCallback((fn: (prev: TravelProject) => TravelProject) => {
-    dirtyRef.current = true;
-    setProject((prev) =>
-      prev ? { ...fn(prev), updatedAt: Date.now() } : prev,
-    );
-  }, []);
 
   const clips = useTravelClips(project, update);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertCircle, ArrowRight } from "lucide-react";
+import { AlertCircle, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { TravelPhoto, TravelProject } from "@/lib/travel-shorts/types";
 
@@ -126,6 +126,19 @@ export function NextButton({
         <ArrowRight className="ml-1 h-4 w-4" />
       </Button>
     </div>
+  );
+}
+
+/** 라이트판의 진행 표시 */
+export function BusyNote({ text }: { text: string }) {
+  return (
+    <p
+      role="status"
+      className="flex items-center justify-center gap-2.5 rounded-2xl bg-[#f1f8f9] px-5 py-12 text-[16px] font-bold text-[#0a7c86]"
+    >
+      <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden />
+      {text}
+    </p>
   );
 }
 

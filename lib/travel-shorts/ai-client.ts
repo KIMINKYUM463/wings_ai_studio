@@ -64,7 +64,10 @@ export function recommendPhotoOrder(photos: TravelPhoto[], hookById: Map<string,
   return [opener, ...middle, ...(closer ? [closer] : [])]
 }
 
-export const OPENAI_KEY_MISSING = "OpenAI 또는 Gemini API 키가 없습니다. 숏폼 홈 → 설정에서 입력해 주세요."
+export const OPENAI_KEY_MISSING =
+  typeof window !== "undefined" && /travel-(shopping-)?lite/.test(location.href)
+    ? "제미나이 API 키가 없습니다. 오른쪽 위 톱니바퀴에서 넣어 주세요."
+    : "OpenAI 또는 Gemini API 키가 없습니다. 숏폼 홈 → 설정에서 입력해 주세요."
 
 function shotformGeminiKey(): string {
   if (typeof window === "undefined") return ""

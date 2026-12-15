@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Play, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { buildTravelAudio, remixTravelBgm } from "@/lib/travel-shorts/audio";
-import { TRAVEL_BGM_GROUPS, travelBgmSrc } from "@/lib/travel-shorts/bgm";
+import { TRAVEL_BGM, TRAVEL_BGM_GROUPS, travelBgmSrc } from "@/lib/travel-shorts/bgm";
+import { LITE_BGM } from "@/lib/travel-shorts/lite";
 import { withCalmAudio } from "@/lib/travel-shorts/scene-edit";
 import { TRAVEL_NO_VOICE, selectedTravelScript, type TravelProject, type TravelVoiceSettings } from "@/lib/travel-shorts/types";
 import { ErrorNote, StepCard, btnInk, labelClass, rangeClass } from "./travel-ui";
@@ -95,7 +96,7 @@ export function TravelBgmPanel({
   };
 
   return (
-    <StepCard title="배경음악" description="썰쇼핑숏폼과 같은 곡이에요. 들어 보고 누르면 목소리는 그대로, 배경음악만 바뀌어요.">
+    <StepCard title="배경음악" description={`${project.lite ? "" : "썰쇼핑숏폼과 같은 곡이에요. "}들어 보고 누르면 목소리는 그대로, 배경음악만 바뀌어요.`}>
       {locked ? (
         <div className="mb-5 rounded-xl border border-[#f0dcae] bg-[#fdf8ec] px-4 py-3" role="status">
           <p className="text-sm text-[#7a5410]">
@@ -124,7 +125,7 @@ export function TravelBgmPanel({
       />
       {noVoice ? <p className="mt-1 text-sm text-[#5c6170]">목소리가 없는 영상은 배경음악 크기를 알아서 맞춰요.</p> : null}
 
-      {[{ label: "", tracks: [{ id: "", label: "배경음악 없음" }] }, ...TRAVEL_BGM_GROUPS].map((group) => (
+      {[{ label: "", tracks: [{ id: "", label: "배경음악 없음" }] }, ...(project.lite ? [{ label: "배경음악", tracks: TRAVEL_BGM.filter((t) => LITE_BGM.includes(t.id)) }] : TRAVEL_BGM_GROUPS)].map((group) => (
       <div key={group.label} className="mt-5">
       {group.label ? <p className={`mb-2 ${labelClass}`}>{group.label}</p> : null}
       <ul className="grid gap-2 sm:grid-cols-2" aria-label={group.label || "배경음악 없음"}>

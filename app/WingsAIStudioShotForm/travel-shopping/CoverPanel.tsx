@@ -8,12 +8,14 @@ import { hasTravelAiKey, OPENAI_KEY_MISSING, suggestCoverTexts } from "@/lib/tra
 import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas";
 import type { CapturedVideoFrame } from "@/lib/mvp-thumbnail-capture";
 import { photoToVerticalDataUrl, type TravelFrameInput } from "@/lib/travel-shorts/render";
+import { LITE_COVERS } from "@/lib/travel-shorts/lite";
 import {
+  TRAVEL_COVERS,
   type TravelPhoto,
   type TravelProject,
   type TravelStyle,
 } from "@/lib/travel-shorts/types";
-import { ErrorNote, StepCard, btnGhost, btnInk, btnPrimary, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
+import { ErrorNote, StepCard, btnGhost, btnInk, btnPrimary, chipClass, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
 
 /** 리믹스 쇼핑숏폼과 같은 썸네일 편집기 (무거워서 열 때만 불러옴) */
 const ThumbnailStudio = dynamic(
@@ -110,9 +112,9 @@ export function CoverPanel({
   return (
     <StepCard
       title="썸네일"
-      description="피드에 보이는 첫 장이에요. 문구와 사진을 고르고, 디자인은 썸네일 스튜디오에서 고르세요."
+      description={`피드에 보이는 첫 장이에요. ${project.lite ? "디자인과 사진을 고르고 문구를 적으세요." : "문구와 사진을 고르고, 디자인은 썸네일 스튜디오에서 고르세요."}`}
       actions={
-        <Button type="button" className={btnInk} disabled={opening} onClick={() => void openStudio()}>
+        project.lite ? undefined : <Button type="button" className={btnInk} disabled={opening} onClick={() => void openStudio()}>
           {opening ? (
             <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
           ) : (
@@ -152,6 +154,15 @@ export function CoverPanel({
           </Button>
         </div>
       </div>
+      {project.lite ? (
+        <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="썸네일 디자인">
+          {TRAVEL_COVERS.filter((c) => LITE_COVERS.includes(c.id)).map((c) => (
+            <button key={c.id} type="button" aria-pressed={style.cover === c.id} className={chipClass(style.cover === c.id)} onClick={() => patchStyle({ cover: c.id })}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         {([0, 1] as const).map((row) => (
           <label key={row} className={labelClass}>
@@ -169,7 +180,7 @@ export function CoverPanel({
         ))}
       </div>
 
-      <Button type="button" variant="outline" className={`${btnGhost} mt-3`} disabled={busy} onClick={() => void suggest()}>
+      <Button type="button" variant="outline" className={project.lite ? "hidden" : `${btnGhost} mt-3`} disabled={busy} onClick={() => void suggest()}>
         {busy ? (
           <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />
         ) : (

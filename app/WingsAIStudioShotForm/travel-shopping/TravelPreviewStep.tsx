@@ -84,6 +84,7 @@ import { TravelTimelineBar } from "./TravelTimelineBar";
 const PREVIEW_W = 360;
 const EDIT_TABS = ["장면", "배경음악", "효과음", "화면 효과", "자막 스타일", "썸네일", "입체 카메라", "업로드", "해외버전"] as const;
 type EditTab = (typeof EDIT_TABS)[number];
+const LITE_TABS: readonly EditTab[] = ["배경음악", "효과음", "화면 효과", "썸네일", "입체 카메라", "업로드"];
 /** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
 const CAPTION_SHOWN_SEC = 0.5;
 
@@ -127,7 +128,8 @@ export function TravelPreviewStep({
   update,
   onOpenProject,
 }: Omit<TravelStepProps, "onNext"> & { onOpenProject: (id: string) => void }) {
-  const [tab, setTab] = useState<EditTab>("장면");
+  const { lite } = project;
+  const [tab, setTab] = useState<EditTab>(lite ? "배경음악" : "장면");
   const [sfxAt, setSfxAt] = useState<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** 크게 보기 창. 열려 있는 동안은 큰 화면에만 그림 */
@@ -731,13 +733,13 @@ export function TravelPreviewStep({
         <section aria-label="미리보기" className="min-w-0 rounded-[20px] border border-[#e3e6ec] bg-white p-4">
           {/* 폰 프레임 */}
           <div
-            className="mx-auto w-full rounded-[44px] bg-[#0e1016] p-2.5 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.6)]"
+            className={`mx-auto w-full ${lite ? "" : "rounded-[44px] bg-[#0e1016] p-2.5 shadow-[0_30px_60px_-30px_rgba(14,16,22,0.6)]"}`}
             style={{ maxWidth: 290 }}
           >
             <div className="relative">
               <span
                 aria-hidden
-                className="absolute left-1/2 top-2.5 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-[#0e1016]"
+                className={lite ? "hidden" : "absolute left-1/2 top-2.5 z-10 h-5 w-20 -translate-x-1/2 rounded-full bg-[#0e1016]"}
               />
               <canvas
                 ref={canvasRef}
@@ -747,7 +749,7 @@ export function TravelPreviewStep({
                   width: "100%",
                   aspectRatio: `${TRAVEL_CANVAS_W} / ${TRAVEL_CANVAS_H}`,
                 }}
-                className="block rounded-[34px] bg-[#1b1e27]"
+                className={`block bg-[#1b1e27] ${lite ? "rounded-2xl" : "rounded-[34px]"}`}
                 aria-label="숏폼 미리보기 화면"
               />
             </div>
@@ -784,7 +786,7 @@ export function TravelPreviewStep({
               role="tablist"
               aria-label="편집 메뉴"
             >
-              {EDIT_TABS.map((x) => (
+              {(lite ? LITE_TABS : EDIT_TABS).map((x) => (
                 <button
                   key={x}
                   type="button"
@@ -839,6 +841,7 @@ export function TravelPreviewStep({
                   onChange={setSceneSfx}
                   onPick={setSfxAt}
                   onSeek={(sec) => seek(sec, true)}
+                  simple={lite}
                 />
               ) : null}
               {tab === "화면 효과" ? (
@@ -1123,7 +1126,7 @@ export function TravelPreviewStep({
             </>
           ) : null}
         </StepCard>
-        <StepCard
+        {lite ? null : <StepCard
           title="AI 영상 (유료)"
           description="사진을 AI 영상으로 바꾸는 일은 사진 단계에서 해요. 만든 영상은 여기 미리보기에 바로 나와요."
           actions={
@@ -1135,7 +1138,7 @@ export function TravelPreviewStep({
           <p className="text-[15px] text-[#3a4050]">
             영상 {usedPhotos.filter((p) => p.video).length}개, 사진 {usedPhotos.filter((p) => !p.video).length}장을 쓰고 있어요.
           </p>
-        </StepCard>
+        </StepCard>}
         </>
               ) : null}
               {tab === "썸네일" && frameInput ? (
@@ -1164,7 +1167,7 @@ export function TravelPreviewStep({
               ) : null}
               {tab === "업로드" ? (
                 <>
-        <StepCard
+        {lite ? null : <><StepCard
           title="따로 받기"
           description="영상은 위의 고화질 저장으로 받아요. 썸네일, 사진 여러 장 게시물, 자막, 소리만 필요하면 여기서 받으세요."
         >
@@ -1252,7 +1255,7 @@ export function TravelPreviewStep({
               </li>
             ))}
           </ul>
-        </StepCard>
+        </StepCard></>}
 
         <StepCard
           title="인스타에 올릴 글"
@@ -1292,7 +1295,7 @@ export function TravelPreviewStep({
           </div>
         </section>
 
-        <div className="order-2 min-w-0 lg:order-3 lg:col-span-2">
+        {lite ? null : <div className="order-2 min-w-0 lg:order-3 lg:col-span-2">
           <TravelTimelineBar
             variant={variant}
             timeline={timeline}
@@ -1308,7 +1311,7 @@ export function TravelPreviewStep({
               setSfxAt(scene);
             }}
           />
-        </div>
+        </div>}
       </div>
       <Dialog open={big} onOpenChange={setBig}>
         {/* 흰 창 없이 휴대폰과 재생 막대만. 바깥을 누르거나 X 로 닫음 */}
@@ -1328,7 +1331,7 @@ export function TravelPreviewStep({
               height: "min(calc(100dvh - 120px), calc((100vw - 52px) * 16 / 9))",
               aspectRatio: `${TRAVEL_CANVAS_W} / ${TRAVEL_CANVAS_H}`,
             }}
-            className="mx-auto block cursor-pointer rounded-[44px] border-[10px] border-[#0e1016] bg-[#1b1e27]"
+            className={`mx-auto block cursor-pointer bg-[#1b1e27] ${lite ? "rounded-2xl" : "rounded-[44px] border-[10px] border-[#0e1016]"}`}
             aria-label="큰 미리보기 화면. 누르면 재생하거나 멈춰요"
           />
           <div className="mx-auto mt-3 flex items-center gap-2 rounded-full bg-white py-1.5 pl-1.5 pr-2 [&>div]:mt-0">

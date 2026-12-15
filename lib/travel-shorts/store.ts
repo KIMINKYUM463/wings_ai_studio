@@ -40,9 +40,9 @@ async function withStore<T>(
   }
 }
 
-export async function listTravelProjects(): Promise<TravelProject[]> {
+export async function listTravelProjects(lite = false): Promise<TravelProject[]> {
   const all = await withStore<TravelProject[]>("readonly", (s) => s.getAll() as IDBRequest<TravelProject[]>)
-  return all.sort((a, b) => b.updatedAt - a.updatedAt)
+  return all.filter((p) => Boolean(p.lite) === lite).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
 export async function loadTravelProject(id: string): Promise<TravelProject | null> {

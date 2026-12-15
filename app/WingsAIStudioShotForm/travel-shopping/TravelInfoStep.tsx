@@ -189,7 +189,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
       );
       setBlocked("");
       // 마지막 사진이 자리에 내려앉을 때까지
-      await new Promise((r) => setTimeout(r, 1300));
+      if (!project.lite) await new Promise((r) => setTimeout(r, 1300));
       update((p) => {
         if (p.id !== id) return p; // 가져오는 사이 다른 프로젝트를 연 경우
         const own = p.photos.filter((x) => !isImported(x));
@@ -258,7 +258,11 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
   return (
     <StepCard
       title="어떤 숙소로 만들까요?"
-      description="숙소를 고르면 쿠팡트래블에서 정보와 사진을 모두 가져와요. 다음 단계에서 AI가 쓸 사진만 골라 배치해요."
+      description={
+        project.lite
+          ? "쿠팡트래블 숙소 링크를 넣으면 정보와 사진을 가져와요."
+          : "숙소를 고르면 쿠팡트래블에서 정보와 사진을 모두 가져와요. 다음 단계에서 AI가 쓸 사진만 골라 배치해요."
+      }
       actions={
         <Button
           type="button"
@@ -310,11 +314,13 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
                   ? ` ${pulled.photos.length}/${pulled.total}장`
                   : ""}
               </p>
-              <StayPullScene
-                concept={concept}
-                photos={pulled.photos}
-                total={pulled.total}
-              />
+              {project.lite ? null : (
+                <StayPullScene
+                  concept={concept}
+                  photos={pulled.photos}
+                  total={pulled.total}
+                />
+              )}
             </>
           ) : photos.length ? (
             <ol className="mt-5 flex gap-2.5 overflow-x-auto pb-2">
@@ -334,13 +340,15 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
         </div>
       ) : null}
 
-      <StayAtlas
-        open={mapOpen}
-        onToggle={() => setMapOpen((v) => !v)}
-        picked={name}
-        busy={Boolean(stage)}
-        onPick={pickStay}
-      />
+      {project.lite ? null : (
+        <StayAtlas
+          open={mapOpen}
+          onToggle={() => setMapOpen((v) => !v)}
+          picked={name}
+          busy={Boolean(stage)}
+          onPick={pickStay}
+        />
+      )}
 
       <div className="mb-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -367,7 +375,7 @@ export function TravelInfoStep({ project, update, onNext }: TravelStepProps) {
             onKeyDown={(e) =>
               e.key === "Enter" && link.trim() && void pull(link)
             }
-            className={`${inputClass} mt-0 flex-1`}
+            className={`${inputClass} mt-0 shrink-0 sm:w-auto sm:flex-1`}
             placeholder="https://trip.coupang.com/..."
           />
           <Button

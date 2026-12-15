@@ -34,6 +34,7 @@ import {
   type ArrangeState,
 } from "./PhotoArrangeScene";
 import {
+  BusyNote,
   ErrorNote,
   NextButton,
   StepCard,
@@ -183,20 +184,22 @@ export function TravelPhotosStep({
     setError("");
     setScene({ all, picked: null, done: false });
     window.scrollTo({ top: 0, behavior: "smooth" });
+    // 라이트판은 장면 없이 바로
+    const show = (ms: number) => (project.lite ? undefined : wait(ms));
     try {
       // AI 답이 너무 빨라도 장면이 보이게 최소 시간을 둠
       const [stills] = await Promise.all([
         pickTravelPhotos(all.filter((p) => !p.video)),
-        wait(4500),
+        show(4500),
       ]);
       const picked = [...clips, ...stills].slice(0, TRAVEL_MAX_PHOTOS);
       setScene({ all, picked, done: false });
       const [kept] = await Promise.all([
         classifyTravelPhotos(picked),
-        wait(2500),
+        show(2500),
       ]);
       setScene({ all, picked: kept, done: true });
-      await wait(arrangeFinaleMs(kept.length));
+      await show(arrangeFinaleMs(kept.length));
       update((p) => {
         if (p.id !== project.id) return p;
         return {
@@ -297,7 +300,9 @@ export function TravelPhotosStep({
         }}
       />
 
-      {scene ? (
+      {scene && project.lite ? (
+        <BusyNote text={scene.picked ? "사진 순서를 정하고 있어요" : `사진 ${scene.all.length}장을 보고 고르는 중이에요`} />
+      ) : scene ? (
         <PhotoArrangeScene {...scene} />
       ) : photos.length === 0 ? (
         <button
@@ -423,7 +428,7 @@ export function TravelPhotosStep({
                 ) : null}
               </div>
               <div className="flex divide-x divide-[#e3e6ec]">
-                {!photo.video ? (
+                {project.lite ? null : !photo.video ? (
                   <label
                     className={`flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 text-[14px] font-bold has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[#0a7c86]/40 ${
                       chosen.includes(photo.id) ? "bg-[#0a7c86] text-white" : "text-[#0a7c86] hover:bg-[#eef7f8]"
@@ -492,7 +497,7 @@ export function TravelPhotosStep({
         </div>
       )}
 
-      {photos.length && !scene ? (
+      {photos.length && !scene && !project.lite ? (
         <section aria-labelledby="ai-clips" className={`mt-6 ${panelClass}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">

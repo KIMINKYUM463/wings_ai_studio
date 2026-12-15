@@ -21,6 +21,7 @@ import {
   type TravelVoiceSettings,
 } from "@/lib/travel-shorts/types";
 import {
+  BusyNote,
   ErrorNote,
   NextButton,
   StepCard,
@@ -38,6 +39,7 @@ import "../wings-shopping-v2/wings-shopping-v2.css";
 
 const LOCAL_VOICE = /^(supertonic|adam)-/;
 const ENGINES: Engine[] = ["gemini", "typecast", "supertonic"];
+const LITE_ENGINES: Engine[] = ["gemini"];
 
 /** 썰쇼핑숏폼 부품을 여행숏폼 색으로 */
 const pickerTheme = { "--amber": "#0a7c86", background: "transparent", fontFamily: "inherit" } as CSSProperties;
@@ -89,7 +91,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         setBusy(label);
         if (now) setProgress(now);
       });
-      if (audio.voiceBlob) {
+      if (audio.voiceBlob && !project.lite) {
         setMade(audio);
         await new Promise((r) => setTimeout(r, VOICE_REVEAL_MS));
       }
@@ -120,7 +122,9 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
       title="목소리"
       description="장면마다 따로 읽은 뒤 이어 붙여서, 자막과 사진이 목소리에 딱 맞춰 넘어갑니다. 배경음악은 완성 단계에서 골라요."
     >
-      {making && variant ? (
+      {making && project.lite ? (
+        <BusyNote text={busy} />
+      ) : making && variant ? (
         <VoiceMakeScene
           variant={variant}
           photos={project.photos}
@@ -133,7 +137,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
         />
       ) : null}
       <div className={making ? "hidden" : "space-y-7"}>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="목소리 넣기">
+        <div className={project.lite ? "hidden" : "flex flex-wrap gap-2"} role="group" aria-label="목소리 넣기">
           <button
             type="button"
             aria-pressed={!noVoice && !fish}
@@ -173,7 +177,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
             <VoiceEnginePicker
               // 예전 목소리가 제미나이로 바뀌면 선택 화면도 새로 그림 (고른 엔진을 처음에만 읽음)
               key={pickerKey}
-              engines={ENGINES}
+              engines={project.lite ? LITE_ENGINES : ENGINES}
               geminiVoices={GEMINI_VOICES}
               voice={{ voiceId: gemini ? voice.voiceId.slice(GEMINI_VOICE_PREFIX.length) : "", speed: voice.speed }}
               customVoice={gemini ? undefined : { voiceId: voice.voiceId, style: voice.style ?? "", speed: voice.speed }}
@@ -256,7 +260,7 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
               총 {project.audio.durationSec.toFixed(1)}초
             </span>
           </p>
-          {noVoice || !variant ? null : <SceneVoiceList project={project} variant={variant} update={update} />}
+          {noVoice || !variant || project.lite ? null : <SceneVoiceList project={project} variant={variant} update={update} />}
         </div>
       ) : null}
 

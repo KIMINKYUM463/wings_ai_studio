@@ -24,8 +24,10 @@ import {
 import { CtaPicker } from "./CtaPicker";
 import { ScriptStructurePicker } from "./ScriptStructurePicker";
 import { SCRIPT_REVEAL_MS, ScriptWriteScene } from "./ScriptWriteScene";
+import { LITE_FRAMES } from "@/lib/travel-shorts/lite";
 import { keepClips } from "@/lib/travel-shorts/scene-edit";
 import {
+  BusyNote,
   ErrorNote,
   NextButton,
   StepCard,
@@ -61,8 +63,10 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
   // 목소리 영상은 maystudio 대본 유형으로 (배경음만 영상은 짧은 자막이라 훅 접근 그대로)
   const voiceMode = project.voice.voiceId !== TRAVEL_NO_VOICE;
   const hasRef = Boolean(project.info.refScript?.trim());
+  const { lite } = project;
   const [frames, setFrames] = useState<ScriptFrame[]>(() => {
     const saved = project.variants.map((v) => v.frame).filter((f): f is ScriptFrame => SCRIPT_FRAMES.includes(f as ScriptFrame));
+    if (lite) return [LITE_FRAMES.find((f) => f === saved[0]) ?? LITE_FRAMES[0]!];
     return saved.length ? saved : defaultFrames(hasRef);
   });
 
@@ -81,7 +85,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
         setDrafts(next);
       });
       // 써지는 장면이 중간에 끊기지 않게
-      await new Promise((r) => setTimeout(r, Math.max(0, shownAt + SCRIPT_REVEAL_MS - performance.now())));
+      if (!lite) await new Promise((r) => setTimeout(r, Math.max(0, shownAt + SCRIPT_REVEAL_MS - performance.now())));
       update((p) => {
         const next = { ...p, ...generated, photos: keepClips(generated.photos, p.photos), selectedVariant: 0 };
         return foreign ? next : applyCta(next, cta);
@@ -128,20 +132,26 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
   return (
     <StepCard
       eyebrow="3단계 · 대본"
-      title="대본 고르기"
-      description="대본 구조와 마지막에 부탁할 말을 고르고 만들기를 누르면, 구조마다 대본을 하나씩 써요."
+      title={lite ? "대본 만들기" : "대본 고르기"}
+      description={
+        lite
+          ? "세 가지 중 마음에 드는 방식을 고르고 만들기를 누르세요."
+          : "대본 구조와 마지막에 부탁할 말을 고르고 만들기를 누르면, 구조마다 대본을 하나씩 써요."
+      }
       actions={
         <>
-          <Button
-            type="button"
-            variant="outline"
-            className={btnGhost}
-            onClick={startBlank}
-            disabled={busy}
-          >
-            <PenLine className="mr-2 h-4 w-4" />
-            직접 쓰기
-          </Button>
+          {lite ? null : (
+            <Button
+              type="button"
+              variant="outline"
+              className={btnGhost}
+              onClick={startBlank}
+              disabled={busy}
+            >
+              <PenLine className="mr-2 h-4 w-4" />
+              직접 쓰기
+            </Button>
+          )}
           <Button
             type="button"
             disabled={busy || project.photos.length < 2}
@@ -153,7 +163,11 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
             ) : (
               <Sparkles className="mr-2 h-4 w-4" />
             )}
-            {project.variants.length
+            {lite
+              ? project.variants.length
+                ? "이 방식으로 다시 쓰기"
+                : "대본 만들기"
+              : project.variants.length
               ? `${voiceMode ? frames.length : angles.length}가지 다시 쓰기`
               : `AI 대본 ${voiceMode ? frames.length : angles.length}가지 만들기`}
           </Button>
@@ -162,7 +176,27 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
     >
       <ErrorNote message={error} />
 
-      {busy ? (
+      {lite ? (
+        busy ? (
+          <BusyNote text="사진을 보고 대본을 쓰고 있어요" />
+        ) : (
+          <div className="mb-7 grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="대본 방식">
+            {LITE_FRAMES.map((id) => (
+              <label
+                key={id}
+                className={`relative cursor-pointer rounded-2xl border-2 p-4 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-[#0a7c86]/25 ${
+                  frames[0] === id ? "border-[#0a7c86] bg-[#eef7f8]" : "border-[#e3e6ec] bg-white hover:border-[#c9ced8]"
+                }`}
+              >
+                <input type="radio" name="lite-frame" className="sr-only" checked={frames[0] === id} onChange={() => setFrames([id])} />
+                <span className="block text-[17px] font-bold text-[#0e1016]">{SCRIPT_FRAME_INFO[id].label}</span>
+                <span className="mt-1 block break-keep text-[14px] text-[#5c6170]">{SCRIPT_FRAME_INFO[id].description}</span>
+                <span className="mt-3 block break-keep text-[15px] font-semibold leading-snug text-[#0a5f67]">“{SCRIPT_FRAME_INFO[id].example}”</span>
+              </label>
+            ))}
+          </div>
+        )
+      ) : busy ? (
         <ScriptWriteScene
           photos={project.photos}
           drafts={drafts}
@@ -198,7 +232,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
         />
       )}
 
-      {busy || foreign ? null : <CtaPicker project={project} update={update} />}
+      {busy || foreign || lite ? null : <CtaPicker project={project} update={update} />}
 
       {busy ? null : !variant ? (
           <div className="rounded-2xl border-2 border-dashed border-[#d5d9e1] px-6 py-14 text-center">
@@ -207,7 +241,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
             </p>
             <p className="mt-1.5 text-sm text-[#5c6170]">
               사진 설명과 입력한 장점을 바탕으로 장면마다 한 줄씩 대본을 씁니다.
-              직접 써도 돼요.
+              {lite ? null : "직접 써도 돼요."}
             </p>
           </div>
       ) : (
@@ -251,7 +285,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
             {[0, 1].map((row) => (
               <div key={row}>
                 <Label className={labelClass}>
-                  상단 고정 문구 {row + 1}줄 {row === 1 ? "(노란색 강조)" : ""}
+                  상단 고정 문구 {row + 1}줄 {row === 1 ? "(강조 색)" : ""}
                 </Label>
                 <Input
                   value={variant.headline[row]}

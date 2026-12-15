@@ -321,6 +321,8 @@ export type TravelProject = {
   cta?: import("./cta").TravelCta
   /** 썸네일을 영상 맨 앞 한 장면(0.01초)으로 넣기 */
   coverFirst?: boolean
+  /** 라이트판에서 만든 프로젝트 — 같은 화면을 간단하게 보여 줌 */
+  lite?: true
 }
 
 /** 채널 스타일 — 자막 글꼴·위치·전환·카메라 세기를 한 번에 정함 (maystudio 6종) */
