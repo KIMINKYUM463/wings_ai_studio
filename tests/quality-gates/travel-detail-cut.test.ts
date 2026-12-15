@@ -28,6 +28,7 @@ test("detail page images come only from Coupang and only once", () => {
   const url = "https://trip.coupang.com/tp/products/123"
   assert.deepEqual(parseCoupangTravelHtml(page({ content: { content } }), url).detailImages, ["https://image15.coupangcdn.com/a.jpg", "https://image7.coupangcdn.com/c.png"])
   assert.deepEqual(parseCoupangTravelHtml(page({}), url).detailImages, [])
-  assert.equal(parseCoupangTravelHtml(page({ productType: "TICKET" }), url).ticket, true)
-  assert.equal(parseCoupangTravelHtml(page({ productType: "ACCOMMODATION" }), url).ticket, false)
+  const representativeVendorItem = { price: { salePrice: 33000 } }
+  assert.equal(parseCoupangTravelHtml(page({ productType: "TICKET", representativeVendorItem }), url).priceText, "33,000원~")
+  assert.equal(parseCoupangTravelHtml(page({ productType: "ACCOMMODATION", representativeVendorItem }), url).priceText, "1박 33,000원~")
 })

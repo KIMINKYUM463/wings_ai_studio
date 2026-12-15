@@ -32,6 +32,9 @@ export function dropSkipped<T extends { id: string; video?: unknown }>(photos: T
 
 /** 숙소 페이지는 1000px 짜리를 쓰지만 같은 서버에 큰 원본이 있음. 세로 영상은 높이 1920 이 필요해서 큰 것을 받음 */
 export function largePhotoUrl(url: string): string {
+  // 쿠팡 미리보기 주소는 다시 압축한 것이고 세로 사진은 위아래가 잘려 있음 → 뒤에 붙은 원본 주소로
+  const coupang = url.match(/^https:\/\/[\w.-]+\.coupangcdn\.com\/.*\/remote\/[^/]+(\/image\/.+)$/)
+  if (coupang) return `https://image.coupangcdn.com${coupang[1]}`
   return url.replace(
     /^(https:\/\/(?:i\.travelapi\.com|images\.trvl-media\.com)\/lodging\/[^?]+?)(?:_[a-z])?\.jpg(?:\?.*)?$/i,
     "$1.jpg?impolicy=resizecrop&rw=3000&ra=fit"

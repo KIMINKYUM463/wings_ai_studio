@@ -29,6 +29,11 @@ test("사진 가져오기: 1000px 사진은 큰 원본 주소로, 모르는 주�
   assert.equal(largePhotoUrl(`${base}.jpg`), big)
   const other = "https://dry7pvlp22cox.cloudfront.net/mrt-images-prod/2026/a_z.jpg?width=1724"
   assert.equal(largePhotoUrl(other), other)
+  const stay = "/image/travelConnect/hotel/C1/a.jpg"
+  assert.equal(largePhotoUrl(`https://image.coupangcdn.com/image/resized_image/thumbnails/remote/1180x2360q60crop1180x630${stay}`), `https://image.coupangcdn.com${stay}`)
+  assert.equal(largePhotoUrl("https://thumbnail.coupangcdn.com/thumbnails/remote/1200x1200ex/image/travelSeller/b.png"), "https://image.coupangcdn.com/image/travelSeller/b.png")
+  const review = "https://image.coupangcdn.com/image/reviews/c.jpg"
+  assert.equal(largePhotoUrl(review), review)
 })
 
 test("re-reading a photo replaces the AI note and keeps the stay's own fact", () => {

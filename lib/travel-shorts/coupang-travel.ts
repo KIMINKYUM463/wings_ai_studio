@@ -18,8 +18,6 @@ export type CoupangTravelImport = {
   photos: Array<{ url: string; role: TravelPhotoRole; note: string }>
   /** 상세페이지에 붙은 긴 안내 그림. 안에 든 사진은 화면에서 잘라 씀 (detail-cut) */
   detailImages?: string[]
-  /** 숙박이 아니라 입장권 */
-  ticket?: boolean
   /** 예: 1박 129,000원~ (날짜마다 달라질 수 있음) */
   priceText?: string
 }
@@ -257,7 +255,6 @@ export function parseCoupangTravelHtml(html: string, finalUrl: string): CoupangT
     highlights: buildHighlights(product),
     photos,
     detailImages: detailImageUrls(product.content?.content),
-    ticket: product.productType === "TICKET",
-    priceText: won ? `1박 ${Math.round(won).toLocaleString("ko-KR")}원~` : "",
+    priceText: won ? `${product.productType === "TICKET" ? "" : "1박 "}${Math.round(won).toLocaleString("ko-KR")}원~` : "",
   }
 }
