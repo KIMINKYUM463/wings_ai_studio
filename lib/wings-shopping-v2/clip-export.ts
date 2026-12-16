@@ -16,15 +16,19 @@ const CORE = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
 export type ClipExportProgress = { current: number; total: number; message: string; fraction: number };
 export type ClipExportResult = { saved: number; failed: string[] };
 
+/** 파일 이름에 못 쓰는 글자를 빼고 길이를 줄인다 */
+export const safeName = (s: string, max = 30) =>
+  s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max).replace(/[. ]+$/, '');
+
 /** 저장 파일 이름: 영상1_장면03_설명.mp4 (번호는 화면에 보이는 순서) */
 function clipFileName(project: Project, clip: Clip): string {
   const s = project.sources.findIndex((x) => x.id === clip.sourceId) + 1;
   const n = project.clips.filter((c) => c.sourceId === clip.sourceId).findIndex((c) => c.id === clip.id) + 1;
-  const desc = clip.description.replace(/^\[.+?\]\s*/, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 30).replace(/[. ]+$/, '');
+  const desc = safeName(clip.description.replace(/^\[.+?\]\s*/, ''));
   return `영상${s}_장면${String(n).padStart(2, '0')}${desc ? `_${desc}` : ''}.mp4`;
 }
 
-async function videoSize(blob: Blob): Promise<{ width: number; height: number }> {
+export async function videoSize(blob: Blob): Promise<{ width: number; height: number }> {
   const url = URL.createObjectURL(blob);
   try {
     return await new Promise((resolve, reject) => {
@@ -39,6 +43,38 @@ async function videoSize(blob: Blob): Promise<{ width: number; height: number }>
   }
 }
 
+type RunFfmpeg = (args: string[], out: string, mime?: string) => Promise<Blob>;
+
+/** 브라우저 ffmpeg 를 열어 작업하고 끝나면(취소 포함) 반드시 닫는다. run 은 결과 파일을 읽어 돌려준다 */
+export async function withFfmpeg(signal: AbortSignal, onLoad: () => void, work: (run: RunFfmpeg, ffmpeg: FFmpeg) => Promise<void>): Promise<void> {
+  const ffmpeg = new FFmpeg();
+  const stop = () => ffmpeg.terminate();
+  signal.addEventListener('abort', stop);
+  try {
+    onLoad();
+    try {
+      await ffmpeg.load({ coreURL: `${CORE}/ffmpeg-core.js`, wasmURL: `${CORE}/ffmpeg-core.wasm` });
+    } catch (e) {
+      signal.throwIfAborted();
+      console.error('[clip-export] load', e);
+      throw new Error('저장 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
+    }
+    await work(async (args, out, mime) => {
+      const code = await ffmpeg.exec([...args, '-y', out]);
+      const data = code === 0 ? ((await ffmpeg.readFile(out)) as Uint8Array) : null;
+      if (!data || data.byteLength < 1024) {
+        console.error('[clip-export] ffmpeg', code, args.join(' '));
+        throw new Error('파일을 만들지 못했어요. 다시 시도해 주세요.');
+      }
+      return new Blob([new Uint8Array(data)], { type: mime ?? 'video/mp4' });
+    }, ffmpeg);
+    signal.throwIfAborted();
+  } finally {
+    signal.removeEventListener('abort', stop);
+    ffmpeg.terminate();
+  }
+}
+
 /** 고른 장면을 잘라 내려받는다. 1개면 MP4, 여러 개면 ZIP 하나. signal 로 중간에 멈출 수 있다. */
 export async function exportClips(
   project: Project,
@@ -47,25 +83,13 @@ export async function exportClips(
 ): Promise<ClipExportResult> {
   const { mosaic, signal, onProgress } = opts;
   const total = clips.length;
-  const ffmpeg = new FFmpeg();
-  const stop = () => ffmpeg.terminate();
-  signal.addEventListener('abort', stop);
   const out: { name: string; blob: Blob }[] = [];
   const failed: string[] = [];
   let done = 0;
   const report = (message: string, part = 0) =>
     onProgress({ current: Math.min(done + 1, total), total, message, fraction: (done + Math.min(1, Math.max(0, part))) / total });
 
-  try {
-    report('저장 도구를 준비하는 중...');
-    try {
-      await ffmpeg.load({ coreURL: `${CORE}/ffmpeg-core.js`, wasmURL: `${CORE}/ffmpeg-core.wasm` });
-    } catch (e) {
-      signal.throwIfAborted();
-      console.error('[clip-export] load', e);
-      throw new Error('저장 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 시도해 주세요.');
-    }
-
+  await withFfmpeg(signal, () => report('저장 도구를 준비하는 중...'), async (run, ffmpeg) => {
     // 원본은 한 번에 하나만 올려 둔다 (메모리 절약)
     for (const source of project.sources) {
       const mine = clips.filter((c) => c.sourceId === source.id);
@@ -94,17 +118,14 @@ export async function exportClips(
         ffmpeg.on('progress', onTick);
         try {
           const rects = mosaic ? boxesToPixels(clip.textBoxes ?? [], size.width, size.height) : [];
-          const code = await ffmpeg.exec([
+          const blob = await run([
             '-ss', clip.start.toFixed(3), '-t', len.toFixed(3), '-i', 'in.mp4',
             '-filter_complex', `${mosaicFilter(rects, 'mz')};[mz]${clip.flip ? 'hflip,' : ''}scale=trunc(iw/2)*2:trunc(ih/2)*2[v]`,
             '-map', '[v]', '-map', '0:a?',
             '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p',
-            '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-y', 'out.mp4',
-          ]);
-          if (code !== 0) throw new Error(`ffmpeg exit ${code}`);
-          const data = (await ffmpeg.readFile('out.mp4')) as Uint8Array;
-          if (data.byteLength < 1024) throw new Error('빈 결과');
-          out.push({ name, blob: new Blob([new Uint8Array(data)], { type: 'video/mp4' }) });
+            '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart',
+          ], 'out.mp4');
+          out.push({ name, blob });
         } catch (e) {
           signal.throwIfAborted();
           console.error('[clip-export] clip', clip.id, e);
@@ -128,9 +149,6 @@ export async function exportClips(
       signal.throwIfAborted();
       downloadBlob(blob, `장면모음_${out.length}개.zip`);
     }
-    return { saved: out.length, failed };
-  } finally {
-    signal.removeEventListener('abort', stop);
-    ffmpeg.terminate();
-  }
+  });
+  return { saved: out.length, failed };
 }

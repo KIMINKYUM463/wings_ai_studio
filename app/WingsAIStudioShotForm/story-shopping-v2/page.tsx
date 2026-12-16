@@ -23,6 +23,7 @@ import {
 import ProjectWorkspace from '@/components/wings-shopping-v2/ProjectWorkspace';
 import { STEPS as V2_STEPS } from '@/components/wings-shopping-v2/ui';
 import { startStage } from '@/lib/wings-shopping-v2/client';
+import { hydrateMvpThumbnailGallery, isDisplayableThumbnailUrl } from '@/lib/mvp-thumbnail-persist';
 import type { Project } from '@/lib/wings-shopping-v2/types';
 import { StoryWinningContentPanel } from '../story-shopping/StoryWinningContentPanel';
 import { StoryProductSearchPanel } from '../story-shopping/StoryProductSearchPanel';
@@ -852,6 +853,11 @@ export default function StoryShoppingV2Page() {
               exportEditor
               analyzeNextLabel={bridged ? '같은 상품 영상 찾기' : '상품 서칭으로'}
               onAvailableChange={setV2Available}
+              loadThumbnails={async () =>
+                current
+                  ? (await hydrateMvpThumbnailGallery(current.id, brief.thumbnailState?.gallery ?? [])).filter((t) => isDisplayableThumbnailUrl(t.url))
+                  : []
+              }
               thumbnailSlot={
                 current ? (
                   <V2ThumbnailTab

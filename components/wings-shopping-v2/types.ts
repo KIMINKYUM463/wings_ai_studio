@@ -13,6 +13,8 @@ export type StepProps = {
   exportEditor?: boolean;
   /** 자동편집의 '썸네일 생성' 탭에 들어갈 화면 (썰쇼핑숏폼은 스토리쇼핑숏폼 썸네일 기능을 넣는다) */
   thumbnailSlot?: import('react').ReactNode;
+  /** thumbnailSlot 에서 만든 썸네일 목록. '개별 저장' 탭에서 내려받을 수 있게 한다 */
+  loadThumbnails?: () => Promise<{ id: string; url: string }[]>;
   /** 한국어 원본·해외판 전환 (썰쇼핑숏폼: 같은 화면 안에서 바꿈) */
   onOpenVersion?: (projectId: string) => void;
 };

@@ -12,12 +12,13 @@ import FxPanel from './FxPanel';
 import LocalizePanel from './LocalizePanel';
 import LangSwitch from './LangSwitch';
 import UploadTab from './UploadTab';
+import SaveTab from './SaveTab';
 import CoverThumbnailStudio from './CoverThumbnailStudio';
 import type { StepProps } from './types';
 import { calloutGeometry, motionCallouts, motionExtras, punchZoomWindows, stickerGeometry, transitionZoomWindows, zoomEnvelope, TRANSITION_IN, TRANSITION_OUT } from '@/lib/wings-shopping-v2/motion/ass';
 import { fxSettings, previewBgmVolume } from '@/lib/wings-shopping-v2/audio/settings';
 
-const TABS = ['장면', '효과음', '썸네일 생성', '업로드', '해외버전'] as const;
+const TABS = ['장면', '효과음', '썸네일 생성', '업로드', '개별 저장', '해외버전'] as const;
 type Tab = (typeof TABS)[number];
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
@@ -112,7 +113,7 @@ function MotionExtrasLayer({ t, extras }: { t: number; extras: ReturnType<typeof
 }
 
 /** 썰 숏폼 내보내기: 캡컷식 편집 화면 (왼쪽 휴대폰 미리보기 · 오른쪽 탭 · 아래 타임라인) */
-export default function ExportEditor({ project, setProject, refresh, thumbnailSlot, onOpenVersion }: StepProps) {
+export default function ExportEditor({ project, setProject, refresh, thumbnailSlot, loadThumbnails, onOpenVersion }: StepProps) {
   const beats = useMemo(() => project.script?.beats ?? [], [project.script]);
   const clipById = useMemo(() => new Map(project.clips.map((c) => [c.id, c])), [project.clips]);
   const fileOf = (c?: Clip) => (c ? project.sources.find((s) => s.id === c.sourceId)?.file : undefined);
@@ -599,6 +600,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
               </div>
             )}
             {tab === '업로드' && <UploadTab project={project} setProject={setProject} refresh={refresh} />}
+            {tab === '개별 저장' && <SaveTab project={project} beats={beats} voice={{ urls: beats.map((_, i) => beatAudioUrl(i)), durations: durs }} staleVoiceIds={changed} loadThumbnails={loadThumbnails} />}
             {tab === '해외버전' && (
               beats.length ? <LocalizePanel project={project} onOpen={onOpenVersion} /> : <p className="text-sm text-muted">대본이 생기면 해외 버전을 만들 수 있어요.</p>
             )}

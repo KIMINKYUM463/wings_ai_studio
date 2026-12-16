@@ -35,6 +35,7 @@ export default function ProjectWorkspace({
   exportEditor,
   /** 자동편집 '썸네일 생성' 탭에 넣을 화면 */
   thumbnailSlot,
+  loadThumbnails,
   onOpenVersion,
   onProject,
 }: {
@@ -49,6 +50,7 @@ export default function ProjectWorkspace({
   hideFlowPanel?: boolean;
   exportEditor?: boolean;
   thumbnailSlot?: import('react').ReactNode;
+  loadThumbnails?: () => Promise<{ id: string; url: string }[]>;
   onOpenVersion?: (projectId: string) => void;
   /** 바깥 셸이 진행 상황(썸네일·작업 상태)을 그릴 수 있게 프로젝트를 알려줌 */
   onProject?: (project: import('@/lib/wings-shopping-v2/types').Project) => void;
@@ -86,7 +88,7 @@ export default function ProjectWorkspace({
   if (!project || step === null) return <p className="p-10 text-muted">불러오는 중...</p>;
 
   const nextStep = separateTemplateStep && step === 3 ? 5 : step === 5 ? 4 : Math.min(4, step + 1);
-  const props = { project, setProject, refresh, goNext: () => setStep(nextStep), separateTemplates: separateTemplateStep, hideFlow: hideFlowPanel, exportEditor, thumbnailSlot, onOpenVersion };
+  const props = { project, setProject, refresh, goNext: () => setStep(nextStep), separateTemplates: separateTemplateStep, hideFlow: hideFlowPanel, exportEditor, thumbnailSlot, loadThumbnails, onOpenVersion };
 
   return (
     <div className={embedded ? 'min-w-0' : 'mx-auto max-w-6xl min-w-0 px-4 py-8 md:px-8'}>
