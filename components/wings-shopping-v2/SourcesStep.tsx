@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { frameUrl, mediaUrl, patchProject, proxied, startStage } from '@/lib/wings-shopping-v2/client';
 import type { Clip, Project, Source } from '@/lib/wings-shopping-v2/types';
+import { ClipSaveButton, useClipSaver } from './ClipSaver';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 import type { StepProps } from './types';
 
@@ -19,6 +20,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
   const kept = project.clips.filter((c) => !c.excluded);
   const keptSec = kept.reduce((a, c) => a + (c.end - c.start), 0);
   const mosaicMode: 'v2' | 'vmake' | 'sttn' = project.mosaicMode ?? (project.mosaic === false ? 'vmake' : 'v2');
+  const { save, saveDialog } = useClipSaver(project, mosaicMode === 'v2');
   const process = async () => { await startStage(project.id, 'sources').catch(() => undefined); refresh(); };
   const toggleClip = async (c: Clip) => setProject(await patchProject(project.id, { clipExcluded: { clipId: c.id, excluded: !c.excluded } }));
   const nothingYet = !project.clips.length && !running;
@@ -124,7 +126,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
 
             {visible.map((s) => (
               <SourceBlock key={s.id} project={project} source={s} mosaic={mosaicMode === 'v2'} clips={project.clips.filter((c) => c.sourceId === s.id)}
-                onToggle={toggleClip} onUploaded={refresh}
+                onToggle={toggleClip} onUploaded={refresh} onSave={(c) => save([c])}
                 onFlip={async (c) => setProject(await patchProject(project.id, { clipFlip: { clipId: c.id, flip: !c.flip } }))} />
             ))}
           </>
@@ -138,10 +140,12 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
           {kept.length > 0 && <span className="ml-2 text-muted">· 약 {Math.round(keptSec)}초 분량</span>}
         </p>
         <span className="flex-1" />
+        {kept.length > 0 && <button type="button" className="btn btn-ghost" disabled={running} onClick={() => save(kept)}>쓸 장면 {kept.length}개 저장</button>}
         <button className="btn btn-primary" disabled={!kept.length || running} onClick={goNext}>
           {kept.length ? `장면 ${kept.length}개로 대본 쓰기 →` : '장면을 먼저 나눠 주세요'}
         </button>
       </footer>
+      {saveDialog}
     </section>
   );
 }
@@ -154,8 +158,8 @@ function Thumb({ project, source, className }: { project: Project; source: Sourc
     : <span className={`grid place-items-center bg-panel-2 ${className}`}><span className="h-3 w-3 rounded-full" style={{ background: PLATFORM_COLOR[source.platform ?? 'other'] ?? '#8a93b5' }} /></span>;
 }
 
-function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onFlip }: {
-  project: Project; source: Source; mosaic: boolean; clips: Clip[]; onToggle: (c: Clip) => void; onUploaded: () => void; onFlip: (c: Clip) => void;
+function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onFlip, onSave }: {
+  project: Project; source: Source; mosaic: boolean; clips: Clip[]; onToggle: (c: Clip) => void; onUploaded: () => void; onFlip: (c: Clip) => void; onSave: (c: Clip) => void;
 }) {
   const kept = clips.filter((c) => !c.excluded).length;
   const pf = source.platform ?? 'other';
@@ -189,14 +193,14 @@ function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onF
 
       {clips.length > 0 && source.file && (
         <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
-          {clips.map((c) => <ClipCard key={c.id} clip={c} projectId={project.id} mosaic={mosaic} file={source.file!} flip={!!c.flip} onToggle={() => onToggle(c)} onFlip={() => onFlip(c)} />)}
+          {clips.map((c) => <ClipCard key={c.id} clip={c} projectId={project.id} mosaic={mosaic} file={source.file!} flip={!!c.flip} onToggle={() => onToggle(c)} onFlip={() => onFlip(c)} onSave={() => onSave(c)} />)}
         </ul>
       )}
     </section>
   );
 }
 
-function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip }: { clip: Clip; projectId: string; mosaic: boolean; file: string; flip?: boolean; onToggle: () => void; onFlip: () => void }) {
+function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSave }: { clip: Clip; projectId: string; mosaic: boolean; file: string; flip?: boolean; onToggle: () => void; onFlip: () => void; onSave: () => void }) {
   const [hover, setHover] = useState(false);
   const out = !!clip.excluded;
   return (
@@ -220,9 +224,12 @@ function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip }: { c
         <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">{(clip.end - clip.start).toFixed(1)}s</span>
         {out && <span className="absolute inset-0 grid place-items-center"><span className="rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">뺀 장면</span></span>}
       </button>
-      <div className="mt-1.5 flex items-start gap-1.5">
-        <p className={`line-clamp-2 min-w-0 flex-1 text-[11px] leading-snug ${out ? 'text-[#b4b8c4] line-through' : 'text-muted'}`}>{clip.description.replace(/^\[.+?\]\s*/, '')}</p>
-        {!out && <FlipButton compact on={!!flip} onClick={onFlip} />}
+      <div className="mt-1.5">
+        <p className={`line-clamp-2 text-[11px] leading-snug ${out ? 'text-[#b4b8c4] line-through' : 'text-muted'}`}>{clip.description.replace(/^\[.+?\]\s*/, '')}</p>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {!out && <FlipButton compact on={!!flip} onClick={onFlip} />}
+          <ClipSaveButton onClick={onSave} />
+        </div>
       </div>
     </li>
   );

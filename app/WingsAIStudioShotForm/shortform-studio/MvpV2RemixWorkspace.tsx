@@ -8,6 +8,7 @@ import "../wings-shopping-v2/wings-shopping-v2.css"
 import FxPanel from "@/components/wings-shopping-v2/FxPanel"
 import LocalizePanel from "@/components/wings-shopping-v2/LocalizePanel"
 import PublishPanel from "@/components/wings-shopping-v2/PublishPanel"
+import { ClipSaveButton, useClipSaver } from "@/components/wings-shopping-v2/ClipSaver"
 import { UploadButton } from "@/components/wings-shopping-v2/SourcesStep"
 import { ROLE_LABEL, templatePreviewUrl } from "@/components/wings-shopping-v2/SsulPanel"
 import ThumbnailPanel from "@/components/wings-shopping-v2/ThumbnailPanel"
@@ -618,8 +619,10 @@ function V2SourcesStepView({
   const pendingCount = project.sources.filter(
     (s) => s.status !== "ready" || !project.clips.some((c) => c.sourceId === s.id),
   ).length
-  const usable = project.clips.filter((c) => !c.excluded).length
+  const kept = project.clips.filter((c) => !c.excluded)
+  const usable = kept.length
   const showV2MosaicBoxes = mosaicMode === "v2"
+  const { save, saveDialog } = useClipSaver(project, showV2MosaicBoxes)
 
   async function toggleClip(c: Clip) {
     setProject(
@@ -646,6 +649,16 @@ function V2SourcesStepView({
           >
             {project.clips.length ? "바뀐 영상 처리" : "영상 내려받고 장면 나누기"}
           </button>
+          {usable > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={running}
+              onClick={() => save(kept)}
+            >
+              쓸 장면 {usable}개 저장
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -689,9 +702,11 @@ function V2SourcesStepView({
             clips={project.clips.filter((c) => c.sourceId === s.id)}
             onToggle={toggleClip}
             onUploaded={refresh}
+            onSave={(c) => save([c])}
           />
         ))}
       </div>
+      {saveDialog}
     </Panel>
   )
 }
@@ -703,6 +718,7 @@ function V2SourceBlock({
   clips,
   onToggle,
   onUploaded,
+  onSave,
 }: {
   source: Source
   projectId: string
@@ -710,6 +726,7 @@ function V2SourceBlock({
   clips: Clip[]
   onToggle: (c: Clip) => void
   onUploaded: () => void
+  onSave: (c: Clip) => void
 }) {
   return (
     <section>
@@ -751,6 +768,7 @@ function V2SourceBlock({
               showMosaicBoxes={showMosaicBoxes}
               file={source.file!}
               onToggle={() => onToggle(c)}
+              onSave={() => onSave(c)}
             />
           ))}
         </ul>
@@ -765,12 +783,14 @@ function V2ClipCard({
   showMosaicBoxes,
   file,
   onToggle,
+  onSave,
 }: {
   clip: Clip
   projectId: string
   showMosaicBoxes: boolean
   file: string
   onToggle: () => void
+  onSave: () => void
 }) {
   const [hover, setHover] = useState(false)
   return (
@@ -837,6 +857,9 @@ function V2ClipCard({
         )}
       </button>
       <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted">{clip.description}</p>
+      <div className="mt-1 flex">
+        <ClipSaveButton onClick={onSave} />
+      </div>
     </li>
   )
 }
