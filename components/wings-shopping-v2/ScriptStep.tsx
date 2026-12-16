@@ -12,6 +12,8 @@ import { VoiceBars, VoiceGeneratingPanel } from './StudioBits';
 import ScriptWritingStage from './ScriptWritingStage';
 import type { StepProps } from './types';
 import ClipPickerModal from './ClipPickerModal';
+import { ShortSceneBanner, ShortSceneNotice } from './ShortScene';
+import { markScenePicked } from './useSceneFit';
 import RemixFormulaPicker from './RemixFormulaPicker';
 import { TemplateLiveFrame } from './TemplateLiveFrame';
 import { stageOf } from './ScriptFunnel';
@@ -30,7 +32,7 @@ type Draft = { id?: string; text: string; clipId: string | null; tts?: Beat['tts
 
 const SPEEDS = [0.9, 1.0, 1.1, 1.2];
 
-export default function ScriptStep({ project, setProject, refresh, goNext, separateTemplates, hideFlow }: StepProps) {
+export default function ScriptStep({ project, setProject, refresh, goNext, separateTemplates, hideFlow, sceneFit }: StepProps) {
   const script = project.script;
   const [head, setHead] = useState<[string, string]>(script?.headcopy ?? ['', '']);
   const [comment, setComment] = useState(script?.comment ?? '');
@@ -92,6 +94,10 @@ export default function ScriptStep({ project, setProject, refresh, goNext, separ
   function edit(i: number, patch: Partial<Draft>) {
     setBeats((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
     setDirty(true);
+  }
+  function pickScene(i: number, clipId: string) {
+    markScenePicked(project.id, beats[i].id);
+    edit(i, { clipId });
   }
   function move(i: number, d: -1 | 1) {
     const j = i + d;
@@ -194,6 +200,7 @@ export default function ScriptStep({ project, setProject, refresh, goNext, separ
             ))}
           </div>
 
+          {!dirty && !ttsRunning && <div className="mt-5 empty:hidden"><ShortSceneBanner beats={script.beats} clips={project.clips} fit={sceneFit} /></div>}
           <ol className="mt-5 flex flex-col gap-3">
             {beats.map((b, i) => {
               const clip = b.clipId ? clipById.get(b.clipId) : undefined;
@@ -206,7 +213,7 @@ export default function ScriptStep({ project, setProject, refresh, goNext, separ
                   className={`group grid grid-cols-[76px_minmax(0,1fr)] gap-4 rounded-2xl border bg-white p-3.5 transition duration-300 ${on || making ? 'border-transparent' : 'border-line hover:border-[#d5d8e2]'}`}
                   style={on || making ? { boxShadow: `0 0 0 2px ${color}, 0 18px 36px -22px ${color}` } : undefined}>
                   <div className="flex flex-col items-center gap-1.5">
-                    <ClipPicker clips={clips} sources={project.sources} value={clip} projectId={project.id} beatId={b.id} sentence={b.text} need={b.tts?.duration} onChange={(id) => edit(i, { clipId: id })} />
+                    <ClipPicker clips={clips} sources={project.sources} value={clip} projectId={project.id} beatId={b.id} sentence={b.text} need={b.tts?.duration} onChange={(id) => pickScene(i, id)} />
                     {clip && <FlipButton compact on={!!clip.flip}
                       onClick={async () => setProject(await patchProject(project.id, { clipFlip: { clipId: clip.id, flip: !clip.flip } }))} />}
                   </div>
@@ -235,6 +242,8 @@ export default function ScriptStep({ project, setProject, refresh, goNext, separ
                         placeholder="화면 라벨 (새 상품이 나오는 문장만, 예: 3위 · 상품명)" onChange={(e) => edit(i, { item: e.target.value })} />
                     )}
                     {i === 0 && <HookPicker projectId={project.id} onPick={(text) => edit(0, { text })} />}
+
+                    {!changed(b) && <ShortSceneNotice projectId={project.id} beat={b} clip={clip} clips={clips} sources={project.sources} disabled={sceneFit?.running} onPick={(id) => pickScene(i, id)} />}
 
                     {/* 목소리 */}
                     <div className="mt-2.5 flex items-center gap-3 text-xs text-muted">

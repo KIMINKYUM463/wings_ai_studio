@@ -14,6 +14,7 @@ import {
   type TimedNormBox,
   type TimedRect,
 } from './mosaic';
+import { BLACK_DETECT, parseBlackSpans } from './black';
 import { contentCrop, type ContentBox } from './crop';
 import type { Template, TemplateData } from '../templates/types';
 import { buildTemplateAss } from '../templates/ass';
@@ -132,6 +133,16 @@ export function cutsToClips(cuts: number[], duration: number, sourceId: string):
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
+/** 실제로 쓸 수 있는 화면: 영상 줄기의 끝 시각(소리가 더 길 수 있음)과 검은 화면 구간 */
+export async function probeFootage(file: string, content?: ContentBox): Promise<{ end: number; black: [number, number][] }> {
+  const { stdout } = await exec(FFPROBE, ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=duration', '-of', 'csv=p=0', file]);
+  const d = parseFloat(stdout.trim());
+  const { width, height } = await probeSize(file);
+  const crop = contentCrop(content, width, height);
+  const log = await runFfmpeg(['-i', file, '-an', '-vf', `${crop ? `crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},` : ''}scale=160:-2,${BLACK_DETECT}`, '-f', 'null', '-']);
+  return { end: Number.isFinite(d) && d > 0 ? d : await probeDuration(file), black: parseBlackSpans(log) };
+}
+
 export async function detectScenes(file: string): Promise<number[]> {
   const stderr = await runFfmpeg(['-i', file, '-an', '-vf', `scale=320:-2,select='gt(scene,${SCENE_THRESHOLD})',showinfo`, '-f', 'null', '-']);
   return parseSceneCuts(stderr);
@@ -170,10 +181,17 @@ export async function renderPiece(
   let rects: TimedRect[] = [];
   let crop: ReturnType<typeof contentCrop> = null;
   const hasTimed = Boolean(opts?.timedMasks?.length);
+  // 빠른 입력 시크 + 정밀 디코딩 시크 결합: 시작 지점 키프레임 오차 없이 정확히 자른다
+  const fastSeek = piece.start > 2.0 ? Math.max(0, piece.start - 1.5) : 0;
+  const fineSeek = piece.start - fastSeek;
+
   if (hasTimed || masks.length || content) {
     const { width, height } = await probeSize(srcFile);
     rects = hasTimed
-      ? timedBoxesToPixels(opts!.timedMasks!, width, height)
+      ? timedBoxesToPixels(
+          // 박스 시각은 조각 시작 기준인데 필터 시계는 fineSeek 만큼 먼저 시작한다 (안 맞추면 끝부분 글자가 드러남)
+          opts!.timedMasks!.map((m) => ({ ...m, startOffset: m.startOffset + fineSeek, endOffset: m.endOffset + fineSeek })),
+          width, height)
       : boxesToPixels(masks, width, height);
     crop = contentCrop(content, width, height);
   }
@@ -190,9 +208,6 @@ export async function renderPiece(
       ? 'setpts=PTS-STARTPTS'
       : `setpts=(PTS-STARTPTS)/${piece.speed.toFixed(6)}`;
 
-  // 빠른 입력 시크 + 정밀 디코딩 시크 결합: 시작 지점 키프레임 오차 없이 정확히 자른다
-  const fastSeek = piece.start > 2.0 ? Math.max(0, piece.start - 1.5) : 0;
-  const fineSeek = piece.start - fastSeek;
   // 좌우반전 장면 구간 (원본 초 → 필터 시각: fastSeek 기준, 배속 반영)
   const flips = (opts?.flipRanges ?? [])
     .map(([a, b]) => [Math.max(0, (a - fastSeek) / piece.speed), Math.max(0, (b - fastSeek) / piece.speed)] as const)
@@ -215,7 +230,7 @@ export async function renderPiece(
     `tpad=stop_mode=clone:stop_duration=${(Math.max(0, piece.freezeAfter) + 0.12).toFixed(3)}`,
   ].join(',');
 
-  const inputDecodeLen = fineSeek + len + 0.25;
+  const inputDecodeLen = fineSeek + len + Math.max(0, piece.freezeAfter) + 0.25;
 
   const graph = `${mosaicFilter(rects, 'mz')};[mz]${chain}[v]`;
   await runFfmpeg([

@@ -17,4 +17,6 @@ export type StepProps = {
   loadThumbnails?: () => Promise<{ id: string; url: string }[]>;
   /** 한국어 원본·해외판 전환 (썰쇼핑숏폼: 같은 화면 안에서 바꿈) */
   onOpenVersion?: (projectId: string) => void;
+  /** 목소리보다 짧은 장면을 긴 장면으로 맞추기 (작업실이 음성 생성 뒤 자동으로 한 번 돌린다) */
+  sceneFit?: import('./useSceneFit').SceneFit;
 };

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
 import { api, frameUrl, mediaUrl } from '@/lib/wings-shopping-v2/client';
+import { isShortScene } from '@/lib/wings-shopping-v2/scene-fit';
 import type { Clip, Source } from '@/lib/wings-shopping-v2/types';
 
 const PLATFORM: Record<string, string> = { youtube: '유튜브', tiktok: '틱톡', instagram: '인스타그램', douyin: '더우인', xiaohongshu: '샤오홍슈' };
@@ -10,15 +11,21 @@ const len = (c: Clip) => c.end - c.start;
  * 문장에 넣을 장면 고르기 팝업: 수집한 영상별로 장면을 묶어 보여 주고,
  * 마우스를 올리면 그 구간이 재생되며, 돋보기로 크게 볼 수 있다.
  */
-export default function ClipPickerModal({ projectId, beatId, clips, sources, value, sentence, need, onPick, onClose }: {
+export default function ClipPickerModal({ projectId, beatId, clips, sources, value, sentence, need, longFirst, onPick, onClose }: {
   projectId: string; beatId?: string; clips: Clip[]; sources: Source[]; value?: string; sentence: string; need?: number;
+  /** 처음부터 문장 음성보다 긴 장면만 보여 준다 */
+  longFirst?: boolean;
   onPick: (clipId: string) => void; onClose: () => void;
 }) {
   const [zoom, setZoom] = useState<Clip | null>(null);
   // AI 추천: 이 문장에 어울리는 장면 몇 개 (대본이 같으면 서버가 저장해 둔 결과를 바로 준다)
   const [recs, setRecs] = useState<{ clipId: string; reason: string }[] | null>(beatId ? null : []);
   const [recErr, setRecErr] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(!beatId);
+  const [showAll, setShowAll] = useState(!beatId || !!longFirst);
+  const [longOnly, setLongOnly] = useState(!!longFirst);
+  const fits = useMemo(() => clips.filter((c) => !longOnly || !isShortScene(c, need)), [clips, longOnly, need]);
+  const fitIds = useMemo(() => new Set(fits.map((c) => c.id)), [fits]);
+  const shownRecs = recs?.filter((r) => fitIds.has(r.clipId)) ?? null;
   useEffect(() => {
     if (!beatId) return;
     let alive = true;
@@ -30,8 +37,8 @@ export default function ClipPickerModal({ projectId, beatId, clips, sources, val
   const clipById = useMemo(() => new Map(clips.map((c) => [c.id, c])), [clips]);
   const fileOf = useMemo(() => new Map(sources.map((s) => [s.id, s.file])), [sources]);
   const groups = useMemo(() => sources
-    .map((s) => ({ source: s, clips: clips.filter((c) => c.sourceId === s.id).sort((a, b) => a.start - b.start) }))
-    .filter((g) => g.clips.length), [sources, clips]);
+    .map((s) => ({ source: s, clips: fits.filter((c) => c.sourceId === s.id).sort((a, b) => a.start - b.start) }))
+    .filter((g) => g.clips.length), [sources, fits]);
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { if (zoom) setZoom(null); else onClose(); } };
@@ -50,6 +57,12 @@ export default function ClipPickerModal({ projectId, beatId, clips, sources, val
               {need ? <>이 문장 음성은 <b className="tabular-nums text-[#0f172a]">{need.toFixed(1)}초</b>예요. 장면 길이는 저마다 달라요 (오른쪽 아래 숫자). </> : null}
               마우스를 올리면 재생되고, 돋보기로 크게 볼 수 있어요.
             </p>
+            {need !== undefined && (
+              <label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+                <input type="checkbox" className="h-4 w-4" checked={longOnly} onChange={(e) => setLongOnly(e.target.checked)} />
+                목소리보다 긴 장면만 보기 <span className="font-normal text-[#64748b]">({clips.filter((c) => !isShortScene(c, need)).length}개)</span>
+              </label>
+            )}
           </div>
           <button type="button" aria-label="닫기" className="rounded-full px-2 text-2xl leading-none text-[#94a3b8] hover:text-[#0f172a]" onClick={onClose}>×</button>
         </div>
@@ -58,16 +71,16 @@ export default function ClipPickerModal({ projectId, beatId, clips, sources, val
           {beatId && (
             <section>
               <h4 className="text-sm font-bold">이 문장에 어울리는 장면 <span className="ml-1 rounded bg-[#0f172a] px-1.5 py-0.5 text-[10px] font-semibold text-white">AI 추천</span></h4>
-              {recs === null ? (
+              {shownRecs === null ? (
                 <>
                   <p className="mt-1 text-xs text-[#64748b]">대본을 읽고 어울리는 장면을 고르는 중... (대본이 바뀌었을 때만 처음 한 번 걸려요)</p>
                   <ul className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {[0, 1, 2, 3].map((k) => <li key={k} className="aspect-[9/16] animate-pulse rounded-xl bg-[#eef1f6]" />)}
                   </ul>
                 </>
-              ) : recs.length ? (
+              ) : shownRecs.length ? (
                 <ul className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-                  {recs.map((r, i) => {
+                  {shownRecs.map((r, i) => {
                     const c = clipById.get(r.clipId)!;
                     return (
                       <ClipTile key={c.id} clip={c} projectId={projectId} file={fileOf.get(c.sourceId)} flip={!!c.flip} on={c.id === value} need={need} rank={i + 1} reason={r.reason}
@@ -76,7 +89,7 @@ export default function ClipPickerModal({ projectId, beatId, clips, sources, val
                   })}
                 </ul>
               ) : (
-                <p className="mt-1 text-xs text-[#64748b]">{recErr ? `추천을 불러오지 못했어요: ${recErr}` : '추천할 장면을 찾지 못했어요. 아래에서 직접 골라 주세요.'}</p>
+                <p className="mt-1 text-xs text-[#64748b]">{recErr ? `추천을 불러오지 못했어요: ${recErr}` : recs?.length ? '추천 장면 중에는 목소리보다 긴 장면이 없어요. 아래에서 직접 골라 주세요.' : '추천할 장면을 찾지 못했어요. 아래에서 직접 골라 주세요.'}</p>
               )}
             </section>
           )}
@@ -84,9 +97,10 @@ export default function ClipPickerModal({ projectId, beatId, clips, sources, val
           {beatId && (
             <button type="button" className="w-full rounded-xl border border-dashed border-[#cbd5e1] py-2.5 text-sm font-semibold text-[#475569] hover:border-[#94a3b8]"
               onClick={() => setShowAll((v) => !v)} aria-expanded={showAll}>
-              {showAll ? '다른 장면 접기' : `다른 장면 모두 보기 (${clips.length}개)`}
+              {showAll ? '다른 장면 접기' : `다른 장면 모두 보기 (${fits.length}개)`}
             </button>
           )}
+          {showAll && longOnly && !fits.length && <p className="text-sm text-[#64748b]">목소리보다 긴 장면이 없어요. 문장을 짧게 고치거나 영상을 더 추가해 주세요.</p>}
           {showAll && groups.map(({ source, clips: list }) => (
             <section key={source.id}>
               <h4 className="flex items-baseline gap-2 text-sm font-bold">
@@ -134,7 +148,7 @@ function ClipTile({ clip, projectId, file, flip, on, need, rank, reason, onPick,
   clip: Clip; projectId: string; file?: string; flip?: boolean; on: boolean; need?: number; rank?: number; reason?: string; onPick: () => void; onZoom: () => void;
 }) {
   const [hover, setHover] = useState(false);
-  const short = need !== undefined && len(clip) + 0.05 < need;
+  const short = isShortScene(clip, need);
   return (
     <li className="relative">
       <button type="button" onClick={onPick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} aria-pressed={on} title={clip.description}

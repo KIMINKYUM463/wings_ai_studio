@@ -7,6 +7,8 @@ import JSZip from 'jszip';
 import { downloadBlob } from '@/lib/shotform-factory-capcut-export';
 import { safeName, videoSize, withFfmpeg, type ClipExportProgress, type ClipExportResult } from './clip-export';
 import { mediaUrl } from './client';
+import { planBeatParts, type Span } from './beat-plan';
+import { BLACK_DETECT, parseBlackSpans } from './media/black';
 import { contentCrop } from './media/crop';
 import { lineTimings, splitLines } from './subtitles';
 import { pieceFrameCounts } from './sync';
@@ -73,45 +75,92 @@ export async function exportFullVoice(project: Project, voice: VoiceTrack, { sig
 }
 
 /**
- * 자막 지우기 전 영상(소리 없음): 문장마다 고른 장면을 원본 그대로(1배속·가운데 9:16) 문장 길이만큼 잘라 잇는다.
- * 구간 규칙은 pipeline.ts buildCleanVideo 의 beatPieces 와 같다.
+ * 자막 지우기 전 영상(소리 없음): 렌더와 같은 규칙(planBeatParts)으로 문장 길이만큼 원본 장면을 잘라 잇는다(1배속·가운데 9:16).
  */
 export async function exportOriginalVideo(project: Project, beats: Beat[], durations: number[], { signal, onProgress }: Opts): Promise<ClipExportResult> {
   const total = beats.length;
-  const frames = pieceFrameCounts(durations, FPS);
-  const clipOf = beats.map((b) => project.clips.find((c) => c.id === b.clipId));
-  let done = 0;
-  const report = (message: string, part = 0) =>
-    onProgress({ current: Math.min(done + 1, total), total, message, fraction: (done + Math.min(1, Math.max(0, part))) / (total + 1) });
+  const sources = new Map(project.sources.map((s) => [s.id, s]));
+  const flipped = new Set(project.clips.filter((c) => c.flip).map((c) => c.id));
+  const black = new Map<string, Span[]>();
+  const plan = () => planBeatParts(beats, project.clips, durations, (sid) => {
+    const s = sources.get(sid);
+    return s?.file ? { end: s.duration ?? Math.max(...project.clips.filter((c) => c.sourceId === sid).map((c) => c.end)), black: black.get(sid) } : undefined;
+  });
+  let parts = plan();
+  if (beats.some((_, i) => !parts.some((p) => p.beat === i))) throw new Error('원본 영상이 없는 문장이 있어요. 장면 탭에서 장면을 다시 골라 주세요.');
+  let shown = 0;
+  let beatNow = 1;
+  const report = (message: string, fraction = shown) => { shown = Math.max(shown, Math.min(1, fraction)); onProgress({ current: beatNow, total, message, fraction: shown }); };
 
   await withFfmpeg(signal, () => report('저장 도구를 준비하는 중...'), async (run, ffmpeg) => {
-    for (const source of project.sources) {
-      const mine = beats.map((_, i) => i).filter((i) => clipOf[i]?.sourceId === source.id);
-      if (!mine.length) continue;
-      if (!source.file) throw new Error('원본 영상 파일이 없어요. 영상 선택 단계에서 다시 확인해 주세요.');
-      report('원본 영상을 불러오는 중...');
-      const blob = await fetchBlob(mediaUrl(project.id, source.file), signal, '원본 영상');
-      const size = source.contentBox ? await videoSize(blob) : null;
-      const crop = size ? contentCrop(source.contentBox, size.width, size.height) : null;
-      await ffmpeg.writeFile('in.mp4', await bytes(blob));
-      for (const i of mine) {
-        const c = clipOf[i]!;
-        const d = durations[i]!;
-        const srcDur = source.duration ?? c.end;
-        const start = Math.max(0, Math.min(c.start, srcDur - d - 0.05));
-        const freeze = Math.max(0, d - (Math.min(srcDur, start + d) - start));
-        report('장면을 이어 붙이는 중...');
-        const onTick = ({ time }: { time: number }) => report('장면을 이어 붙이는 중...', time / 1e6 / d);
+    const blobs = new Map<string, { blob: Blob; crop: string }>();
+    let opened = '';
+    /** 원본은 한 번에 하나만 올려 둔다 (메모리 절약) */
+    const open = async (sid: string) => {
+      let x = blobs.get(sid);
+      if (!x) {
+        report('원본 영상을 불러오는 중...');
+        const s = sources.get(sid)!;
+        const blob = await fetchBlob(mediaUrl(project.id, s.file!), signal, '원본 영상');
+        const size = s.contentBox ? await videoSize(blob) : null;
+        const c = size ? contentCrop(s.contentBox, size.width, size.height) : null;
+        x = { blob, crop: c ? `crop=${c.w}:${c.h}:${c.x}:${c.y},` : '' };
+        blobs.set(sid, x);
+      }
+      if (opened !== sid) await ffmpeg.writeFile('in.mp4', await bytes(x.blob));
+      opened = sid;
+      return x.crop;
+    };
+    const sourceIds = () => [...new Set(parts.map((p) => p.sourceId))];
+
+    // 쓸 구간에 검은 화면이 있으면 그 자리를 빼고 다시 계획한다 (새로 쓰게 된 구간만 다시 확인)
+    const checked = new Map<string, Span[]>();
+    for (let round = 0; round < 4; round++) {
+      let found = false;
+      let k = 0;
+      for (const sid of sourceIds()) {
+        for (const p of parts.filter((x) => x.sourceId === sid)) {
+          if (round === 0) report('장면을 확인하는 중...', (0.2 * k++) / parts.length);
+          if (checked.get(sid)?.some(([a, b]) => p.start >= a - 0.01 && p.end <= b + 0.01)) continue;
+          const crop = await open(sid);
+          const log: string[] = [];
+          const onLog = ({ message }: { message: string }) => { log.push(message); };
+          ffmpeg.on('log', onLog);
+          try {
+            await ffmpeg.exec(['-ss', p.start.toFixed(3), '-t', (p.end - p.start + 1).toFixed(3), '-i', 'in.mp4', '-an', '-vf', `${crop}scale=160:-2,${BLACK_DETECT}`, '-f', 'null', '-']);
+          } finally {
+            ffmpeg.off('log', onLog);
+          }
+          const spans = parseBlackSpans(log.join('\n')).map(([a, b]): Span => [a + p.start, b + p.start]);
+          black.set(sid, [...(black.get(sid) ?? []), ...spans]);
+          checked.set(sid, [...(checked.get(sid) ?? []), [p.start, p.end + 1]]);
+          if (spans.length) found = true;
+        }
+      }
+      if (!found) break;
+      parts = plan();
+    }
+
+    const lens = parts.map((p) => p.end - p.start + p.freezeAfter);
+    const frames = pieceFrameCounts(lens, FPS);
+    let done = 0;
+    for (const sid of sourceIds()) {
+      const crop = await open(sid);
+      for (const [i, p] of parts.entries()) {
+        if (p.sourceId !== sid) continue;
+        const at = (part: number) => 0.2 + (0.75 * (done + Math.min(1, Math.max(0, part)))) / parts.length;
+        beatNow = Math.min(total, Math.floor((done / parts.length) * total) + 1);
+        report('장면을 이어 붙이는 중...', at(0));
+        const onTick = ({ time }: { time: number }) => report('장면을 이어 붙이는 중...', at(time / 1e6 / lens[i]!));
         ffmpeg.on('progress', onTick);
         const vf = [
-          ...(crop ? [`crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}`] : []),
-          ...(c.flip ? ['hflip'] : []),
+          ...(flipped.has(p.clipId) ? ['hflip'] : []),
           `scale=${W}:${H}:force_original_aspect_ratio=increase`, `crop=${W}:${H}`, 'setsar=1', `fps=${FPS}`,
-          `tpad=stop_mode=clone:stop_duration=${(freeze + 0.3).toFixed(3)}`,
+          `tpad=stop_mode=clone:stop_duration=${(p.freezeAfter + 0.3).toFixed(3)}`,
         ].join(',');
         try {
           await run([
-            '-ss', start.toFixed(3), '-t', (d + 0.25).toFixed(3), '-i', 'in.mp4', '-an', '-vf', vf, '-frames:v', String(frames[i]),
+            '-ss', p.start.toFixed(3), '-t', (p.end - p.start + 0.25).toFixed(3), '-i', 'in.mp4', '-an', '-vf', crop + vf, '-frames:v', String(frames[i]),
             '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-video_track_timescale', '90000',
           ], `v${i}.mp4`);
         } finally {
@@ -119,11 +168,10 @@ export async function exportOriginalVideo(project: Project, beats: Beat[], durat
         }
         done++;
       }
-      await ffmpeg.deleteFile('in.mp4');
     }
-    if (done !== total) throw new Error('장면을 찾지 못한 문장이 있어요. 장면 탭에서 장면을 다시 골라 주세요.');
-    report('영상을 하나로 잇는 중...');
-    await ffmpeg.writeFile('list.txt', beats.map((_, i) => `file 'v${i}.mp4'`).join('\n'));
+    beatNow = total;
+    report('영상을 하나로 잇는 중...', 0.96);
+    await ffmpeg.writeFile('list.txt', parts.map((_, i) => `file 'v${i}.mp4'`).join('\n'));
     const out = await run(['-f', 'concat', '-safe', '0', '-i', 'list.txt', '-c', 'copy', '-movflags', '+faststart'], 'final.mp4');
     downloadBlob(out, projectFileName(project, '자막지우기전.mp4'));
   });

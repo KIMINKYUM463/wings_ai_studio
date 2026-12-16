@@ -13,9 +13,12 @@ import LocalizePanel from './LocalizePanel';
 import LangSwitch from './LangSwitch';
 import UploadTab from './UploadTab';
 import SaveTab from './SaveTab';
+import { ShortSceneBanner, ShortSceneNotice } from './ShortScene';
+import { markScenePicked } from './useSceneFit';
 import CoverThumbnailStudio from './CoverThumbnailStudio';
 import type { StepProps } from './types';
 import { calloutGeometry, motionCallouts, motionExtras, punchZoomWindows, stickerGeometry, transitionZoomWindows, zoomEnvelope, TRANSITION_IN, TRANSITION_OUT } from '@/lib/wings-shopping-v2/motion/ass';
+import { planBeatParts } from '@/lib/wings-shopping-v2/beat-plan';
 import { fxSettings, previewBgmVolume } from '@/lib/wings-shopping-v2/audio/settings';
 
 const TABS = ['장면', '효과음', '썸네일 생성', '업로드', '개별 저장', '해외버전'] as const;
@@ -23,11 +26,6 @@ type Tab = (typeof TABS)[number];
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
 const clipLen = (c?: Clip) => (c ? Math.max(0.3, c.end - c.start) : 2);
-/** 문장 안 경과 시간 τ → 장면 안 위치 (끝까지 가면 그 자리에 머문다) */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function clipPos(tau: number, _L: number, _D: number): number {
-  return Math.max(0, tau);
-}
 const toPatch = (bs: Beat[]) => bs.map(({ id, text, clipId, role, item }) => ({ id, text, clipId, role, item: item ?? '' }));
 
 /**
@@ -113,7 +111,7 @@ function MotionExtrasLayer({ t, extras }: { t: number; extras: ReturnType<typeof
 }
 
 /** 썰 숏폼 내보내기: 캡컷식 편집 화면 (왼쪽 휴대폰 미리보기 · 오른쪽 탭 · 아래 타임라인) */
-export default function ExportEditor({ project, setProject, refresh, thumbnailSlot, loadThumbnails, onOpenVersion }: StepProps) {
+export default function ExportEditor({ project, setProject, refresh, thumbnailSlot, loadThumbnails, onOpenVersion, sceneFit }: StepProps) {
   const beats = useMemo(() => project.script?.beats ?? [], [project.script]);
   const clipById = useMemo(() => new Map(project.clips.map((c) => [c.id, c])), [project.clips]);
   const fileOf = (c?: Clip) => (c ? project.sources.find((s) => s.id === c.sourceId)?.file : undefined);
@@ -139,6 +137,23 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
   const starts = durs.reduce<number[]>((a, d, i) => [...a, i ? a[i - 1] + durs[i - 1] : 0], []);
   const beatsTotal = durs.reduce((a, d) => a + d, 0);
 
+  // 문장마다 화면 조각 (렌더와 같은 규칙: 원본이 음성보다 짧으면 다음 장면을 일찍 시작해 멈추지 않게 한다)
+  const durKey = durs.join(',');
+  const parts = useMemo(() => {
+    const plan = planBeatParts(beats, project.clips, durs, (sid) => {
+      const s = project.sources.find((x) => x.id === sid);
+      return s?.file ? { end: s.duration ?? Math.max(...project.clips.filter((c) => c.sourceId === sid).map((c) => c.end)) } : undefined;
+    });
+    let at = 0;
+    return plan.map((p, k) => {
+      if (p.beat !== plan[k - 1]?.beat) at = durs.slice(0, p.beat).reduce((a, d) => a + d, 0);
+      const part = { ...p, at, flip: !!clipById.get(p.clipId)?.flip, url: mediaUrl(project.id, project.sources.find((s) => s.id === p.sourceId)!.file!) };
+      at += p.end - p.start;
+      return part;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [beats, project.clips, project.sources, project.id, durKey]);
+
   // 재생 상태
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -149,7 +164,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
   tRef.current = t;
   const base = useRef({ t: 0, wall: 0 });
   const outRef = useRef<HTMLVideoElement>(null);
-  // 문장마다 자기 장면 영상·음성 요소를 미리 만들어 그 자리에 세워 둔다 → 장면이 바뀔 때 탐색(seek) 없이 바로 재생
+  // 화면 조각마다 영상 요소를, 문장마다 음성 요소를 미리 만들어 그 자리에 세워 둔다 → 장면이 바뀔 때 탐색(seek) 없이 바로 재생
   const beatVideos = useRef<(HTMLVideoElement | null)[]>([]);
   const beatAudios = useRef<(HTMLAudioElement | null)[]>([]);
   const cleanRef = useRef<HTMLVideoElement>(null);
@@ -177,8 +192,11 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
   const curClip = curBeat?.clipId ? clipById.get(curBeat.clipId) : undefined;
   const cleanVideoUrl = clean ? `${mediaUrl(project.id, 'clean/video.mp4')}?v=${clean.at}` : '';
   const beatAudioUrl = (i: number) => (clean ? cleanTtsUrl(i) : beats[i]?.tts ? mediaUrl(project.id, beats[i]!.tts!.file) : '');
-  const beatVideoUrl = (i: number) => { const f = fileOf(beats[i]?.clipId ? clipById.get(beats[i]!.clipId!) : undefined); return f ? mediaUrl(project.id, f) : ''; };
-  const preload = rendered ? [] : [...new Set([...(clean ? [cleanVideoUrl] : beats.map((_, i) => beatVideoUrl(i))), ...beats.map((_, i) => beatAudioUrl(i))].filter(Boolean))];
+  let curPart = -1;
+  parts.forEach((p, k) => { if (p.beat === cur && (curPart < 0 || parts[curPart]!.beat !== cur || t >= p.at)) curPart = k; });
+  const curPartRef = useRef(-1);
+  curPartRef.current = curPart;
+  const preload = rendered ? [] : [...new Set([...(clean ? [cleanVideoUrl] : parts.map((p) => p.url)), ...beats.map((_, i) => beatAudioUrl(i))].filter(Boolean))];
   const media = useBlobUrls(preload);
   const mediaReady = rendered || media.ready;
   curClipLenRef.current = clipLen(curClip);
@@ -228,16 +246,16 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
   function syncClip() {
     beatVideos.current.forEach((v, i) => {
       if (!v) return;
-      const c = beats[i]?.clipId ? clipById.get(beats[i]!.clipId!) : undefined;
-      if (!c) return;
-      if (i === cur) {
-        const want = c.start + clipPos(tRef.current - (starts[i] ?? 0), clipLen(c), durs[i] ?? clipLen(c));
+      const p = parts[i];
+      if (!p) return;
+      if (i === curPart) {
+        const want = p.start + Math.max(0, tRef.current - p.at);
         if (Math.abs(v.currentTime - want) > 0.15) v.currentTime = want; // 미리 세워 둔 자리면 탐색 안 함
         if (playing) void v.play().catch(() => undefined);
         else v.pause();
       } else {
         if (!v.paused) v.pause();
-        if (Math.abs(v.currentTime - c.start) > 0.05) v.currentTime = c.start; // 다음에 바로 나오게 시작점에 대기
+        if (Math.abs(v.currentTime - p.start) > 0.05) v.currentTime = p.start; // 다음에 바로 나오게 시작점에 대기
       }
     });
   }
@@ -263,7 +281,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
       }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cur, playing, seekNonce, rendered, curClip?.id, mediaReady]);
+  }, [cur, curPart, parts, playing, seekNonce, rendered, curClip?.id, mediaReady]);
 
   // 미리보기 소리: 렌더와 같은 규칙으로 정한 효과음 시각·배경음악 (서버가 계산)
   const [audioPlan, setAudioPlan] = useState<{ sfx: { t: number; gain: number; url: string; name?: string }[]; bgm: { url: string; volume: number } | null } | null>(null);
@@ -357,13 +375,18 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
     setErr(null);
     try {
       setProject(await patchProject(project.id, { beats: toPatch(beats.map((x, j) => (j === i ? { ...x, ...patch } : x))) }));
-      setChanged((s) => new Set(s).add(b.id));
+      // 장면만 바꾼 문장은 음성을 다시 만들 필요가 없다
+      if (patch.text !== undefined) setChanged((s) => new Set(s).add(b.id));
       setDrafts(({ [b.id]: _, ...rest }) => rest);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(null);
     }
+  }
+  function pickScene(i: number, clipId: string | null) {
+    if (clipId) markScenePicked(project.id, beats[i].id);
+    void saveBeat(i, { clipId });
   }
   async function remakeVoice() {
     await startStage(project.id, 'tts').catch(() => undefined);
@@ -446,16 +469,14 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
                     <video ref={cleanRef} key={media.get(cleanVideoUrl)} src={media.get(cleanVideoUrl)} muted playsInline preload="auto"
                       className="absolute inset-0 h-full w-full object-cover" style={{ transform: `scale(${zoom})` }}
                       onLoadedMetadata={(e) => { e.currentTarget.currentTime = tRef.current; }} />
-                  ) : beatVideoUrl(cur) ? (
-                    beats.map((b, i) => {
-                      const c = b.clipId ? clipById.get(b.clipId) : undefined;
-                      const u = beatVideoUrl(i);
-                      if (!c || !u || !mediaReady) return null;
+                  ) : curPart >= 0 ? (
+                    parts.map((p, i) => {
+                      if (!mediaReady) return null;
                       return (
-                        <video key={`${b.id}:${media.get(u)}`} ref={(el) => { beatVideos.current[i] = el; }} src={media.get(u)} muted playsInline preload="auto"
+                        <video key={`${i}:${p.clipId}:${media.get(p.url)}`} ref={(el) => { beatVideos.current[i] = el; }} src={media.get(p.url)} muted playsInline preload="auto"
                           className="absolute inset-0 h-full w-full object-cover"
-                          style={{ opacity: i === cur ? 1 : 0, transform: i === cur ? `scale(${zoom})${c.flip ? ' scaleX(-1)' : ''}` : c.flip ? 'scaleX(-1)' : undefined }}
-                          onLoadedMetadata={(e) => { e.currentTarget.currentTime = i === curRef.current ? c.start + Math.max(0, tRef.current - (starts[i] ?? 0)) : c.start; }} />
+                          style={{ opacity: i === curPart ? 1 : 0, transform: i === curPart ? `scale(${zoom})${p.flip ? ' scaleX(-1)' : ''}` : p.flip ? 'scaleX(-1)' : undefined }}
+                          onLoadedMetadata={(e) => { e.currentTarget.currentTime = i === curPartRef.current ? p.start + Math.max(0, tRef.current - p.at) : p.start; }} />
                       );
                     })
                   ) : curClip ? (
@@ -524,6 +545,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
                   </div>
                 )}
                 <JobLine job={project.jobs.tts} />
+                {!ttsRunning && <ShortSceneBanner beats={beats} clips={project.clips} fit={sceneFit} />}
                 {err && <p className="text-sm text-danger">{err}</p>}
                 {!beats.length && <p className="text-sm text-muted">대본이 없습니다. 대본·음성 단계에서 먼저 만들어 주세요.</p>}
                 <ol className="flex flex-col gap-2 pr-1">
@@ -571,13 +593,14 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
                           )}
                           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
                             <select className="field !w-auto max-w-full flex-1 !rounded-lg !py-1 text-xs" value={b.clipId ?? ''} disabled={saving === b.id}
-                              onClick={(e) => e.stopPropagation()} onChange={(e) => void saveBeat(i, { clipId: e.target.value || null })} aria-label={`${i + 1}번 장면`}>
+                              onClick={(e) => e.stopPropagation()} onChange={(e) => pickScene(i, e.target.value || null)} aria-label={`${i + 1}번 장면`}>
                               {!b.clipId && <option value="">장면 선택</option>}
                               {clip?.excluded && <option value={clip.id}>{clip.description} (제외됨)</option>}
                               {clips.map((c, k) => <option key={c.id} value={c.id}>{k + 1}. {c.description.slice(0, 40)}</option>)}
                             </select>
                             {clip && <span className="tabular-nums">{clip.start.toFixed(1)}–{clip.end.toFixed(1)}초</span>}
                           </div>
+                          {!changed.has(b.id) && <ShortSceneNotice projectId={project.id} beat={b} clip={clip} clips={clips} sources={project.sources} disabled={saving === b.id || sceneFit?.running} onPick={(id) => pickScene(i, id)} />}
                         </div>
                       </li>
                     );

@@ -12,6 +12,7 @@ import SourcesStep from '@/components/wings-shopping-v2/SourcesStep';
 import ScriptStep from '@/components/wings-shopping-v2/ScriptStep';
 import ExportStep from '@/components/wings-shopping-v2/ExportStep';
 import TemplateStep from '@/components/wings-shopping-v2/TemplateStep';
+import { useSceneFit } from '@/components/wings-shopping-v2/useSceneFit';
 
 /** 버전2 5단계 작업실 (스토리·리믹스·통합 진입 경로가 공유) */
 export default function ProjectWorkspace({
@@ -56,6 +57,7 @@ export default function ProjectWorkspace({
   onProject?: (project: import('@/lib/wings-shopping-v2/types').Project) => void;
 }) {
   const { project, setProject, error, refresh } = useProject(projectId);
+  const sceneFit = useSceneFit(project, setProject);
   const [innerStep, setInnerStep] = useState<number | null>(null);
   const controlled = onStepChange !== undefined;
   const step = controlled ? (controlledStep ?? 0) : innerStep;
@@ -88,7 +90,7 @@ export default function ProjectWorkspace({
   if (!project || step === null) return <p className="p-10 text-muted">불러오는 중...</p>;
 
   const nextStep = separateTemplateStep && step === 3 ? 5 : step === 5 ? 4 : Math.min(4, step + 1);
-  const props = { project, setProject, refresh, goNext: () => setStep(nextStep), separateTemplates: separateTemplateStep, hideFlow: hideFlowPanel, exportEditor, thumbnailSlot, loadThumbnails, onOpenVersion };
+  const props = { project, setProject, refresh, sceneFit, goNext: () => setStep(nextStep), separateTemplates: separateTemplateStep, hideFlow: hideFlowPanel, exportEditor, thumbnailSlot, loadThumbnails, onOpenVersion };
 
   return (
     <div className={embedded ? 'min-w-0' : 'mx-auto max-w-6xl min-w-0 px-4 py-8 md:px-8'}>

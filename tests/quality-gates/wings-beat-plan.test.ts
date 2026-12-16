@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { planBeatParts, type BeatPart, type Footage } from '../../lib/wings-shopping-v2/beat-plan.ts';
+
+const clip = (id: string, sourceId: string, start: number, end: number, extra = {}) =>
+  ({ id, sourceId, start, end, description: '', shotType: '', hasBurnedText: false, quality: 3, ...extra });
+const footage = (m: Record<string, Footage>) => (id: string) => m[id];
+const len = (ps: BeatPart[]) => ps.reduce((a, p) => a + p.end - p.start, 0);
+const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+const moving = (ps: BeatPart[]) => assert.ok(ps.every((p) => p.freezeAfter === 0 && p.speed === 1));
+
+test('장면 채우기: 원본이 충분하면 고른 장면부터 한 조각', () => {
+  const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 3, 5)], [2.5], footage({ s: { end: 20 } }));
+  assert.equal(ps.length, 1);
+  near(ps[0]!.start, 3);
+  near(len(ps), 2.5);
+});
+
+test('장면 채우기: 원본 끝에 걸리면 시작점을 앞으로 당긴다', () => {
+  const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 8, 10)], [4], footage({ s: { end: 10 } }));
+  assert.equal(ps.length, 1);
+  near(len(ps), 4);
+  moving(ps);
+});
+
+/** 화면이 실제로 바뀌는 횟수 (같은 원본에서 바로 이어지면 전환 아님) */
+const cuts = (ps: BeatPart[]) => ps.slice(1).filter((p, i) => p.sourceId !== ps[i]!.sourceId || Math.abs(p.start - ps[i]!.end) > 1e-6).length;
+const lens = (ps: BeatPart[], n: number) => Array.from({ length: n }, (_, i) => len(ps.filter((p) => p.beat === i)));
+
+test('장면 채우기: 원본이 짧으면 다음 문장의 장면을 일찍 시작하고 전환은 늘지 않는다', () => {
+  const clips = [clip('a', 's1', 0, 2), clip('b', 's2', 1, 5), clip('c', 's3', 1, 6)];
+  const ps = planBeatParts([{ clipId: 'a' }, { clipId: 'b' }], clips, [3.2, 2], footage({ s1: { end: 2 }, s2: { end: 9 }, s3: { end: 6 } }));
+  assert.deepEqual(ps.map((p) => [p.beat, p.clipId]), [[0, 'a'], [0, 'b'], [1, 'b']]);
+  near(ps[1]!.start, 1);
+  near(ps[2]!.start, ps[1]!.end);
+  const [a, b] = lens(ps, 2);
+  near(a!, 3.2);
+  near(b!, 2);
+  assert.equal(cuts(ps), 1);
+  moving(ps);
+});
+
+test('장면 채우기: 다음 장면에 여유가 없으면 앞 장면을 더 이어 쓴다', () => {
+  const clips = [clip('b', 's2', 1, 5), clip('a', 's1', 0, 2)];
+  const ps = planBeatParts([{ clipId: 'b' }, { clipId: 'a' }], clips, [2, 3.2], footage({ s1: { end: 2 }, s2: { end: 9 } }));
+  assert.deepEqual(ps.map((p) => [p.beat, p.clipId]), [[0, 'b'], [1, 'b'], [1, 'a']]);
+  const [a, b] = lens(ps, 2);
+  near(a!, 2);
+  near(b!, 3.2);
+  assert.equal(cuts(ps), 1);
+  moving(ps);
+});
+
+test('장면 채우기: 앞뒤 모두 짧으면 안 쓴 장면을 1초 이상 끼운다 (뺀 장면은 쓰지 않음)', () => {
+  const clips = [clip('a', 's1', 0, 2), clip('x', 's3', 6, 9, { excluded: true }), clip('c', 's3', 0, 5)];
+  const ps = planBeatParts([{ clipId: 'a' }], clips, [2.1], footage({ s1: { end: 2 }, s3: { end: 9 } }));
+  assert.deepEqual(ps.map((p) => p.clipId), ['a', 'c']);
+  assert.ok(ps.every((p) => p.end - p.start >= 1 - 1e-6));
+  near(len(ps), 2.1);
+});
+
+test('장면 채우기: 다른 장면이 없으면 처음부터 다시 쓴다', () => {
+  const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 0, 2)], [5], footage({ s: { end: 2 } }));
+  near(len(ps), 5);
+  moving(ps);
+});
+
+test('장면 채우기: 검은 화면은 건너뛴다', () => {
+  const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 1, 3)], [3], footage({ s: { end: 12, black: [[3, 3.3]] } }));
+  assert.ok(ps.every((p) => p.end <= 3 + 1e-6 || p.start >= 3.3 - 1e-6));
+  near(len(ps), 3);
+  moving(ps);
+});
+
+test('장면 채우기: 전부 검은 원본이고 다른 장면도 없으면 길이만 맞춘다', () => {
+  const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 0, 4)], [3], footage({ s: { end: 4, black: [[0, 4]] } }));
+  near(len(ps) + ps.reduce((a, p) => a + p.freezeAfter, 0), 3);
+});
