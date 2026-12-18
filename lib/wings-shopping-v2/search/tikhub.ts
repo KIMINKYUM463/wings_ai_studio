@@ -236,9 +236,17 @@ async function callFree400(deadline: number, pathAndQuery: string, init?: { body
 const DOUYIN_SEARCHES: Array<{ path: string; body: (keyword: string) => Record<string, unknown> }> = [
   { path: '/api/v1/douyin/search/fetch_video_search_v2', body: (keyword) => ({ keyword, cursor: 0, sort_type: '0', publish_time: '0', filter_duration: '0-1', content_type: '1', search_id: '', backtrace: '' }) },
   { path: '/api/v1/douyin/search/fetch_video_search_v1', body: (keyword) => ({ keyword, cursor: 0, sort_type: '0', publish_time: '0', filter_duration: '0-1', content_type: '1', search_id: '', backtrace: '' }) },
+  // 응답에 aweme_id 가 들어 있다고 문서에 적힌 창구만 쓴다. (video_search_v4 는 응답 형식이 문서에 없어
+  // 성공(요금)해도 영상을 못 읽고 0개가 될 수 있어 뺐다.)
   { path: '/api/v1/douyin/search/fetch_general_search_v3', body: (keyword) => ({ keyword, offset: 0, page: 1, search_id: '', backtrace: '' }) },
-  { path: '/api/v1/douyin/search/fetch_video_search_v4', body: (keyword) => ({ keyword, cursor: 0 }) },
 ];
+
+/** 성공한 응답 기록 (어느 창구가 몇 개를 줬는지, 0개면 응답 모양). 다음 문제를 바로 찾기 위해 */
+function logOk(platform: string, path: string, count: number, res: unknown): void {
+  const route = path.split('/').slice(-2).join('/');
+  const shape = count ? '' : ` shape=${JSON.stringify(res).slice(0, 300)}`;
+  console.log(`[tikhub ok] ${platform} ${route} videos=${count}${shape}`);
+}
 
 async function searchDouyinOnce(keyword: string, deadline: number): Promise<SearchResult[]> {
   let lastErr: unknown;
@@ -246,7 +254,9 @@ async function searchDouyinOnce(keyword: string, deadline: number): Promise<Sear
     if (Date.now() > deadline) break;
     try {
       const res = await callFree400(deadline, s.path, { body: s.body(keyword) });
-      return extractAwemes(res).map((a) => ({
+      const videos = extractAwemes(res);
+      logOk('douyin', s.path, videos.length, res);
+      return videos.map((a) => ({
         platform: 'douyin' as const, url: `https://www.douyin.com/video/${a.id}`, title: a.desc || '더우인 영상', thumbnail: a.cover, author: a.author,
       }));
     } catch (e) {
@@ -317,6 +327,7 @@ async function searchXhsNotesOnce(keyword: string, deadline: number): Promise<Se
     try {
       const res = await callFree400(deadline, `/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`);
       const notes = extractXhsNotes(res);
+      logOk('xiaohongshu', `app_v2/search_notes#${i + 1}`, notes.length, res);
       if (notes.length) {
         return notes.map((n) => ({
           platform: 'xiaohongshu' as const,
@@ -361,6 +372,15 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
   ];
   const settled = await Promise.allSettled(jobs);
   const warned = new Set<string>();
+  // 오류는 없는데 영상이 0개인 경우도 알려 준다 (예전엔 아무 안내 없이 비어 있었다). TikTok 은 search.ts 가 알려 준다.
+  const order: Array<keyof typeof LABEL> = ['douyin', 'xiaohongshu'];
+  order.forEach((platform, i) => {
+    const s = settled[i];
+    if (s?.status === 'fulfilled' && s.value.length === 0 && q[platform].length) {
+      const w = `${LABEL[platform]}: 검색은 됐지만 영상을 찾지 못했습니다. 해결: ① 검색어를 더 짧은 중국어 상품명으로 바꿔 「다시 찾기」 ② 지금 나온 YouTube·TikTok 영상으로 진행하세요`;
+      warned.add(w); onWarn?.(w); console.error('[tikhub search]', w);
+    }
+  });
   return settled.flatMap((s) => {
     if (s.status === 'rejected') {
       const { platform, cause } = s.reason as { platform: keyof typeof LABEL; cause: unknown };
@@ -395,6 +415,35 @@ export async function resolveDirectVideoUrl(url: string): Promise<{ url: string;
     u = findXhsVideoUrl(await call(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`));
   }
   return u ? { url: u, referer: 'https://www.xiaohongshu.com/' } : null;
+}
+
+/**
+ * 직접 넣은 더우인·샤오홍슈 링크의 정보 (제목·표지·재생 주소). 요청 1번(유료)으로 다 받아
+ * 재생 주소를 저장해 두므로, 나중에 내려받을 때 다시 부르지 않는다. 실패하면 null (링크는 그래도 담는다)
+ */
+export async function fetchLinkInfo(url: string): Promise<{ title?: string; author?: string; cover?: string; directUrl?: string } | null> {
+  const c = parseContentId(url);
+  if (!c || c.platform === 'tiktok' || !key()) return null;
+  try {
+    if (c.platform === 'douyin') {
+      const res = await call(`/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`);
+      const a = extractAwemes(res).find((x) => x.id === c.id) ?? extractAwemes(res)[0];
+      return { title: a?.desc || undefined, author: a?.author, cover: a?.cover, directUrl: findPlayUrls(res)[0] };
+    }
+    let res: unknown;
+    try {
+      res = await call(`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`);
+    } catch (e) {
+      const token = xsecTokenOf(url);
+      if (!token) throw e;
+      res = await call(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`);
+    }
+    const n = extractXhsNotes(res)[0];
+    return { title: n?.title && n.title !== '샤오홍슈 영상' ? n.title : undefined, author: n?.author, cover: n?.cover, directUrl: findXhsVideoUrl(res) };
+  } catch (e) {
+    console.error('[tikhub link]', c.platform, e instanceof Error ? e.message.slice(0, 200) : e);
+    return null;
+  }
 }
 
 /** 샤오홍슈 주소의 ?xsec_token= (검색 결과에서 붙여 둔 열람 토큰) */

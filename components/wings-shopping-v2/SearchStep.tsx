@@ -1,11 +1,15 @@
 'use client';
 import { useState } from 'react';
-import { patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import { api, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import type { Project } from '@/lib/wings-shopping-v2/types';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 import type { StepProps } from './types';
 import SearchRadar from './SearchRadar';
 import SearchKeywords from './SearchKeywords';
 import VideoPreviewModal from './VideoPreviewModal';
+import LinkGuideModal from './LinkGuideModal';
+
+type LinkReply = { project: Project; added: number; already: number; noInfo: number; failed: { link: string; reason: string }[] };
 
 const TABS = ['all', 'youtube', 'tiktok', 'instagram', 'douyin', 'xiaohongshu'] as const;
 const SEARCH_PLATFORMS = ['youtube', 'tiktok', 'instagram', 'douyin', 'xiaohongshu'] as const;
@@ -22,7 +26,11 @@ function platformOf(url: string): string {
 /** 같은 상품 영상 찾기: AI가 상품 이름으로 여러 플랫폼에서 찾고, 쓸 영상을 담는다 */
 export default function SearchStep({ project, setProject, refresh, goNext }: StepProps) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('all');
-  const [manual, setManual] = useState('');
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [linkText, setLinkText] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkNote, setLinkNote] = useState<{ ok: string[]; bad: { link: string; reason: string }[] } | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const job = project.jobs.search;
   const running = job?.state === 'running';
@@ -37,12 +45,28 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
     setProject({ ...project, selected: next });
     setProject(await patchProject(project.id, { selected: next }));
   }
-  async function addManual(e: React.FormEvent) {
+  async function addLinks(e: React.FormEvent) {
     e.preventDefault();
-    const url = manual.trim();
-    if (!/^https?:\/\//.test(url)) return;
-    setManual('');
-    if (!selected.has(url)) setProject(await patchProject(project.id, { selected: [...project.selected, url] }));
+    if (!linkText.trim() || linkBusy) return;
+    setLinkBusy(true);
+    setLinkNote(null);
+    try {
+      const r = await api<LinkReply>(`/api/wings-shopping-v2/projects/${project.id}/links`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: linkText }),
+      });
+      setProject(r.project);
+      const ok: string[] = [];
+      if (r.added) ok.push(`영상 ${r.added}개를 추가하고 담았어요.`);
+      if (r.already) ok.push(`이미 목록에 있던 영상 ${r.already}개는 담기만 했어요.`);
+      if (r.noInfo) ok.push(`그중 ${r.noInfo}개는 지금 제목·미리보기 그림을 못 불러와서 그림 없이 넣었어요. 영상은 다음 단계에서 내려받을 때 다시 가져와요.`);
+      setLinkNote({ ok, bad: r.failed });
+      if (!r.failed.length) setLinkText('');
+      if (r.added || r.already) setTab('all');
+    } catch (error) {
+      setLinkNote({ ok: [], bad: [{ link: '', reason: error instanceof Error ? error.message : '링크를 넣지 못했어요. 잠시 뒤 다시 해 주세요.' }] });
+    } finally {
+      setLinkBusy(false);
+    }
   }
   const search = async () => { await startStage(project.id, 'search').catch(() => undefined); refresh(); };
 
@@ -63,10 +87,45 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
           <p className="mt-1 text-sm text-muted">AI가 상품 이름으로 여러 플랫폼에서 같은 상품 영상을 찾아요. 쓸 영상을 눌러 담으세요.</p>
           {project.analysis && <SearchKeywords project={project} setProject={setProject} disabled={running} />}
         </div>
-        {results.length > 0 && (
-          <button className="btn btn-ghost" disabled={running} onClick={search}>{running ? '찾는 중...' : '다시 찾기'}</button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <button className={`btn ${linkOpen ? 'btn-primary' : 'btn-ghost'}`} aria-expanded={linkOpen} onClick={() => setLinkOpen((v) => !v)}>🔗 링크로 영상 추가</button>
+          {results.some((r) => !r.manual) && (
+            <button className="btn btn-ghost" disabled={running} onClick={search}>{running ? '찾는 중...' : '다시 찾기'}</button>
+          )}
+          {results.length > 0 && !results.some((r) => !r.manual) && (
+            <button className="btn btn-ghost" disabled={running} onClick={search}>{running ? '찾는 중...' : 'AI로 더 찾기'}</button>
+          )}
+        </div>
       </header>
+
+      {linkOpen && (
+        <form onSubmit={addLinks} className="border-b border-line bg-panel-2/40 px-6 py-5 md:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="link-text" className="text-sm font-bold text-text">영상 링크 붙여 넣기</label>
+            <button type="button" onClick={() => setGuideOpen(true)} className="text-sm font-semibold text-[var(--amber)] underline-offset-2 hover:underline">
+              링크 복사하는 법 보기 →
+            </button>
+          </div>
+          <textarea id="link-text" rows={3} value={linkText} onChange={(e) => setLinkText(e.target.value)} disabled={linkBusy}
+            placeholder={'더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크를 붙여 넣으세요.\n앱에서 복사한 글(중국어 섞인 공유 문구) 그대로 넣어도 돼요. 여러 개는 줄을 바꿔서.'}
+            className="field mt-2 w-full resize-y text-sm" />
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button className="btn btn-primary" disabled={linkBusy || !linkText.trim()}>{linkBusy ? '링크 확인 중...' : '추가하기'}</button>
+            <span className="text-xs text-muted">넣은 영상은 「담은 영상」에 바로 담기고, 다음 단계에서 장면별 클립으로 나뉘어 영상 만들 때 쓰여요.</span>
+          </div>
+          {linkNote && (
+            <div className="mt-3 space-y-1 text-sm" role="status">
+              {linkNote.ok.map((m) => <p key={m} className="font-semibold text-text">✓ {m}</p>)}
+              {linkNote.bad.map((b) => (
+                <p key={b.link + b.reason} className="text-danger">
+                  ✕ {b.link && <span className="break-all text-muted">{b.link.length > 60 ? `${b.link.slice(0, 60)}…` : b.link} — </span>}{b.reason}
+                </p>
+              ))}
+            </div>
+          )}
+        </form>
+      )}
+      {guideOpen && <LinkGuideModal onClose={() => setGuideOpen(false)} />}
 
       <div className="px-6 py-6 md:px-8">
         {running ? (
@@ -81,6 +140,11 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
             <p className="mt-5 text-xl font-bold text-text">유튜브·틱톡·인스타그램·더우인·샤오홍슈에서 찾아볼게요</p>
             <p className="mt-1 text-sm text-muted">보통 30초~1분 걸려요.</p>
             <button className="btn btn-primary mt-6 !px-8 !py-3.5 text-base" onClick={search}>AI로 같은 상품 영상 찾기</button>
+            {!linkOpen && (
+              <button type="button" className="mt-3 text-sm font-semibold text-muted underline-offset-2 hover:text-text hover:underline" onClick={() => setLinkOpen(true)}>
+                쓰고 싶은 영상 링크가 있으면 직접 넣기
+              </button>
+            )}
             {job?.state === 'error' && <p className="mt-3 text-sm text-danger">{job.message}</p>}
           </div>
         ) : (
@@ -125,6 +189,7 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
                         {on && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[var(--amber)]/25" />}
                         <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
                           <span className="h-1.5 w-1.5 rounded-full" style={{ background: PLATFORM_COLOR[r.platform] }} />{PLATFORM_LABEL[r.platform]}
+                          {r.manual && <span className="ml-0.5 rounded-full bg-white/25 px-1.5">직접 추가</span>}
                         </span>
                         <span className={`absolute right-2.5 top-2.5 grid place-items-center rounded-full font-bold shadow-md ring-2 ring-white transition ${on ? 'h-10 w-10 bg-[var(--amber)] text-lg text-white' : 'h-8 w-8 bg-white/90 text-base text-[#0e1016] ring-transparent group-hover:bg-[var(--amber)] group-hover:text-white'}`}>
                           {on ? project.selected.indexOf(r.url) + 1 : '+'}
@@ -171,13 +236,8 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
                 </li>
               );
             })}
-            {!project.selected.length && <li className="self-center text-sm text-muted">위에서 영상을 눌러 담아 주세요</li>}
+            {!project.selected.length && <li className="self-center text-sm text-muted">위에서 영상을 눌러 담거나, 「링크로 영상 추가」로 넣어 주세요</li>}
           </ul>
-          <form onSubmit={addManual} className="flex min-w-[16rem] flex-1 gap-2 sm:flex-none">
-            <label htmlFor="manual" className="sr-only">영상 링크로 직접 담기</label>
-            <input id="manual" className="field min-w-0 flex-1 !py-2 text-sm" placeholder="링크로 직접 담기" value={manual} onChange={(e) => setManual(e.target.value)} />
-            <button className="btn btn-ghost !py-2" disabled={!manual.trim()}>담기</button>
-          </form>
           <button className="btn btn-primary" disabled={project.selected.length === 0} onClick={goNext}>
             {project.selected.length ? `${project.selected.length}개로 영상 선택 →` : '영상을 담아 주세요'}
           </button>

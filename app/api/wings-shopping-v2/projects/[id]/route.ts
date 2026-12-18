@@ -5,7 +5,7 @@ import { ensureVmakeMasterPath, markStale, runAnalyze, withLiveJobs } from '@/li
 import { err, type Ctx } from '@/lib/wings-shopping-v2/api';
 import { wrapLine } from '@/lib/wings-shopping-v2/ai/schemas';
 import type { Beat, FxSettings, PlatformCopy, PlatformCopyEntry, PublishSettings, ReviewInfo, SsulSettings, TravelInfo } from '@/lib/wings-shopping-v2/types';
-import { isStoryMode } from '@/lib/wings-shopping-v2/types';
+import { isStoryMode, MAX_PICKS } from '@/lib/wings-shopping-v2/types';
 import { AFFILIATES } from '@/lib/wings-shopping-v2/publish/disclosure';
 import { getLang } from '@/lib/wings-shopping-v2/i18n/languages';
 import { fxSettings, mergeFx } from '@/lib/wings-shopping-v2/audio/settings';
@@ -55,7 +55,7 @@ type Patch = {
   travelInfo?: Partial<TravelInfo>;
   reviewInfo?: Partial<ReviewInfo>;
   platformCopy?: Partial<Record<'youtube' | 'instagram' | 'tiktok', Partial<PlatformCopyEntry>>>;
-  searchQueries?: Partial<Record<'youtube' | 'tiktok' | 'instagram' | 'douyin' | 'xiaohongshu', unknown>>;
+  searchQueries?: Partial<Record<'youtube' | 'tiktok' | 'instagram' | 'douyin' | 'xiaohongshu' | 'picks', unknown>>;
 };
 
 export async function PATCH(req: Request, ctx: Ctx) {
@@ -157,6 +157,16 @@ export async function PATCH(req: Request, ctx: Ctx) {
         for (const k of ['youtube', 'tiktok', 'instagram', 'douyin', 'xiaohongshu'] as const) {
           const next = clean(body.searchQueries[k]);
           if (next) cur[k] = next;
+        }
+        // 고른 검색어 (줄마다 최대 2개). 빈 목록이면 고르기 해제 → 앞의 2개
+        const picks = body.searchQueries.picks;
+        if (picks && typeof picks === 'object') {
+          const p = picks as Record<string, unknown>;
+          cur.picks = { ...cur.picks };
+          for (const row of ['global', 'china'] as const) {
+            const v = clean(p[row]);
+            if (v) cur.picks[row] = v.slice(0, MAX_PICKS);
+          }
         }
       }
       if (typeof body.targetSeconds === 'number' && Number.isFinite(body.targetSeconds) && x.analysis) {

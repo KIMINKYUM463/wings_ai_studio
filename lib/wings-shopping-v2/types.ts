@@ -13,7 +13,8 @@ export type Analysis = {
   productName: string;
   category: string;
   keywords: string[];
-  searchQueries: { youtube: string[]; tiktok: string[]; instagram: string[]; douyin?: string[]; xiaohongshu?: string[] };
+  /** picks: 사용자가 고른 검색어 (global = 유튜브·틱톡·인스타그램 줄, china = 더우인·샤오홍슈 줄, 각 최대 2개). 없으면 앞의 2개 */
+  searchQueries: { youtube: string[]; tiktok: string[]; instagram: string[]; douyin?: string[]; xiaohongshu?: string[]; picks?: SearchPicks };
   structure: { hook: string; body: string; cta: string };
   scenes: Scene[];
   narrationTone: string;
@@ -28,10 +29,17 @@ export type Analysis = {
   productDescription?: string;
 };
 
+export type SearchPicks = { global?: string[]; china?: string[] };
+/** 유료 검색(TikHub: TikTok·더우인·샤오홍슈)에 쓰는 검색어 수 */
+export const MAX_PICKS = 2;
+
 export type Platform = 'youtube' | 'tiktok' | 'instagram' | 'douyin' | 'xiaohongshu';
 
-/** directUrl: 검색 응답에 들어 있던 재생 주소 (샤오홍슈). 있으면 상세 API 없이 바로 받는다. thumbFile: 검색 때 저장한 썸네일 (프로젝트 폴더 기준) */
-export type SearchResult = { platform: Platform; url: string; title: string; thumbnail?: string; author?: string; directUrl?: string; thumbFile?: string };
+/**
+ * directUrl: 검색 응답에 들어 있던 재생 주소 (샤오홍슈). 있으면 상세 API 없이 바로 받는다. thumbFile: 검색 때 저장한 썸네일 (프로젝트 폴더 기준)
+ * manual: 사용자가 링크로 직접 넣은 영상 (「다시 찾기」를 눌러도 남는다)
+ */
+export type SearchResult = { platform: Platform; url: string; title: string; thumbnail?: string; author?: string; directUrl?: string; thumbFile?: string; manual?: boolean };
 
 export type Source = {
   id: string;

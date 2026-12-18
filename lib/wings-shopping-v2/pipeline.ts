@@ -198,7 +198,12 @@ export function runSearch(id: string) {
       // 틱톡·더우인 썸네일 주소는 몇 시간 뒤 만료돼 검은 칸이 되므로 지금 받아 저장해 둔다
       r.thumbFile = await saveThumbnail(projectDir(id), r).catch(() => undefined);
     });
-    await updateProject(id, (x) => { x.searchResults = results; x.searchWarnings = warnings; });
+    // 링크로 직접 넣은 영상은 「다시 찾기」를 눌러도 남긴다 (맨 앞에)
+    await updateProject(id, (x) => {
+      const manual = (x.searchResults ?? []).filter((r) => r.manual);
+      x.searchResults = [...manual, ...results.filter((r) => !manual.some((m) => sameVideo(m.url, r.url)))];
+      x.searchWarnings = warnings;
+    });
   });
 }
 

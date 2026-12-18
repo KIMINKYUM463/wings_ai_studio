@@ -1,4 +1,4 @@
-import type { Analysis, Platform, SearchResult } from '../types';
+import { MAX_PICKS, type Analysis, type Platform, type SearchResult } from '../types';
 import { normalizeYoutubeUrl } from '../media/ytdlp';
 import { tikhubApiKey } from '../tikhub-key';
 import { youtubeApiKey } from '../youtube-key';
@@ -153,8 +153,18 @@ export function ensureSearchQueries(analysis: Analysis): Analysis['searchQueries
     instagram: q.instagram?.length ? uniq(q.instagram) : igFallback,
     douyin: q.douyin?.length ? uniq(q.douyin) : dyFallback,
     xiaohongshu: q.xiaohongshu?.length ? uniq(q.xiaohongshu) : xhsFallback,
+    ...(q.picks ? { picks: q.picks } : {}),
   };
 }
+
+/** 고른 검색어 (최대 2개). 안 골랐으면 undefined → 예전처럼 앞에서부터 */
+export function pickedOf(pick?: string[]): string[] | undefined {
+  const p = uniq(pick ?? []).slice(0, MAX_PICKS);
+  return p.length ? p : undefined;
+}
+
+/** 고른 검색어를 맨 앞으로 (유튜브·인스타그램은 고른 것부터 몇 개 더 찾는다) */
+const pickedFirst = (list: string[], pick?: string[]) => (pick ? uniq([...pick, ...list]) : list);
 
 /** 플랫폼별 검색어로 영상을 모은다. 실패한 검색은 건너뛰고 나머지 결과를 돌려준다. exclude(레퍼런스 등)는 빼고 돌려준다. */
 export async function searchVideos(
@@ -178,9 +188,12 @@ export async function searchVideos(
     );
   }
 
-  const ytQueries = (queries.youtube ?? []).slice(0, limit);
-  const ttQueries = (queries.tiktok ?? []).slice(0, limit);
-  const igQueries = (queries.instagram ?? []).slice(0, limit);
+  // 사용자가 고른 검색어: 유료(TikHub)인 TikTok·더우인·샤오홍슈는 고른 것만, 유튜브·인스타그램은 고른 것부터
+  const globalPick = pickedOf(queries.picks?.global);
+  const chinaPick = pickedOf(queries.picks?.china);
+  const ytQueries = pickedFirst(queries.youtube ?? [], globalPick).slice(0, limit);
+  const ttQueries = pickedFirst(queries.tiktok ?? [], globalPick).slice(0, limit);
+  const igQueries = pickedFirst(queries.instagram ?? [], globalPick).slice(0, limit);
 
   const jobs: Promise<SearchResult[]>[] = [
     // YouTube Data API (같은 검색어는 6시간 보관 → 「다시 찾기」 때 다시 부르지 않음)
@@ -194,9 +207,9 @@ export async function searchVideos(
     // TikHub: 더우인·샤오홍슈 + (키가 있으면) TikTok
     searchTikhub(
       {
-        douyin: queries.douyin ?? [],
-        xiaohongshu: queries.xiaohongshu ?? [],
-        tiktok: tikhub ? ttQueries : [],
+        douyin: chinaPick ?? queries.douyin ?? [],
+        xiaohongshu: chinaPick ?? queries.xiaohongshu ?? [],
+        tiktok: tikhub ? (globalPick ?? ttQueries) : [],
       },
       onWarn,
     ),

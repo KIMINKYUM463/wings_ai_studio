@@ -1,0 +1,109 @@
+import type { Platform } from '../types';
+
+/**
+ * 사용자가 붙여 넣은 글에서 영상 링크를 골라 쓸 수 있는 주소로 바꾼다.
+ * - 앱 "링크 복사"는 `3.07 复制打开抖音… https://v.douyin.com/xxx/ …` 처럼 글이 섞여 온다 → 링크만 뽑는다
+ * - 짧은 링크(v.douyin.com, xhslink.com, vt.tiktok.com …)는 따라가서 진짜 영상 주소로 바꾼다 (무료, TikHub 안 씀)
+ */
+
+export type LinkFail = { link: string; reason: string };
+export type GoodLink = { platform: Platform; url: string };
+
+const MAX_LINKS = 10;
+
+/** 글 속 링크들 (https:// 가 없는 xhslink.com/… 같은 것도). 중복·뒤 문장부호 제거 */
+export function extractLinks(text: string): string[] {
+  const found = text.match(/(?:https?:\/\/|\b(?:www\.|m\.|v\.|vt\.|vm\.)?(?:douyin|iesdouyin|xiaohongshu|xhslink|tiktok|youtube|youtu|instagram)\.(?:com|be)\/)[^\s"'<>，。！？、；：（）【】「」《》]+/gi) ?? [];
+  const out: string[] = [];
+  for (let raw of found) {
+    raw = raw.replace(/[),.!?;:'"\]]+$/, '');
+    const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    if (!out.includes(url)) out.push(url);
+  }
+  return out.slice(0, MAX_LINKS);
+}
+
+const SHORT_HOSTS = /^(v\.douyin\.com|xhslink\.com|www\.xhslink\.com|vt\.tiktok\.com|vm\.tiktok\.com)$/i;
+const UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1';
+
+export const isShortLink = (url: string) => {
+  try { return SHORT_HOSTS.test(new URL(url).hostname); } catch { return false; }
+};
+
+/** 짧은 링크 → 진짜 주소. 짧은 링크 주소에서만 따라가고(다른 곳은 열지 않음), 최대 5번 */
+export async function expandShortLink(url: string): Promise<string | null> {
+  let cur = url;
+  for (let i = 0; i < 5 && isShortLink(cur); i++) {
+    const res = await fetch(cur, { redirect: 'manual', headers: { 'user-agent': UA }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+    if (!res) return null;
+    const loc = res.headers.get('location');
+    if (loc) { cur = new URL(loc, cur).toString(); continue; }
+    // 일부 짧은 링크는 302 대신 페이지 안에서 옮겨 간다 → 페이지 속 영상 주소를 찾는다
+    const html = res.ok ? await res.text().catch(() => '') : '';
+    const inPage = html.match(/https?:(?:\\?\/){2}(?:www\.)?(?:xiaohongshu\.com|iesdouyin\.com|douyin\.com|tiktok\.com)[^"'<>\s]+/i)?.[0];
+    return inPage ? inPage.replace(/\\\//g, '/').replace(/\\u0026|&amp;/gi, '&') : null;
+  }
+  return isShortLink(cur) ? null : cur;
+}
+
+/** 진짜 주소 → 플랫폼과 우리가 쓰는 모양의 주소. 영상 화면 주소가 아니면 null */
+export function normalizeLink(url: string): GoodLink | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (/(^|\.)(douyin|iesdouyin)\.com$/.test(h)) {
+    const m = u.pathname.match(/\/(?:share\/)?(video|note|slides)\/(\d{8,})/);
+    const id = m?.[2] ?? u.searchParams.get('modal_id') ?? u.searchParams.get('vid');
+    if (!id || !/^\d{8,}$/.test(id)) return null;
+    return { platform: 'douyin', url: `https://www.douyin.com/${m?.[1] === 'note' ? 'note' : 'video'}/${id}` };
+  }
+  if (/(^|\.)xiaohongshu\.com$/.test(h)) {
+    const m = u.pathname.match(/\/(?:explore|discovery\/item|items?)\/([0-9a-f]{16,})/i);
+    if (!m) return null;
+    // xsec_token 은 남긴다 (없으면 상세 정보를 못 받는 경우가 있다)
+    const token = u.searchParams.get('xsec_token');
+    return { platform: 'xiaohongshu', url: `https://www.xiaohongshu.com/explore/${m[1]}${token ? `?xsec_token=${encodeURIComponent(token)}` : ''}` };
+  }
+  if (/(^|\.)tiktok\.com$/.test(h)) {
+    const m = u.pathname.match(/^\/(@[^/]+)\/(?:video|photo)\/(\d+)/) ?? u.pathname.match(/\/video\/(\d+)/);
+    if (!m) return null;
+    return { platform: 'tiktok', url: m.length === 3 ? `https://www.tiktok.com/${m[1]}/video/${m[2]}` : `https://www.tiktok.com/@user/video/${m[1]}` };
+  }
+  if (/(^|\.)instagram\.com$/.test(h)) {
+    const m = u.pathname.match(/^\/(?:[^/]+\/)?(reel|reels|p|tv)\/([\w-]+)/);
+    if (!m) return null;
+    return { platform: 'instagram', url: `https://www.instagram.com/${m[1] === 'p' ? 'p' : 'reel'}/${m[2]}/` };
+  }
+  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) {
+    // media/ytdlp 의 normalizeYoutubeUrl 과 같은 규칙 (테스트에서 무거운 모듈을 안 불러오려고 여기 둔다)
+    const host = h.replace(/^(www\.|m\.|music\.)/, '');
+    const id = host === 'youtu.be' ? u.pathname.slice(1).split('/')[0]
+      : u.pathname === '/watch' ? u.searchParams.get('v') : u.pathname.match(/^\/(shorts|embed|live)\/([^/?#]+)/)?.[2];
+    return id && /^[\w-]{6,}$/.test(id) ? { platform: 'youtube', url: `https://www.youtube.com/watch?v=${id}` } : null;
+  }
+  return null;
+}
+
+export const LINK_HELP = '더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크만 넣을 수 있어요.';
+
+/** 붙여 넣은 글 → 쓸 수 있는 링크들과 못 쓰는 링크들 (짧은 링크는 따라가서 바꾼다) */
+export async function readLinks(text: string): Promise<{ good: GoodLink[]; failed: LinkFail[] }> {
+  const links = extractLinks(text);
+  if (!links.length) return { good: [], failed: [{ link: text.trim().slice(0, 60), reason: `링크를 찾지 못했어요. ${LINK_HELP}` }] };
+  const read = await Promise.all(links.map(async (link): Promise<GoodLink | LinkFail> => {
+    const real = isShortLink(link) ? await expandShortLink(link) : link;
+    if (!real) return { link, reason: '짧은 링크를 열지 못했어요. 앱에서 링크를 다시 복사해 넣어 주세요.' };
+    const n = normalizeLink(real);
+    if (n) return n;
+    const known = /(douyin|xiaohongshu|xhslink|tiktok|youtube|youtu\.be|instagram)\./i.test(real);
+    return { link, reason: known ? '영상 화면의 링크가 아니에요. 영상을 연 화면에서 링크를 복사해 주세요. (프로필·검색 화면 링크는 안 돼요)' : LINK_HELP };
+  }));
+  // 붙여 넣은 순서대로, 같은 영상은 한 번만
+  const good: GoodLink[] = [];
+  const failed: LinkFail[] = [];
+  for (const r of read) {
+    if ('reason' in r) failed.push(r);
+    else if (!good.some((g) => g.url === r.url)) good.push(r);
+  }
+  return { good, failed };
+}
