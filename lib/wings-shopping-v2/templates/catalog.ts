@@ -106,6 +106,40 @@ function letterbox(id: string, name: string, accent: string, commentColor = '#ff
   };
 }
 
+/** 위→아래 그라데이션 띠를 가로 조각 rect 들로 (조각끼리 2px 겹침) */
+function gradRects(y: number, h: number, c0: string, c1: string, n = 16): Template['layers'] {
+  const mix = (k: number) => '#' + [1, 3, 5].map((o) => {
+    const a = parseInt(c0.slice(o, o + 2), 16);
+    const b = parseInt(c1.slice(o, o + 2), 16);
+    return Math.round(a + ((b - a) * k) / (n - 1)).toString(16).padStart(2, '0');
+  }).join('');
+  return Array.from({ length: n }, (_, k) => ({ kind: 'rect' as const, x: 0, y: Math.round(y + (h * k) / n), w: 1080, h: Math.ceil(h / n) + (k < n - 1 ? 2 : 0), color: mix(k) }));
+}
+
+/**
+ * 다큐 띠형 (인기 쇼핑 썰 채널 문법): 표지와 같은 숯색 그라데이션 띠·강조 2줄 제목·그라데이션 질문 줄이 영상 끝까지 남는다.
+ * 첫 2초 표지는 같은 색의 '다큐 띠' 표지(cover-variants doc-*)로.
+ */
+function docband(id: string, name: string, accent: string, variant: string): Template {
+  const title = (slot: 'title1' | 'title2', y: number, size: number, color: string) =>
+    ({ kind: 'text' as const, slot, x: 540, y, align: 5 as const, maxWidth: 1010, style: { size, color, bold: true, outline: 3, outlineColor: '#000000', shadow: 4, spacing: -1 } });
+  return {
+    id, name, family: 'letterbox', canvas: '#000000',
+    description: `숯색 그라데이션 띠 + ${name} 강조 2줄 제목 + 질문 줄이 끝까지 (고급형 썰 채널 문법)`,
+    video: { x: 0, y: 560, w: 1080, h: 1360 },
+    layers: [
+      ...gradRects(0, 455, '#141414', '#3a3a3a'),
+      title('title1', 250, 80, '#ffffff'),
+      title('title2', 360, 92, accent),
+      ...gradRects(455, 105, '#ffffff', '#e4e4e4', 6),
+      { kind: 'rect', x: 0, y: 557, w: 1080, h: 3, color: '#2a2a2a' },
+      { kind: 'text', slot: 'comment', x: 540, y: 508, align: 5, maxWidth: 1000, style: { size: 44, color: '#111111', bold: true } },
+    ],
+    caption: { x: 540, y: 1480, align: 5, maxWidth: 1000, size: 60, color: '#ffffff', bold: true, outline: 5, outlineColor: '#000000', shadow: 3 },
+    introPoster: true, posterStyle: 'top', posterVariant: variant,
+  };
+}
+
 function fullscreen(id: string, name: string, description: string, caption: Template['caption'], extra: Template['layers'] = [], introPoster = false): Template {
   return {
     id, name, family: introPoster ? 'poster' : 'fullscreen', canvas: '#000000', description,
@@ -139,6 +173,11 @@ export const TEMPLATES: Template[] = [
   letterbox('letterbox-red', '빨강', '#ff4d4d'),
   letterbox('letterbox-purple', '보라', '#9b7bff'),
   letterbox('letterbox-yellow', '노랑', '#ffe14d'),
+  // 다큐 띠형 4 (2026-12 시장 조사: 고급형 썰 쇼핑 채널 문법)
+  docband('docband-cyan', '다큐 띠 · 시안', '#22e0ff', 'doc-cyan'),
+  docband('docband-lime', '다큐 띠 · 연두', '#8cff3c', 'doc-lime'),
+  docband('docband-red', '다큐 띠 · 빨강', '#ff3b30', 'doc-red'),
+  docband('docband-gold', '다큐 띠 · 골드', '#ffc93c', 'doc-gold'),
   // 풀스크린 자막형 4
   fullscreen('full-clean', '깔끔 자막', '영상 전체 + 중앙 위쪽 얇은 흰 자막 (살림딱 스타일 문법)', {
     x: 540, y: 820, align: 5, maxWidth: 1000, size: 54, color: '#ffffff', bold: true, shadow: 3, outline: 1, outlineColor: '#000000',

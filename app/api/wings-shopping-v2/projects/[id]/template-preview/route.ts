@@ -7,6 +7,7 @@ import { applyVideoFit } from '@/lib/wings-shopping-v2/templates/video-fit';
 import { renderTemplatePreview, runFfmpeg } from '@/lib/wings-shopping-v2/media/ffmpeg';
 import { templateData } from '@/lib/wings-shopping-v2/ssul/settings';
 import { ssulFontFamily } from '@/lib/wings-shopping-v2/templates/fonts';
+import { coverVariant } from '@/lib/wings-shopping-v2/templates/cover-variants';
 import { badgeLines, badgeStyle, parseItem } from '@/lib/wings-shopping-v2/review/badge';
 
 export const runtime = 'nodejs';
@@ -81,7 +82,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     if (!(await exists(lout))) await renderTemplatePreview(lt, d, '', frame, FONTS, lout, [], { w: 540, h: 960 }, true);
     return new Response(new Uint8Array(await fs.readFile(lout)), { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=3600' } });
   }
-  const key = crypto.createHash('sha1').update(JSON.stringify([t, d, caption, frame, badges, hd])).digest('hex').slice(0, 12);
+  const key = crypto.createHash('sha1').update(JSON.stringify([t, d, caption, frame, badges, hd, variant ? coverVariant(variant) : null, "shadow-fix-1"])).digest('hex').slice(0, 12);
   const out = path.join(dir, `${t.id}-${key}${hd ? '-hd' : ''}.jpg`);
   if (!(await exists(out))) await renderTemplatePreview(t, d, caption, frame, FONTS, out, badges, hd ? { w: 1080, h: 1920 } : undefined);
   return new Response(new Uint8Array(await fs.readFile(out)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' } });

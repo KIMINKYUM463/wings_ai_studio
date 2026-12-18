@@ -585,4 +585,74 @@ export const REMIX_MARKET_TEMPLATES: Template[] = [
     ],
     caption: cap(1010, { outlineColor: '#7a1020' }),
   },
+  // ── 2026-12 시장 조사: "추천템 BEST N" 가운데 제목 묶음 (인기 쇼핑 쇼츠 상위 영상 문법) ──
+  {
+    id: 'remix-m-soft-hand', name: '감성 손글씨 제목', family: 'remix', canvas: '#000000',
+    description: '영상 꽉 채움 + 작은 검정 라벨 + 외곽선 없는 손글씨 2줄(그림자) — 살림·뷰티 인생템 모음',
+    video: { x: 0, y: 0, w: 1080, h: 1920 },
+    layers: [
+      pill('footer', 540, 330, 34, '#ffffff', '#111111'),
+      { kind: 'text', slot: 'title1', x: 540, y: 450, align: 5, maxWidth: 980, style: { size: 92, color: '#ffffff', outline: 3, outlineColor: '#3a3a3a', shadow: 4, font: 'HS산토끼체' } },
+      { kind: 'text', slot: 'title2', x: 540, y: 570, align: 5, maxWidth: 980, style: { size: 104, color: '#ffe14d', outline: 3, outlineColor: '#3a3a3a', shadow: 4, font: 'HS산토끼체' } },
+    ],
+    caption: cap(1380, { size: 66, outline: 3, outlineColor: '#3a3a3a', shadow: 4, font: 'HS산토끼체' }),
+  },
+  {
+    id: 'remix-m-pop-italic', name: '팝 이탤릭 BEST', family: 'remix', canvas: '#000000',
+    description: '알약 라벨 + 큰 기울인 노랑·흰 제목에 파랑 외곽선 — 문구·키덜트·가성비 BEST',
+    video: { x: 0, y: 0, w: 1080, h: 1920 },
+    layers: [
+      pill({ static: '내돈내산 만족도 200%' }, 540, 320, 40, '#ffffff', '#111111'),
+      { kind: 'text', slot: 'title1', x: 540, y: 450, align: 5, maxWidth: 1000, style: { size: 92, color: '#ffe600', bold: true, italic: true, outline: 9, outlineColor: '#1f4bff', shadow: 6 } },
+      { kind: 'text', slot: 'title2', x: 540, y: 575, align: 5, maxWidth: 1000, style: { size: 104, color: '#ffffff', bold: true, italic: true, outline: 9, outlineColor: '#1f4bff', shadow: 6 } },
+    ],
+    caption: cap(1380, { outlineColor: '#1f4bff', italic: true }),
+  },
+  {
+    id: 'remix-m-ask-bubble', name: '말풍선 질문', family: 'remix', canvas: '#000000',
+    description: '흰 말풍선 질문 + 흰·노랑 2줄 제목 — "이걸 안 사?" 훅, 가전·소품',
+    video: { x: 0, y: 0, w: 1080, h: 1920 },
+    layers: [
+      { kind: 'rrect', x: 250, y: 250, w: 580, h: 110, r: 55, color: '#ffffff' },
+      { kind: 'rect', x: 520, y: 352, w: 40, h: 28, color: '#ffffff' },
+      { kind: 'icon', name: 'chat', x: 330, y: 305, size: 56, color: '#111111', stroke: 2.2 },
+      { kind: 'text', slot: 'footer', x: 590, y: 305, align: 5, maxWidth: 440, style: { size: 44, color: '#111111', bold: true } },
+      { kind: 'text', slot: 'title1', x: 540, y: 480, align: 5, maxWidth: 1000, style: { size: 84, color: '#ffffff', bold: true, outline: 7, outlineColor: '#000000' } },
+      { kind: 'text', slot: 'title2', x: 540, y: 595, align: 5, maxWidth: 1000, style: { size: 92, color: '#ffe14d', bold: true, outline: 7, outlineColor: '#000000' } },
+    ],
+    caption: cap(1380),
+  },
+  {
+    id: 'remix-m-red-stack', name: '빨강 박스 줄쌓기', family: 'remix', canvas: '#000000',
+    description: '화면 가운데 위 빨강 박스 흰 글자 두 줄 + 흰 박스 한 줄 — 식품·고르는 법 정보형',
+    video: { x: 0, y: 0, w: 1080, h: 1920 },
+    layers: [
+      pill('title1', 540, 430, 72, '#ffffff', '#e0262b'),
+      pill('title2', 540, 560, 72, '#ffffff', '#e0262b'),
+      pill('footer', 540, 680, 44, '#111111', '#ffffff'),
+    ],
+    caption: cap(1380, { box: { color: '#111111', alpha: 0.15, pad: 16 }, outline: 0, size: 60 }),
+  },
+  {
+    id: 'remix-m-white-label', name: '흰 라벨 2줄', family: 'remix', canvas: '#000000',
+    description: '영상 위쪽 흰 박스 검정 글자 2줄 — 뷰티·시술 후기, 시리즈물',
+    video: { x: 0, y: 0, w: 1080, h: 1920 },
+    layers: [
+      pill('title1', 540, 420, 72, '#111111', '#ffffff'),
+      pill('title2', 540, 545, 72, '#111111', '#ffffff'),
+    ],
+    caption: cap(1380, { size: 62 }),
+  },
+  {
+    id: 'remix-m-annotate', name: '빨간 동그라미 주석', family: 'remix', canvas: '#000000',
+    description: '검정 띠 빨강·노랑 제목 + 영상 위 빨간 동그라미와 노랑 손글씨 한마디 — 수납·숨은 공간 활용',
+    video: { x: 0, y: 380, w: 1080, h: 1540 },
+    layers: [
+      title1(170, '#ff4d3d', 70),
+      title2(280, '#ffe14d', 80),
+      { kind: 'rrect', x: 600, y: 760, w: 360, h: 360, r: 180, color: '#000000', alpha: 1, border: 10, borderColor: '#ff2a2a' },
+      { kind: 'text', slot: 'comment', x: 780, y: 700, align: 5, maxWidth: 520, rotate: -8, style: { size: 58, color: '#ffe14d', outline: 4, outlineColor: '#000000', font: 'HS산토끼체' } },
+    ],
+    caption: cap(1520),
+  },
 ];

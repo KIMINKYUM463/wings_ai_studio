@@ -178,7 +178,8 @@ function PosterOverlay({ layout, title, firstSentence, fontFamily, variantId, bo
     const strip = (firstSentence ?? '').replace(/\s*\n\s*/g, ' ').trim() || full;
     const size = Math.min(140, ...lines.map((l) => fitSize(l, 140, 1000)));
     const titleSize = fitSize(strip, 56, 980);
-    const stroke = `${unit(Math.max(5, Math.round(size * 0.07)))} #000`;
+    const stroke = `${unit(cv.outlineRatio != null ? Math.max(2, Math.round(size * cv.outlineRatio)) : Math.max(5, Math.round(size * 0.07)))} #000`;
+    const titleFamily = cv.font ? `'${cv.font}', ${family}` : family;
     const bandOpacity = 1 - (cv.bandAlpha ?? 0);
     return (
       <>
@@ -187,10 +188,10 @@ function PosterOverlay({ layout, title, firstSentence, fontFamily, variantId, bo
             <div className="absolute inset-0" style={{ background: `linear-gradient(180deg,${cv.band[0]} 0%,${cv.band[1]} 100%)`, opacity: bandOpacity }} />
             {cv.rule && <div className="absolute" style={{ left: pctX(60), right: pctX(60), bottom: unit(20), height: unit(6), background: cv.rule }} />}
             {lines.map((l, i) => (
-              <p key={i} className="relative" style={{ fontSize: unit(size), lineHeight: 1.18, color: l === acc ? accent : cv.topText ?? '#fff', WebkitTextStroke: cv.outline === false ? undefined : stroke, paintOrder: 'stroke fill' }}>{l}</p>
+              <p key={i} className="relative" style={{ fontSize: unit(size), lineHeight: 1.18, color: l === acc ? accent : cv.topText ?? '#fff', WebkitTextStroke: cv.outline === false ? undefined : stroke, paintOrder: 'stroke fill', fontFamily: titleFamily, letterSpacing: cv.spacing ? unit(cv.spacing) : undefined, textShadow: cv.shadow ? `${unit(cv.shadow)} ${unit(cv.shadow)} 0 rgba(0,0,0,.5)` : undefined }}>{l}</p>
             ))}
           </div>
-          <div className="text-center font-extrabold" style={{ background: cv.strip, color: cv.stripText, fontSize: unit(titleSize), padding: `${unit(35)} ${unit(60)}`, fontFamily: family, borderBottom: cv.stripRule ? `${unit(8)} solid ${cv.stripRule}` : undefined }}>
+          <div className="text-center font-extrabold" style={{ background: cv.stripGradient ? `linear-gradient(180deg,${cv.stripGradient[0]},${cv.stripGradient[1]})` : cv.strip, color: cv.stripText, fontSize: unit(titleSize), padding: `${unit(35)} ${unit(60)}`, fontFamily: family, borderBottom: cv.stripRule ? `${unit(cv.stripRuleH ?? 8)} solid ${cv.stripRule}` : undefined }}>
             {/* 줌인은 재생 시각에 맞춰: 0초 100% → 표지 끝 118% (렌더와 같은 값) */}
             <span className="inline-block" style={zoom ? { transform: `scale(${1 + 0.18 * Math.min(1, Math.max(0, t / POSTER_SECONDS))})` } : undefined}>{strip}</span>
           </div>

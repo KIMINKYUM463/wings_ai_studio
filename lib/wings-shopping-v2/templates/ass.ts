@@ -75,7 +75,8 @@ function styleTags(s: TextStyle, size: number, alpha = 0): string {
     ...(s.box
       ? [`\\bord${s.box.pad ?? 14}`, `\\3c${assColor(s.box.color)}`, `\\3a${hex(s.box.alpha ?? 0)}`]
       : [`\\bord${s.outline ?? 0}`, `\\3c${assColor(s.outlineColor ?? '#000000')}`]),
-    `\\shad${s.shadow ?? 0}`, `\\4c${assColor('#000000', 0.5)}`,
+    // 그림자: 반투명 검정 (\4c 에 투명도를 섞으면 libass 가 색을 잘못 읽어 회색 테두리처럼 보인다)
+    `\\shad${s.shadow ?? 0}`, '\\4c&H000000&\\4a&H80&',
     `\\fsp${s.spacing ?? 0}`,
   ].join('');
 }
@@ -376,6 +377,16 @@ function v1CoverLines(style: 'top' | 'band', rawTitle: [string, string], accent0
   if (!full) return [];
   // 흰 줄에는 대본 첫 문장 (없으면 제목)
   const strip = firstSentence?.trim() || full;
+  /** 위→아래 그라데이션 띠: 2px 겹치게 가로 조각 24개로 나눠 칠한다 */
+  const grad = (y: number, h: number, c: [string, string], alpha = 0) => {
+    const n = 24;
+    const mix = (k: number) => '#' + [0, 2, 4].map((o) => {
+      const a = parseInt(c[0].slice(1 + o, 3 + o), 16);
+      const b = parseInt(c[1].slice(1 + o, 3 + o), 16);
+      return Math.round(a + ((b - a) * k) / (n - 1)).toString(16).padStart(2, '0');
+    }).join('');
+    return Array.from({ length: n }, (_, k) => rect(0, Math.round(y + (h * k) / n), 1080, Math.ceil(h / n) + (k < n - 1 ? 2 : 0), mix(k), alpha));
+  };
   const rect = (x: number, y: number, w: number, h: number, color: string, alpha = 0) =>
     `Dialogue: 6,${s0},${s1},Layer,,0,0,0,,{\\an7\\pos(${x},${y})\\bord0\\shad0\\1c${assColor(color)}\\1a&H${Math.round(alpha * 255).toString(16).padStart(2, '0')}&\\p1}m 0 0 l ${w} 0 l ${w} ${h} l 0 ${h}{\\p0}`;
   const text = (x: number, y: number, str: string, st: TextStyle, size: number, extra = '') =>
@@ -397,7 +408,7 @@ function v1CoverLines(style: 'top' | 'band', rawTitle: [string, string], accent0
   }
   // 한 줄 최대 140px, 띠 너비 1000px 안에 맞춤
   const size = Math.min(140, ...[top, acc].filter(Boolean).map((l) => fitSize(l, 140, 1000)));
-  const outline = Math.max(5, Math.round(size * 0.07));
+  const outline = cv.outlineRatio != null ? Math.max(2, Math.round(size * cv.outlineRatio)) : Math.max(5, Math.round(size * 0.07));
   const lh = Math.round(size * 1.18);
   const lines2 = [top, acc].filter(Boolean);
   const bandH = 605;
@@ -405,14 +416,18 @@ function v1CoverLines(style: 'top' | 'band', rawTitle: [string, string], accent0
   const titleSize = fitSize(strip, 56, 980);
   const stripH = Math.round(titleSize * 1.3) + 70;
   return [
-    rect(0, 0, 1080, bandH / 2, cv.band[0], cv.bandAlpha ?? 0),
-    rect(0, bandH / 2, 1080, bandH / 2, cv.band[1], cv.bandAlpha ?? 0),
+    ...(cv.outlineRatio != null
+      ? grad(0, bandH, cv.band, cv.bandAlpha ?? 0)
+      : [rect(0, 0, 1080, bandH / 2, cv.band[0], cv.bandAlpha ?? 0), rect(0, bandH / 2, 1080, bandH / 2, cv.band[1], cv.bandAlpha ?? 0)]),
     ...(cv.rule ? [rect(60, bandH - 26, 960, 6, cv.rule)] : []),
-    rect(0, bandH, 1080, stripH, cv.strip),
+    ...(cv.stripGradient ? grad(bandH, stripH, cv.stripGradient) : [rect(0, bandH, 1080, stripH, cv.strip)]),
     // 아래 채우기: 첫 문장 줄 바로 아래부터 화면 끝까지 (사진 포함) 위 띠와 같은 색·투명도로 덮는다
     ...(opts?.bottomFill ? [rect(0, bandH + stripH, 1080, 1920 - bandH - stripH, cv.band[1], cv.bandAlpha ?? 0)] : []),
-    ...(cv.stripRule ? [rect(0, bandH + stripH - 8, 1080, 8, cv.stripRule)] : []),
-    ...lines2.map((l, i) => text(540, yStart + lh * i, l, { size, color: l === acc ? accent : cv.topText ?? '#ffffff', bold: true, outline: cv.outline === false ? 0 : outline, outlineColor: '#000000' }, size)),
+    ...(cv.stripRule ? [rect(0, bandH + stripH - (cv.stripRuleH ?? 8), 1080, cv.stripRuleH ?? 8, cv.stripRule)] : []),
+    ...lines2.map((l, i) => text(540, yStart + lh * i, l, {
+      size, color: l === acc ? accent : cv.topText ?? '#ffffff', bold: true, outline: cv.outline === false ? 0 : outline, outlineColor: '#000000',
+      shadow: cv.shadow, spacing: cv.spacing, ...(cv.font ? { font: cv.font } : {}),
+    }, size)),
     text(540, bandH + stripH / 2, strip, { size: titleSize, color: cv.stripText, bold: true }, titleSize, zoomTag),
   ];
 }
