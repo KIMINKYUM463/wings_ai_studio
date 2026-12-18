@@ -43,7 +43,7 @@ test("a redraw finished while the script was being written is not lost", () => {
 })
 
 test("redrawn pictures keep the real place and move slowly in one direction", () => {
-  assert.match(redrawPrompt(photo({ note: "객실 침대" })), /same number and position of windows[\s\S]*80% from the left[\s\S]*Do not add people/)
+  assert.match(redrawPrompt(photo({ note: "객실 침대" })), /same number and position of windows[\s\S]*80% from the left[\s\S]*no pool or water and no extra chairs[\s\S]*Do not add people/)
   const calm = clipPrompt({ note: "수영장", role: "water" }, false, "", { shot: "living", life: "", keep: "The white tower." }, true)
   assert.match(calm, /extremely slowly[\s\S]*The white tower\./)
   assert.doesNotMatch(calm, /large, continuous|locked tripod|Waves roll/)

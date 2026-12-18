@@ -14,14 +14,16 @@ export function redrawPrompt(photo: Pick<TravelPhoto, "note" | "focusX" | "focus
   return [
     `The attached photo is only a reference for how this real place looks: ${note}.`,
     "Draw the same place again from scratch as one brand-new, sharp, photorealistic vertical 9:16 photograph taken with a professional camera.",
-    "Keep the real structure exactly: the same building shape, rooms, walls, the same number and position of windows and doors, furniture, pools, props, materials, colours, weather and time of day.",
+    "Keep the real structure exactly: the same building shape, rooms, walls, the same number and position of windows and doors, furniture, props, materials, colours, weather and time of day.",
     photo.focusByUser && typeof photo.focusX === "number"
       ? `Centre the frame on what is ${Math.round(photo.focusX * 100)}% from the left edge of the reference.`
       : "Centre the frame on the main subject.",
     "Things at the far sides of a wide reference may fall outside the vertical frame.",
-    "Where the vertical frame needs more above or below, naturally continue the sky, ceiling, ground, floor or water that is already there.",
+    // 400×300 시험에서 AI 가 아래 빈 곳에 없던 수영장과 깨진 글자를 지어냈음
+    "The areas above and below the reference are unknown, so keep them plain and empty: above, only more of the same sky or ceiling; below, only more of the very same surface that touches the bottom edge of the reference, such as the same paving, floor, grass or water.",
+    "Do not guess what else might be there: if the bottom edge of the reference shows paving, the rest of the frame is just that bare paving, with no pool or water and no extra chairs.",
     "Never stretch, mirror or repeat parts of the reference, and leave no seams, borders, blurred bars or collage.",
-    "Never add buildings, pools, windows, views, furniture, signs, text or logos that are not in the reference, and never make the place look larger or more luxurious than it is.",
+    "Never add buildings, pools, windows, views, furniture, signs, floor markings, letters, numbers or logos that are not visible in the reference, and never make the place look larger or more luxurious than it is.",
     labelHasPeople(note) ? `Keep the people as they are. ${SAME_PEOPLE}` : "Do not add people.",
   ].join(" ")
 }
