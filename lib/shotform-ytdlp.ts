@@ -54,9 +54,10 @@ export async function resolveMediaUrlWithYtDlp(
   const url = pageUrl.trim()
   if (!url.startsWith("http")) return null
 
-  const format = "18/best[ext=mp4]/best[ext=mp4]/best"
+  // 화질: 예전 "18" 은 360p 였다. 리믹스는 원본 소리를 쓰지 않으므로 1080 이하 H.264 영상 하나를 고른다
+  const format = "bv[vcodec^=avc1][ext=mp4]/b[ext=mp4]/b"
   const { stdout, stderr, code } = await runYtDlp(
-    ["--no-warnings", "--no-update", "-f", format, "--print", "%(title)s", "--print", "%(url)s", url],
+    ["--no-warnings", "--no-update", "-f", format, "-S", "res:1080", "--print", "%(title)s", "--print", "%(url)s", url],
     180_000
   )
   if (code !== 0) {

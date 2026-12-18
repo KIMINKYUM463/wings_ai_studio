@@ -487,7 +487,8 @@ export async function renderMvpPreviewToBlob(
   const { mimeType, ext } = pickRecorderMime()
   const recorder = new MediaRecorder(
     combined,
-    mimeType ? { mimeType, videoBitsPerSecond: 6_000_000 } : { videoBitsPerSecond: 6_000_000 }
+    // 화질: 1080×1920 을 6Mbps 로 녹화하면 뭉개져서 스토리 쇼핑과 같은 16Mbps 로
+    mimeType ? { mimeType, videoBitsPerSecond: 16_000_000 } : { videoBitsPerSecond: 16_000_000 }
   )
 
   const chunks: Blob[] = []

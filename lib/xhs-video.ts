@@ -78,8 +78,8 @@ function pickBestVideoUrl(candidates: string[]): string | null {
     let score = 0
     if (u.includes("master")) score += 6
     if (u.includes(".mp4")) score += 5
+    if (u.includes("1080")) score += 4
     if (u.includes("720")) score += 3
-    if (u.includes("1080")) score += 2
     if (u.includes("540")) score += 1
     return { u, score }
   })

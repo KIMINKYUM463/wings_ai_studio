@@ -159,7 +159,7 @@ function buildYoutubeApifyInput(actorSlug: string, noteUrl: string): Record<stri
   if (slug.includes("bytepulselabs")) {
     return {
       urls: [{ url: noteUrl }],
-      quality: "480",
+      quality: "720",
       proxy: { useApifyProxy: false },
     }
   }
@@ -170,7 +170,7 @@ function buildYoutubeApifyInput(actorSlug: string, noteUrl: string): Record<stri
     return { startUrls: [{ url: noteUrl }], quality: "720", includeFailedVideos: true }
   }
   if (slug.includes("express_kingfisher")) {
-    return { urls: [noteUrl], quality: "480" }
+    return { urls: [noteUrl], quality: "720" }
   }
   return {
     startUrls: [{ url: noteUrl }],
