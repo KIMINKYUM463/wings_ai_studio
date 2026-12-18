@@ -353,9 +353,10 @@ const STICKER_RE = /(\d+(?:[.,]\d+)?\s*(?:초|분|시간|배|%|원|만\s?원|개
  * 추가 모션그래픽 계획 (풀 모션만): 문장(장면)이 바뀔 때마다 화면 전환 + 숫자·수치 줄에 기울어진 스티커 팝.
  * seed 가 바뀌면 전환 모양·색 순서가 달라진다.
  */
-export function motionExtras(beats: MotionBeatInfo[], seed = 0) {
-  const transitions = beats.slice(1)
-    .map((b, i) => ({ t: b.start, style: TRANSITION_STYLES[(i + seed) % TRANSITION_STYLES.length]! }))
+/** cuts: 화면이 실제로 바뀌는 시각(렌더 switchTimes). 주면 전환 효과를 문장 시작이 아니라 실제 컷에 붙인다 (이어지는 화면 위에서 번쩍이지 않게) */
+export function motionExtras(beats: MotionBeatInfo[], seed = 0, cuts?: number[]) {
+  const transitions = (cuts ?? beats.slice(1).map((b) => b.start))
+    .map((t, i) => ({ t, style: TRANSITION_STYLES[(i + seed) % TRANSITION_STYLES.length]! }))
     .filter((x) => x.t > 0.3);
   const stickers: { start: number; end: number; label: string; rot: number }[] = [];
   beats.forEach((b, i) => {
@@ -403,12 +404,12 @@ export function transitionZoomWindows(extras: ReturnType<typeof motionExtras>, b
 }
 
 /** 4) 장면 전환 + 숫자 스티커 ASS */
-export function extraMotionLines(beats: MotionBeatInfo[] | undefined, seed = 0, video: MotionVideoRect = FULL_FRAME): string[] {
+export function extraMotionLines(beats: MotionBeatInfo[] | undefined, seed = 0, video: MotionVideoRect = FULL_FRAME, cuts?: number[]): string[] {
   if (!beats?.length) return [];
   const { x, y, w, h } = video;
   const out: string[] = [];
   const clip = `\\clip(${x},${y},${x + w},${y + h})`;
-  const { transitions, stickers } = motionExtras(beats, seed);
+  const { transitions, stickers } = motionExtras(beats, seed, cuts);
   for (const tr of transitions) {
     const a = tr.t - TRANSITION_IN;
     const ms = Math.round((TRANSITION_IN + TRANSITION_OUT) * 1000);
@@ -464,7 +465,7 @@ export function buildMotionGraphicsLines(
   return [
     ...(opts.headcopy ? headcopyMotionLines(opts.headcopy, opts.totalDuration) : []),
     ...beatCalloutMotionLines(opts.motion.beats, opts.totalDuration, 960, opts.motion.preset === 'clean', opts.motion.videoRect, opts.motion.lang),
-    ...((opts.motion.preset ?? 'full') === 'full' ? extraMotionLines(opts.motion.beats, opts.motion.seed, opts.motion.videoRect) : []),
+    ...((opts.motion.preset ?? 'full') === 'full' ? extraMotionLines(opts.motion.beats, opts.motion.seed, opts.motion.videoRect, opts.motion.streamSwitchTimes) : []),
   ];
 }
 

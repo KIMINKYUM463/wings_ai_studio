@@ -18,7 +18,7 @@ import { markScenePicked } from './useSceneFit';
 import CoverThumbnailStudio from './CoverThumbnailStudio';
 import type { StepProps } from './types';
 import { calloutGeometry, motionCallouts, motionExtras, punchZoomWindows, stickerGeometry, transitionZoomWindows, zoomEnvelope, TRANSITION_IN, TRANSITION_OUT } from '@/lib/wings-shopping-v2/motion/ass';
-import { planBeatParts } from '@/lib/wings-shopping-v2/beat-plan';
+import { planBeatParts, switchTimesOf } from '@/lib/wings-shopping-v2/beat-plan';
 import { fxSettings, previewBgmVolume } from '@/lib/wings-shopping-v2/audio/settings';
 
 const TABS = ['장면', '효과음', '썸네일 생성', '업로드', '개별 저장', '해외버전'] as const;
@@ -330,7 +330,9 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
     [beats, durs.join(',')]);
   const zoomWins = useMemo(() => (fx.motion && fx.motionPreset !== 'badge' ? punchZoomWindows(motionBeats) : []), [fx.motion, fx.motionPreset, motionBeats]);
   const callouts = useMemo(() => (fx.motion ? motionCallouts(motionBeats, fx.motionPreset === 'clean', project.lang) : []), [fx.motion, fx.motionPreset, motionBeats, project.lang]);
-  const extras = useMemo(() => (fx.motion && fx.motionPreset === 'full' ? motionExtras(motionBeats, fx.seed) : null), [fx.motion, fx.motionPreset, fx.seed, motionBeats]);
+  // 전환 효과는 화면이 실제로 바뀌는 시각에 (렌더와 같은 규칙)
+  const cutTimes = useMemo(() => (clean ? clean.switchTimes : switchTimesOf(parts)), [clean, parts]);
+  const extras = useMemo(() => (fx.motion && fx.motionPreset === 'full' ? motionExtras(motionBeats, fx.seed, cutTimes) : null), [fx.motion, fx.motionPreset, fx.seed, motionBeats, cutTimes]);
   const zw = zoomWins.find((w) => t >= w.start && t < w.end);
   const extraZooms = useMemo(() => (extras ? transitionZoomWindows(extras, motionBeats) : []), [extras, motionBeats]);
   // 렌더처럼 여러 확대가 겹치면 더한다 (ffmpeg max 중첩과 같게 가장 큰 값)

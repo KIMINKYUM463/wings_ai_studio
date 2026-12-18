@@ -196,3 +196,16 @@ export function planBeatParts(
   });
   return out;
 }
+
+/** 화면이 실제로 바뀌는 시각들 (같은 원본에서 바로 이어지는 곳은 제외) — 전환 효과음·전환 모션용. 렌더·미리보기 공용 */
+export function switchTimesOf(parts: BeatPart[]): number[] {
+  const out: number[] = [];
+  let acc = 0;
+  for (let k = 0; k < parts.length - 1; k++) {
+    const a = parts[k]!;
+    const b = parts[k + 1]!;
+    acc += (a.end - a.start) / (a.speed || 1) + a.freezeAfter;
+    if ((a.beat !== b.beat || a.clipId !== b.clipId) && (a.sourceId !== b.sourceId || Math.abs(a.end - b.start) > 0.08)) out.push(acc);
+  }
+  return out;
+}

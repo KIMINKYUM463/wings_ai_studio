@@ -329,7 +329,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
   if (motion) {
     lines.push(
       ...beatCalloutMotionLines(motion.beats, totalDuration, c.y, motion.preset === 'clean', t.video, motion.lang),
-      ...((motion.preset ?? 'full') === 'full' ? extraMotionLines(motion.beats, motion.seed, t.video) : []),
+      ...((motion.preset ?? 'full') === 'full' ? extraMotionLines(motion.beats, motion.seed, t.video, motion.streamSwitchTimes) : []),
     );
   }
   const ass = header + lines.join('\n') + '\n';

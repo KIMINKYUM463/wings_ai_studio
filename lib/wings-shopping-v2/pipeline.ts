@@ -57,7 +57,7 @@ import { remixScriptTemplatePrompt } from '@/lib/shotform-remix-script-templates
 import { synthesizeChosenLine } from '@/lib/shotform-remix-chosen-tts';
 import { ttsProviderFromVoiceId } from '@/lib/shotform-tts-providers';
 import { removeChineseSubtitlesFromLocalFile } from '@/lib/shotform-vmake-client';
-import { planBeatParts, type Footage } from './beat-plan';
+import { planBeatParts, switchTimesOf, type Footage } from './beat-plan';
 import { fillTextInPiece } from './media/text-fill';
 import { VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS } from '@/lib/shotform-vmake-subtitle-removal';
 import { mvpAudioCatalogItem } from '@/lib/mvp-studio-audio-catalog';
@@ -692,14 +692,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
   const flipOf = (k: number) => !!clips.get(parts[k]!.clipId)?.flip;
 
   // 장면이 바뀌는 시각 (같은 원본에서 이어지는 곳은 제외) — 전환 효과음·모션용
-  const switchTimes: number[] = [];
-  let partAcc = 0;
-  for (let k = 0; k < parts.length - 1; k++) {
-    partAcc += partDurations[k]!;
-    const a = parts[k]!;
-    const b = parts[k + 1]!;
-    if ((a.beat !== b.beat || a.clipId !== b.clipId) && (a.sourceId !== b.sourceId || Math.abs(a.end - b.start) > 0.08)) switchTimes.push(partAcc);
-  }
+  const switchTimes = switchTimesOf(parts);
 
   const stitchedVideoPath = path.join(work, 'video.mp4');
 
@@ -1013,7 +1006,7 @@ export function runRender(id: string, opts?: ExtraRenderOptions) {
       const zoomWins = [
         ...punchZoomWindows(mb),
         // 풀 모션: 장면이 바뀌는 순간 짧은 줌 전환
-        ...(fx.motionPreset === 'full' ? transitionZoomWindows(motionExtras(mb, fx.seed), mb) : []),
+        ...(fx.motionPreset === 'full' ? transitionZoomWindows(motionExtras(mb, fx.seed, cleanInfo.switchTimes), mb) : []),
       ];
       if (zoomWins.length) {
         await progress('핵심 장면 확대 모션을 넣는 중...', 0.82);
