@@ -40,7 +40,7 @@ export default function BeatRangeEditor({ project, beat, index, dur, setProject,
     setBusy(true);
     setError(null);
     try {
-      setProject(await patchProject(project.id, { beatOffset: { beatId: beat.id, offset: Math.max(0, from - clip.start) } }));
+      setProject(await patchProject(project.id, { beatOffset: { beatId: beat.id, offset: from <= lo + 1e-3 ? 0 : Math.max(0, from - clip.start) } }));
       onPlay();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

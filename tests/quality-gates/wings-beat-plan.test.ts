@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planBeatParts, type BeatPart, type Footage } from '../../lib/wings-shopping-v2/beat-plan.ts';
+import { coveringPatch, planBeatParts, type BeatPart, type Footage } from '../../lib/wings-shopping-v2/beat-plan.ts';
 
 const clip = (id: string, sourceId: string, start: number, end: number, extra = {}) =>
   ({ id, sourceId, start, end, description: '', shotType: '', hasBurnedText: false, quality: 3, ...extra });
@@ -113,4 +113,14 @@ test('구간 조정: 다음 문장이 일찍 시작해도 그 문장의 clipOffs
   near(bs[0]!.start, 4);
   near(bs[1]!.start, bs[0]!.end);
   assert.equal(cuts(ps), 1);
+});
+
+test('coveringPatch: 컷 경계를 0.05초 비켜도 예전에 지운 Vmake 조각을 다시 쓴다 (재과금 없음)', () => {
+  const saved = ['piece_src_a_3.00_3.20.mp4', 'piece_src_a_10.00_1.00.mp4', 'piece_other_3.00_9.00.mp4'];
+  const hit = coveringPatch(saved, 'src_a', 3.05, 3.0);
+  assert.equal(hit?.f, 'piece_src_a_3.00_3.20.mp4');
+  assert.ok(Math.abs((hit?.at ?? 0) - 0.05) < 1e-9);
+  assert.equal(coveringPatch(saved, 'src_a', 3.05, 3.5), null); // 조각보다 길면 새로 지운다
+  assert.equal(coveringPatch(saved, 'src_a', 2.9, 1), null); // 조각보다 앞에서 시작하면 새로 지운다
+  assert.deepEqual(coveringPatch(saved, 'src_a', 10, 1), { f: 'piece_src_a_10.00_1.00.mp4', at: 0 });
 });

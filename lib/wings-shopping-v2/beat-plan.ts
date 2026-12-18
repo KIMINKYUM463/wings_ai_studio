@@ -209,3 +209,18 @@ export function switchTimesOf(parts: BeatPart[]): number[] {
   }
   return out;
 }
+
+/**
+ * 이미 지워 둔 Vmake 조각(piece_<원본>_<시작>_<길이>.mp4) 중 [start, start+d] 를 덮는 것을 찾는다.
+ * 시작점이 조금 달라도(컷 경계 0.05초 비킴·구간 조정) 같은 장면을 다시 과금하지 않게 한다.
+ */
+export function coveringPatch(saved: string[], sourceId: string, start: number, d: number): { f: string; at: number } | null {
+  const head = `piece_${sourceId}_`;
+  for (const f of saved) {
+    if (!f.startsWith(head) || !f.endsWith('.mp4')) continue;
+    const [s0, len] = f.slice(head.length, -4).split('_').map(Number);
+    if (!Number.isFinite(s0) || !Number.isFinite(len)) continue;
+    if (s0 <= start + 0.005 && s0 + len >= start + d - 0.02) return { f, at: Math.max(0, start - s0) };
+  }
+  return null;
+}

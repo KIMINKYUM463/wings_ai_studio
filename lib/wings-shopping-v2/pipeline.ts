@@ -57,7 +57,7 @@ import { remixScriptTemplatePrompt } from '@/lib/shotform-remix-script-templates
 import { synthesizeChosenLine } from '@/lib/shotform-remix-chosen-tts';
 import { ttsProviderFromVoiceId } from '@/lib/shotform-tts-providers';
 import { removeChineseSubtitlesFromLocalFile } from '@/lib/shotform-vmake-client';
-import { planBeatParts, switchTimesOf, type Footage } from './beat-plan';
+import { coveringPatch, planBeatParts, switchTimesOf, type Footage } from './beat-plan';
 import { fillTextInPiece } from './media/text-fill';
 import { VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS } from '@/lib/shotform-vmake-subtitle-removal';
 import { mvpAudioCatalogItem } from '@/lib/mvp-studio-audio-catalog';
@@ -83,6 +83,14 @@ const jobKey = (id: string, stage: Stage) => `${id}:${stage}`;
 
 export function isRunning(id: string, stage: Stage): boolean {
   return live.has(jobKey(id, stage));
+}
+
+/** 여러 단계를 한꺼번에 점유한다 (예: 올린 영상 바꿔 끼우는 동안 렌더·다시 만들기 막기). 이미 돌고 있으면 null */
+export function claimStages(id: string, stages: Stage[]): (() => void) | null {
+  const keys = stages.map((st) => jobKey(id, st));
+  if (keys.some((k) => live.has(k))) return null;
+  keys.forEach((k) => live.add(k));
+  return () => keys.forEach((k) => live.delete(k));
 }
 
 /**
@@ -789,8 +797,8 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         const d = partDurations[i]!;
         // 같은 원본·같은 시작점에서 이 문장보다 길게 지워 둔 조각이 있으면 그대로 쓴다 (해외판·다시 만들기 재과금 없음)
         const prefix = `piece_${bp.sourceId}_${bp.start.toFixed(2)}_`;
-        const hit = saved.filter((f) => f.startsWith(prefix)).map((f) => ({ f, len: Number(f.slice(prefix.length, -4)) })).find((x) => x.len >= d - 0.02);
-        if (hit) { patchAt.set(i, { file: path.join(pdir, hit.f), at: 0 }); continue; }
+        const hit = coveringPatch(saved, bp.sourceId, bp.start, d);
+        if (hit) { patchAt.set(i, { file: path.join(pdir, hit.f), at: hit.at }); continue; }
         if (!vmakeApiKey || !vmakeSecretAccessKey) continue; // 키가 없으면 아래에서 무료 모자이크로 대신
         if (todo.some((t) => path.basename(t.out).startsWith(prefix))) continue; // 같은 장면을 두 문장이 쓰면 한 번만
         const src = sources.get(bp.sourceId)!;
@@ -827,9 +835,8 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       }
       for (const { bp, i } of missing) {
         if (patchAt.has(i)) continue;
-        const prefix = `piece_${bp.sourceId}_${bp.start.toFixed(2)}_`;
-        const hit = saved.find((f) => f.startsWith(prefix) && Number(f.slice(prefix.length, -4)) >= partDurations[i]! - 0.02);
-        if (hit) patchAt.set(i, { file: path.join(pdir, hit), at: 0 });
+        const hit = coveringPatch(saved, bp.sourceId, bp.start, partDurations[i]!);
+        if (hit) patchAt.set(i, { file: path.join(pdir, hit.f), at: hit.at });
       }
     }
 
@@ -1122,3 +1129,4 @@ export async function runLocalize(srcId: string, langId: string, opts?: ExtraRen
   });
   return next;
 }
+
