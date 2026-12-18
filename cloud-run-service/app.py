@@ -135,7 +135,8 @@ def render_shotform_auto_edit(data):
     target_duration = float(data.get('targetDuration', 20))
     default_video_id = data.get('defaultVideoId')
     serverless = bool(data.get('serverless', True))
-    w, h = (720, 1280) if serverless else (1080, 1920)
+    # 화질: 예전에는 serverless 면 720×1280·ultrafast crf28 로 뭉개졌다. 항상 1080×1920 으로 덜 깎아 만든다
+    w, h = (1080, 1920)
 
     if not source_urls:
         return jsonify({"success": False, "error": "sourceUrls가 필요합니다."}), 400
@@ -172,20 +173,20 @@ def render_shotform_auto_edit(data):
                 dur = min(dur, max(0.15, source_dur - ss))
 
             out_seg = f"{temp_dir}/seg_{i}.mp4"
-            crop_vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:(iw-{w})/2:(ih-{h})/2"
-            pad_vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black"
+            crop_vf = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}:(iw-{w})/2:(ih-{h})/2"
+            pad_vf = f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black"
             retry_dur = min(dur, source_dur) if source_dur else dur
 
             def _run_seg(start_sec, seg_dur, vf):
                 cmd = [
                     'ffmpeg', '-y', '-nostdin',
-                    '-threads', '1',
+                    '-threads', '2',
                     '-i', source_path,
                     '-ss', str(start_sec),
                     '-t', str(seg_dur),
                     '-vf', vf,
                     '-r', '30', '-an', '-sn', '-dn',
-                    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28',
+                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19',
                     '-pix_fmt', 'yuv420p',
                     out_seg,
                 ]
@@ -194,13 +195,13 @@ def render_shotform_auto_edit(data):
             def _run_seg_input_seek(start_sec, seg_dur, vf):
                 cmd = [
                     'ffmpeg', '-y', '-nostdin',
-                    '-threads', '1',
+                    '-threads', '2',
                     '-ss', str(start_sec),
                     '-i', source_path,
                     '-t', str(seg_dur),
                     '-vf', vf,
                     '-r', '30', '-an', '-sn', '-dn',
-                    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28',
+                    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19',
                     '-pix_fmt', 'yuv420p',
                     out_seg,
                 ]
@@ -245,7 +246,7 @@ def render_shotform_auto_edit(data):
         if result.returncode != 0:
             result = subprocess.run(
                 ['ffmpeg', '-y', '-nostdin', '-f', 'concat', '-safe', '0', '-i', concat_list,
-                 '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-an', '-pix_fmt', 'yuv420p', raw_out],
+                 '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-an', '-pix_fmt', 'yuv420p', raw_out],
                 capture_output=True, text=True, timeout=180,
             )
         if result.returncode != 0:
@@ -257,11 +258,11 @@ def render_shotform_auto_edit(data):
 
         if pad_sec > 0.12:
             cmd = [
-                'ffmpeg', '-y', '-nostdin', '-threads', '1',
+                'ffmpeg', '-y', '-nostdin', '-threads', '2',
                 '-i', raw_out,
                 '-vf', f'tpad=stop_mode=clone:stop_duration={pad_sec:.3f}',
                 '-t', str(target_duration),
-                '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '26',
+                '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18',
                 '-an', '-pix_fmt', 'yuv420p', '-movflags', '+faststart',
                 output_path,
             ]
@@ -1427,7 +1428,8 @@ def resolve_media_url():
                 '--no-update',
                 '--socket-timeout', '30',
                 '--extractor-args', 'youtube:player_client=android,web',
-                '-f', '18/best[ext=mp4][acodec!=none]/best[ext=mp4]/best',
+                # 화질: 예전 18 은 360p. 리믹스는 원본 소리를 쓰지 않으므로(브라우저에서 음소거) 1080 이하 H.264 영상
+                '-f', 'bv[vcodec^=avc1][ext=mp4]/b[ext=mp4]/b', '-S', 'res:1080',
                 '--print', '%(title)s',
                 '--print', '%(url)s',
                 url,

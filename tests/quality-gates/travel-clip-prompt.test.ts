@@ -70,3 +70,10 @@ test("shots the user can pick (orbit, tilt down) stay inside the photo", () => {
   const [top, bottom] = shotCrops("tilt-down", 1724, 1149, 0.5)
   assert.ok(bottom.y > top.y)
 })
+
+test("small Coupang photos are sent whole instead of a stretched strip", async () => {
+  const { isSmallForClip } = await import("../../lib/travel-shorts/clip-shot.ts")
+  assert.equal(isSmallForClip(841, 395), true)
+  assert.equal(isSmallForClip(1000, 1000), false)
+  assert.equal(isSmallForClip(1724, 1149), false)
+})
