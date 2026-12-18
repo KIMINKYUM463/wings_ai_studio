@@ -49,29 +49,48 @@ const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
 
 /** TikHub로 원본 mp4 주소를 받아 직접 내려받는다. 키가 없거나 주소를 못 찾으면 null */
 async function downloadViaTikhub(url: string, outFile: string): Promise<{ file: string; duration: number } | null> {
+  // TikHub 주소 해석도 가끔 일시 오류(400)라 한 번 더
+  const resolve = async () => {
+    try {
+      return await resolveDirectVideoUrl(url);
+    } catch (e) {
+      if (!(e instanceof TikhubError) || e.status !== 400) throw e;
+      await sleep(1500);
+      return resolveDirectVideoUrl(url);
+    }
+  };
   let direct: Awaited<ReturnType<typeof resolveDirectVideoUrl>>;
   try {
-    direct = await resolveDirectVideoUrl(url);
+    direct = await resolve();
   } catch (e) {
     if (e instanceof TikhubError) throw new Error(`TikHub ${tikhubReason(e)}`);
     throw e;
   }
   if (!direct) return null;
-  // 더우인은 같은 영상을 여러 미러 주소로 준다: 하나가 막히면(fetch failed·403) 다음 주소로
+  // 더우인은 같은 영상을 여러 미러 주소로 준다: 하나가 막히면(fetch failed·403) 다음 주소로.
+  // 전부 막히면 잠시 쉬었다가 주소를 새로 받아 최대 3바퀴까지 다시 받는다 (중국 CDN 접속이 가끔 끊김)
   let last: unknown;
-  for (const u of direct.urls ?? [direct.url]) {
-    try {
-      const res = await fetch(u, { headers: { referer: direct.referer, 'user-agent': UA } });
-      if (!res.ok) throw new Error(`원본 영상 다운로드 실패 (${res.status})`);
-      await fs.writeFile(outFile, Buffer.from(await res.arrayBuffer()));
-      return { file: outFile, duration: await probeDuration(outFile) };
-    } catch (e) {
-      last = e;
-      await fs.rm(outFile, { force: true }).catch(() => {});
+  for (let round = 0; round < 3; round++) {
+    if (round > 0) {
+      await sleep(round * 3000);
+      direct = (await resolve().catch(() => null)) ?? direct;
+    }
+    for (const u of direct.urls ?? [direct.url]) {
+      try {
+        const res = await fetch(u, { headers: { referer: direct.referer, 'user-agent': UA }, signal: AbortSignal.timeout(120_000) });
+        if (!res.ok) throw new Error(`원본 영상 다운로드 실패 (${res.status})`);
+        await fs.writeFile(outFile, Buffer.from(await res.arrayBuffer()));
+        return { file: outFile, duration: await probeDuration(outFile) };
+      } catch (e) {
+        last = e;
+        await fs.rm(outFile, { force: true }).catch(() => {});
+      }
     }
   }
-  throw last;
+  throw last instanceof Error && last.message === 'fetch failed' ? new Error('원본 영상 서버(중국 CDN)에 접속하지 못했어요. 잠시 후 다시 가져오기를 눌러 주세요.') : last;
 }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 유튜브: TikHub 로 영상 주소를 받아 내려받는다. 클라우드 PC 는 유튜브가 "봇 확인"으로 yt-dlp 를 막는다. */
 async function downloadYoutubeViaTikhub(url: string, outFile: string): Promise<{ file: string; duration: number; title?: string }> {

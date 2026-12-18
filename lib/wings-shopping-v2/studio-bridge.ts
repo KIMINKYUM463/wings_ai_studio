@@ -94,7 +94,7 @@ export function runStudioRender(id: string, opts?: StudioRenderOptions): Promise
     const beats = p.script?.beats ?? []
     if (!beats.length) throw new Error('대본이 없습니다. 먼저 대본을 만들어 주세요.')
 
-    // 스튜디오 경로는 STTN 을 아직 지원하지 않아 무료 자막 지우기를 고른 프로젝트는 모자이크로 처리한다
+    // 스튜디오 경로는 아직 지원하지 않아 간단히 지우기를 고른 프로젝트는 모자이크로 처리한다
     const mosaicMode: 'v2' | 'vmake' = p.mosaicMode === 'vmake' ? 'vmake' : p.mosaicMode ? 'v2' : (p.mosaic === false ? 'vmake' : 'v2')
     const vmakeCreds = resolveVmakeCredentials(opts)
     if (mosaicMode === 'vmake' && (!vmakeCreds.apiKey || !vmakeCreds.secretAccessKey)) {

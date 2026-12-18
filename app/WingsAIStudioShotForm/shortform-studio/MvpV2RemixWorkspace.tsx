@@ -263,7 +263,7 @@ export function MvpV2RemixWorkspace({
 
         if (cancelled) return
         setProject(synced)
-        // 리믹스 작업실은 v2·vmake 만 고를 수 있다 (STTN 은 썰쇼핑숏폼 전용)
+        // 리믹스 작업실은 v2·vmake 만 고를 수 있다 (간단히 지우기는 썰쇼핑숏폼 전용)
         if (synced.mosaicMode === "v2" || synced.mosaicMode === "vmake") setMosaicMode(synced.mosaicMode)
         if (synced.scriptTemplateId) setScriptTemplateId(remixScriptTemplate(synced.scriptTemplateId).id)
         if (synced.customVoice?.voiceId) setVoice(synced.customVoice)

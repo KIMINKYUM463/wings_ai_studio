@@ -8,7 +8,7 @@ import type { StepProps } from './types';
 
 const MOSAIC_MODES = [
   { id: 'v2', name: '모자이크', sub: '글자 자리를 모자이크로 가려요', tag: '빠름' },
-  { id: 'sttn', name: '자연스럽게 지우기', sub: '주변 화면으로 글자 자리를 채워요 (이 PC의 GPU)', tag: '무료' },
+  { id: 'sttn', name: '간단히 지우기', sub: '글자만 골라 주변 색으로 채워요. 복잡한 배경은 티가 날 수 있어요', tag: '무료' },
   { id: 'vmake', name: '유료 모자이크 지우기', sub: 'AI가 글자를 깔끔하게 지워요', tag: '유료' },
 ] as const;
 

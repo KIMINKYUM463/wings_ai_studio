@@ -129,3 +129,11 @@ export function setJob(id: string, stage: Stage, status: Omit<JobStatus, 'stage'
     p.jobs[stage] = { stage, ...status };
   });
 }
+
+/** 프로젝트 폴더(영상·장면·음성 포함)를 통째로 지운다. 본인 프로젝트인지 먼저 확인 */
+export async function deleteProject(id: string): Promise<void> {
+  await getProject(id);
+  await (locks.get(id) ?? Promise.resolve()).catch(() => {});
+  await fs.rm(projectDir(id), { recursive: true, force: true });
+  locks.delete(id);
+}

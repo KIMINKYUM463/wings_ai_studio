@@ -51,7 +51,8 @@ export function extractAwemes(res: unknown): Aweme[] {
   return [...out.values()];
 }
 
-export type XhsNote = { id: string; title: string; author?: string; cover?: string };
+/** videoUrl·xsecToken: 검색 응답에 이미 들어 있는 재생 주소와 열람 토큰 (상세 API 가 자주 400 이라 이걸로 바로 받는다) */
+export type XhsNote = { id: string; title: string; author?: string; cover?: string; videoUrl?: string; xsecToken?: string };
 
 function isXhsVideoNote(o: Obj): boolean {
   const t = o.type ?? o.note_type ?? o.model_type;
@@ -82,7 +83,8 @@ export function extractXhsNotes(res: unknown): XhsNote[] {
       typeof user.nickname === 'string' ? user.nickname
         : typeof user.nick_name === 'string' ? user.nick_name
           : undefined;
-    out.set(id, { id, title: title || '샤오홍슈 영상', author, cover });
+    const xsecToken = typeof o.xsec_token === 'string' && o.xsec_token ? o.xsec_token : undefined;
+    out.set(id, { id, title: title || '샤오홍슈 영상', author, cover, videoUrl: findXhsVideoUrl(o), xsecToken });
     return true;
   });
   return [...out.values()];
@@ -213,10 +215,11 @@ async function searchXhsNotesOnce(keyword: string): Promise<SearchResult[]> {
         if (notes.length) {
           return notes.map((n) => ({
             platform: 'xiaohongshu' as const,
-            url: `https://www.xiaohongshu.com/explore/${n.id}`,
+            url: `https://www.xiaohongshu.com/explore/${n.id}${n.xsecToken ? `?xsec_token=${encodeURIComponent(n.xsecToken)}` : ''}`,
             title: n.title || '샤오홍슈 영상',
             thumbnail: n.cover,
             author: n.author,
+            directUrl: n.videoUrl,
           }));
         }
         // 빈 결과면 다음 파라미터로
@@ -293,6 +296,19 @@ export async function resolveDirectVideoUrl(url: string): Promise<{ url: string;
     const u = findPlayUrl(await call(`/api/v1/tiktok/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`));
     return u ? { url: u, referer: 'https://www.tiktok.com/' } : null;
   }
-  const u = findXhsVideoUrl(await call(`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`));
+  // 샤오홍슈: app_v2 상세가 400 을 자주 내서, 실패하면 web_v3 상세(검색 결과의 xsec_token 필요)로 한 번 더
+  let u: string | undefined;
+  try {
+    u = findXhsVideoUrl(await call(`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`));
+  } catch (e) {
+    const token = xsecTokenOf(url);
+    if (!token) throw e;
+    u = findXhsVideoUrl(await call(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`));
+  }
   return u ? { url: u, referer: 'https://www.xiaohongshu.com/' } : null;
+}
+
+/** 샤오홍슈 주소의 ?xsec_token= (검색 결과에서 붙여 둔 열람 토큰) */
+function xsecTokenOf(url: string): string | undefined {
+  try { return new URL(url).searchParams.get('xsec_token') || undefined; } catch { return undefined; }
 }

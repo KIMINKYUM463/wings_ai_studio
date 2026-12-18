@@ -1,3 +1,4 @@
+import { LITTLE_TEXT, textArea } from '../clip-text';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -34,8 +35,8 @@ export async function clipRecommendations(p: Project): Promise<ClipRecs> {
   const short = new Map(clips.map((c, i) => [`c${i + 1}`, c]));
   const prompt = `너는 쇼핑 쇼츠 편집자다. 대본 문장마다 화면에 깔 장면을 고른다.
 
-[장면 목록] (번호 | 길이 | 장면 설명 | 샷)
-${[...short].map(([k, c]) => `${k} | ${(c.end - c.start).toFixed(1)}초 | ${c.description} | ${c.shotType}`).join('\n')}
+[장면 목록] (번호 | 길이 | 장면 설명 | 샷 | 화면 글자)
+${[...short].map(([k, c]) => `${k} | ${(c.end - c.start).toFixed(1)}초 | ${c.description} | ${c.shotType} | ${textArea(c) <= LITTLE_TEXT ? '없음' : textArea(c) < 0.06 ? '조금' : '많음'}`).join('\n')}
 
 [대본 문장] (번호 | 역할 | 음성 길이 | 문장)
 ${beats.map((b, i) => `${i + 1} | ${b.role ?? ''} | ${b.tts ? `${b.tts.duration.toFixed(1)}초` : '-'} | ${b.text.replace(/\n/g, ' ')}`).join('\n')}
@@ -44,6 +45,7 @@ ${beats.map((b, i) => `${i + 1} | ${b.role ?? ''} | ${b.tts ? `${b.tts.duration.
 - 문장마다 말하는 내용을 화면이 바로 보여 주는 장면을 4개 고른다 (가장 잘 맞는 것부터).
 - 문장이 말하는 대상·동작·상황이 장면 설명에 보이는 것을 우선한다. 훅 문장은 시선을 끄는 장면, 행동 유도 문장은 제품 전체가 보이는 장면.
 - 가능하면 음성 길이보다 긴 장면을 앞에 둔다.
+- 화면 글자(중국어 자막·문구)가 '많음'인 장면은 뒤로 미루고, '없음'·'조금'인 장면을 먼저 고른다.
 - reason 은 왜 어울리는지 15자 안팎 한국어.
 
 JSON 으로만 답하라: {"beats": [{"beat": 1, "picks": [{"clip": "c3", "reason": ""}]}]}`;

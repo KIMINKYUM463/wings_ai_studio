@@ -1,12 +1,12 @@
 import { GoogleGenAI, createPartFromUri, type File as GFile } from '@google/genai';
-import type { z } from 'zod';
+import { z } from 'zod';
 import type { Analysis, Beat, Clip, Project, ReviewInfo, TravelInfo } from '../types';
 import type { Playbook } from '../ssul/playbook';
 import fs from 'node:fs/promises';
 import {
   AnalysisSchema, CHARS_PER_SEC, ClipDescSchema, ScriptSchema, TextBoxMapSchema, chunk, estimateSeconds, extractJson, isTooShort, sanitizeBeats,
 } from './schemas';
-import { ANALYZE_PROMPT, TEXT_BOX_PROMPT, describeClipsPrompt, scriptPrompt } from './prompts';
+import { ANALYZE_PROMPT, FARM_SCRIPT_RULES, itemPrompt, TEXT_BOX_PROMPT, describeClipsPrompt, scriptPrompt } from './prompts';
 import { SsulScriptSchema, lengthFeedback, ssulScriptPrompt, targetChars, type SsulScriptOptions } from '../ssul/prompt';
 import { probeDuration } from '../media/ffmpeg';
 import { GEMINI_KEY_MISSING, geminiApiKey } from '../gemini-key';
@@ -78,6 +78,16 @@ export async function analyzeReference(file: string): Promise<Analysis> {
   return { ...a, duration };
 }
 
+/** 참고 영상 없이 품목명만으로: 검색어·기본 구조를 만든다 */
+export async function analyzeItem(item: string): Promise<Analysis> {
+  // 참고 영상이 없으니 장면 목록은 받지 않는다
+  const { isFarm, ...a } = await generateJson(AnalysisSchema.omit({ scenes: true }).extend({ isFarm: z.union([z.boolean(), z.string()]).default(true) }), itemPrompt(item), undefined, [], 0.4);
+  if (isFarm === false || String(isFarm).trim() === 'false') {
+    throw new Error(`'${item}'은(는) 농수산물이 아니라서 만들 수 없어요. 과일·채소·곡물·수산물·축산물이나 그 가공식품 이름을 넣어주세요`);
+  }
+  return { ...a, scenes: [], productName: a.productName || item, duration: 0 };
+}
+
 /** 영상 파일 없이 유튜브 주소를 Gemini 에 바로 넘겨 분석한다 (클라우드 PC 에서 유튜브 다운로드가 막힐 때) */
 export async function analyzeReferenceYoutube(youtubeUrl: string): Promise<Analysis> {
   const a = await generateJson(AnalysisSchema, ANALYZE_PROMPT, undefined, [createPartFromUri(youtubeUrl, 'video/mp4')]);
@@ -96,7 +106,9 @@ export async function writeScript(
   clips: Clip[],
   targetSeconds: number,
   structure?: string,
+  farm = false,
 ): Promise<{ headcopy: [string, string]; beats: Beat[] }> {
+  if (farm) structure = [structure, FARM_SCRIPT_RULES].filter(Boolean).join('\n\n');
   const ids = new Set(clips.filter((c) => !c.excluded).map((c) => c.id));
   let prompt = scriptPrompt(analysis, clips, targetSeconds, structure);
   let best: { headcopy: [string, string]; beats: Beat[] } | null = null;

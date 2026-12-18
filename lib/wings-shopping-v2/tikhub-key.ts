@@ -26,3 +26,14 @@ export function saveTikhubApiKey(apiKey: string): void {
   }
   fs.writeFileSync(KEY_FILE, clean, { encoding: "utf8", mode: 0o600 })
 }
+
+/** 지금 쓰일 키가 어디서 왔는지 (키 값은 돌려주지 않는다) */
+export function tikhubKeySource(): "browser" | "server-file" | "server-env" | "none" {
+  if (requestHeader(BROWSER_KEY_HEADERS.tikhub)) return "browser"
+  try {
+    if (fs.readFileSync(KEY_FILE, "utf8").trim()) return "server-file"
+  } catch {
+    /* 없음 */
+  }
+  return process.env.TIKHUB_API_KEY?.trim() ? "server-env" : "none"
+}

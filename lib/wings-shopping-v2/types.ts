@@ -30,7 +30,8 @@ export type Analysis = {
 
 export type Platform = 'youtube' | 'tiktok' | 'instagram' | 'douyin' | 'xiaohongshu';
 
-export type SearchResult = { platform: Platform; url: string; title: string; thumbnail?: string; author?: string };
+/** directUrl: 검색 응답에 들어 있던 재생 주소 (샤오홍슈). 있으면 상세 API 없이 바로 받는다 */
+export type SearchResult = { platform: Platform; url: string; title: string; thumbnail?: string; author?: string; directUrl?: string };
 
 export type Source = {
   id: string;
@@ -198,6 +199,8 @@ export type Project = {
   name: string;
   createdAt: string;
   referenceUrl: string;
+  /** 참고 영상 없이 품목명으로 시작한 경우 (윙스팜AI Lite) — 분석 대신 품목 정보로 검색어를 만든다 */
+  item?: string;
   referenceSourceId?: string;
   analysis?: Analysis;
   searchResults?: SearchResult[];
@@ -214,7 +217,7 @@ export type Project = {
   flow?: FlowSettings;
   /** 원본 글자 모자이크 (없으면 켜짐) */
   mosaic?: boolean;
-  /** 유료 모자이크 방식: v2(Gemini 위치 모자이크) | vmake(Vmake AI 자막 제거) */
+  /** 유료 모자이크 방식: v2(Gemini 위치 모자이크) | vmake(Vmake AI 자막 제거) | sttn(무료 간단히 지우기, 글자 획만 채움. 이름은 예전 방식에서 옴) */
   mosaicMode?: 'v2' | 'vmake' | 'sttn';
   /** Vmake 자막 제거 마스터 영상(vmake-clean.mp4)이 이미 생성·보관된 시각 (있으면 템플릿 변경·재생성 시 Vmake 재과금 없음) */
   vmakeCleanedAt?: number;

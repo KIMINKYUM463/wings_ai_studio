@@ -1,3 +1,4 @@
+import { lowTextPool, textArea } from './clip-text';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -11,7 +12,7 @@ import {
   applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, ensureBrowserPlayable, extractFrame, mux, probeDuration, probeFootage, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
 } from './media/ffmpeg';
 import { punchZoomWindows , motionExtras, transitionZoomWindows } from './motion/ass';
-import { analyzeReference, analyzeReferenceYoutube, describeClips, detectContentBox, detectTextBoxes, generateJson, writeScript, writeSsulScript } from './ai/gemini';
+import { analyzeItem, analyzeReference, analyzeReferenceYoutube, describeClips, detectContentBox, detectTextBoxes, generateJson, writeScript, writeSsulScript } from './ai/gemini';
 import { DEFAULT_REMIX_TEMPLATE_ID, getRemixTemplate, getTemplate } from './templates/catalog';
 import { prependStill } from './thumbnails/render';
 import { buildTemplateAss } from './templates/ass';
@@ -57,7 +58,7 @@ import { synthesizeChosenLine } from '@/lib/shotform-remix-chosen-tts';
 import { ttsProviderFromVoiceId } from '@/lib/shotform-tts-providers';
 import { removeChineseSubtitlesFromLocalFile } from '@/lib/shotform-vmake-client';
 import { planBeatParts, type Footage } from './beat-plan';
-import { cleanSourceWithSttn, sttnAvailable, STTN_NOT_INSTALLED } from './media/sttn';
+import { fillTextInPiece } from './media/text-fill';
 import { VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS } from '@/lib/shotform-vmake-subtitle-removal';
 import { mvpAudioCatalogItem } from '@/lib/mvp-studio-audio-catalog';
 
@@ -134,6 +135,14 @@ export const ttsHash = (text: string, voiceId: string, speed: number) =>
 export function runAnalyze(id: string) {
   return job(id, 'analyze', async (progress) => {
     const p = await getProject(id);
+    if (p.item) {
+      // 품목으로 시작: 참고 영상이 없으니 품목 정보로 검색어를 만들고 바로 영상을 찾는다
+      await progress(`AI가 '${p.item}' 소개 영상을 찾을 검색어를 만드는 중...`, 0.3);
+      const analysis = await analyzeItem(p.item);
+      await updateProject(id, (x) => { x.analysis = analysis; x.name = analysis.productName || p.item!; });
+      void runSearch(id);
+      return;
+    }
     const url = normalizeYoutubeUrl(p.referenceUrl) ?? p.referenceUrl;
     const file = rel(id, 'sources', `${REF_SOURCE_ID}.mp4`);
     await progress('레퍼런스 영상을 내려받는 중...', 0.1);
@@ -179,7 +188,10 @@ export function runSearch(id: string) {
       if (x.analysis) x.analysis.searchQueries = queries;
     });
     const limit = p.mode === 'review' ? Math.min(8, Math.max(4, itemNames(p.reviewInfo).length + 2)) : 4;
-    const results = await searchVideos(queries, [p.referenceUrl], (w) => warnings.push(w), limit);
+    const found = await searchVideos(queries, [p.referenceUrl], (w) => warnings.push(w), limit);
+    // 품목으로 시작했으면 한글 제목에 품목명이 없는 영상(예: 사과인데 복숭아)은 뺀다. 외국어 제목은 남긴다
+    const words = (p.item ?? '').split(/\s+/).filter((w) => /^[가-힣]+$/.test(w)); // "완도 전복" → 완도·전복 중 하나라도
+    const results = words.length ? found.filter((r) => !/[가-힣]/.test(r.title ?? '') || words.some((w) => (r.title ?? '').includes(w))) : found;
     await progress(`썸네일을 가져오는 중... (${results.length}개)`, 0.7);
     await pool(results, 6, async (r) => { r.thumbnail = await resolveThumbnail(r); });
     await updateProject(id, (x) => { x.searchResults = results; x.searchWarnings = warnings; });
@@ -196,9 +208,13 @@ export function runSources(id: string) {
       // URL 없는 소스(직접 업로드)는 항상 유지
       x.sources = x.sources.filter((s) => !s.url || keep.has(canonicalUrl(s.url)) || s.id === REF_SOURCE_ID);
       for (const url of x.selected) {
-        if (!x.sources.some((s) => s.url && sameVideo(s.url, url))) {
-          const title = x.searchResults?.find((r) => r.url === url)?.title;
-          x.sources.push({ id: nanoid(8).replace(/[^A-Za-z0-9]/g, 'x'), url, platform: detectPlatform(url), title, status: 'pending' });
+        // 이미 있는 소스도 새 검색 결과에 재생 주소가 있으면 채운다 (예전에 실패한 샤오홍슈를 다시 받을 수 있게)
+        const old = x.sources.find((s) => s.url && sameVideo(s.url, url));
+        const fresh = x.searchResults?.find((r) => r.url === url)?.directUrl;
+        if (old && fresh && old.status !== 'ready') { old.directUrl = fresh; old.url = url; }
+        if (!old) {
+          const hit = x.searchResults?.find((r) => r.url === url);
+          x.sources.push({ id: nanoid(8).replace(/[^A-Za-z0-9]/g, 'x'), url, platform: detectPlatform(url), title: hit?.title, directUrl: hit?.directUrl, status: 'pending' });
         }
       }
       const refPicked = x.selected.some((u) => sameVideo(u, x.referenceUrl));
@@ -264,6 +280,7 @@ async function processSource(id: string, s: Source): Promise<{ source: Partial<S
         return { source: { status: 'needsUpload', error: '파일이 없습니다' }, clips: [] };
       }
     }
+    if (await ensureBrowserPlayable(file)) duration = await probeDuration(file);
     duration ??= await probeDuration(file);
   } catch (e) {
     return { source: { status: 'needsUpload', error: `다운로드 실패: ${msg(e).slice(0, 200)}` }, clips: [] };
@@ -275,7 +292,6 @@ async function processSource(id: string, s: Source): Promise<{ source: Partial<S
     try {
       desc = await describeClips(file, base);
     } catch (e) {
-    if (await ensureBrowserPlayable(file)) duration = await probeDuration(file);
       console.error('describeClips', e);
     }
     const byId = new Map(desc.map((d) => [d.id, d]));
@@ -360,7 +376,7 @@ function ensureBeatClips(beats: Beat[], usable: Clip[]): Beat[] {
     }
     const candidate = [...usable]
       .filter((c) => c.id !== prevClipId || usable.length === 1)
-      .sort((a, b) => (useCount.get(a.id) ?? 0) - (useCount.get(b.id) ?? 0) || b.quality - a.quality)[0] ?? usable[0]!;
+      .sort((a, b) => (useCount.get(a.id) ?? 0) - (useCount.get(b.id) ?? 0) || textArea(a) - textArea(b) || b.quality - a.quality)[0] ?? usable[0]!;
     useCount.set(candidate.id, (useCount.get(candidate.id) ?? 0) + 1);
     prevClipId = candidate.id;
     return { ...beat, clipId: candidate.id };
@@ -392,10 +408,12 @@ export function runScript(id: string) {
     const maxSec = p.mode === 'review' ? 50 : 48;
     const facts = p.mode === 'travel' ? p.travelInfo : p.mode === 'review' ? p.reviewInfo : undefined;
     const structurePrompt = p.scriptTemplateId ? remixScriptTemplatePrompt(p.scriptTemplateId) : undefined;
+    // 쇼핑 숏폼: 중국어 등 글자가 박힌 장면은 모자이크해도 티가 나서 글자 적은 장면 위주로 고른다
+    const pool = story ? usable : lowTextPool(usable);
     const rawScript = story
       ? await writeSsulScript(p.analysis, usable, await withCustomStructure({ ...(p.ssul ?? modeDefaults(p.mode as StoryMode)), targetSeconds: p.ssul?.targetSeconds || Math.min(maxSec, Math.max(22, target)) }), getPlaybook(p.mode), facts)
-      : await writeScript(p.analysis, usable, target, structurePrompt);
-    const script = { ...rawScript, beats: ensureBeatClips(rawScript.beats, usable) };
+      : await writeScript(p.analysis, pool, target, structurePrompt, !!p.item);
+    const script = { ...rawScript, beats: ensureBeatClips(rawScript.beats, pool) };
     await updateProject(id, (x) => {
       x.script = script;
       markStale(x);
@@ -602,7 +620,6 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
   if (!beats.length) throw new Error('대본이 없습니다');
 
   const mosaicMode = mosaicModeOf(p);
-  if (mosaicMode === 'sttn' && !(await sttnAvailable())) throw new Error(STTN_NOT_INSTALLED);
   if (mosaicMode === 'vmake' && opts?.forceVmake) {
     // 새로 지우기: 보관된 마스터·조각을 버리고 글자 있는 장면만 다시 Vmake 로 보낸다
     await fs.rm(rel(id, 'vmake-clean.mp4'), { force: true });
@@ -703,31 +720,22 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       };
     });
 
-    // 무료 자막 지우기(STTN): 쓰이는 원본마다 클립 시간대별 글자만 지운 영상으로 바꿔 끼운다 (결과는 캐시)
-    if (mosaicMode === 'sttn') {
-      const bySource = [...new Map(plan.map((x) => [x.piece.sourceId, x.srcFile])).entries()];
-      for (const [k, [sourceId, srcFile]] of bySource.entries()) {
-        const base = k / bySource.length;
-        await progress(`글자를 자연스럽게 지우는 중... (${k + 1}/${bySource.length}) · 처음 한 번만 오래 걸려요`, base * 0.4);
-        const cleaned = await cleanSourceWithSttn(
-          srcFile,
-          p.clips.filter((c) => c.sourceId === sourceId),
-          (f) => void progress(`글자를 자연스럽게 지우는 중... (${k + 1}/${bySource.length}) ${Math.round(f * 100)}%`, (base + f / bySource.length) * 0.4),
-        );
-        for (const x of plan) if (x.piece.sourceId === sourceId) x.srcFile = cleaned;
-      }
-    }
-
     const uniqueSrcFiles = [...new Set(plan.map((x) => x.srcFile))];
     const targetFps = await probeTargetFps(uniqueSrcFiles);
     const frames = pieceFrameCounts(plan.map((x) => pieceOutputDuration(x.piece)), targetFps);
     const pieces: string[] = [];
     for (const [k, x] of plan.entries()) {
-      const pieceBase = mosaicMode === 'sttn' ? 0.4 : 0;
-      await progress(`원본 영상 처리 중... (${k + 1}/${plan.length})`, pieceBase + (k / plan.length) * (0.9 - pieceBase));
+      const at = (f: number) => ((k + f) / plan.length) * 0.9;
+      await progress(`원본 영상 처리 중... (${k + 1}/${plan.length})`, at(0));
+      // 간단히 지우기(무료): 쓰는 구간만 잘라 글자 획을 지운 영상으로 바꿔 끼운다
+      const erased = mosaicMode === 'sttn'
+        ? await fillTextInPiece(x.srcFile, x.piece, p.clips, `${x.out}.erased.mp4`,
+          (f) => void progress(`글자를 간단히 지우는 중... (${k + 1}/${plan.length}) ${Math.round(f * 100)}%`, at(f * 0.9)))
+        : null;
+      const piece = erased ?? x.piece;
       await renderPiece(
-        x.srcFile,
-        x.piece,
+        erased ? `${x.out}.erased.mp4` : x.srcFile,
+        piece,
         x.out,
         frames[k],
         [],
@@ -739,10 +747,11 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
           timedMasks: mosaicMode === 'v2' ? timedMasksForPiece(p.clips, x.piece) : undefined,
           // 좌우반전: 그 장면을 고른 문장 조각 전체를 뒤집는다 (Vmake 마스터에는 굽지 않고 자를 때 뒤집음)
           flipRanges: flipOf(k)
-            ? [[x.piece.start, x.piece.end] as [number, number]]
+            ? [[piece.start, piece.end] as [number, number]]
             : [],
         },
       );
+      if (erased) await fs.rm(`${x.out}.erased.mp4`, { force: true });
       pieces.push(x.out);
     }
     await progress('장면을 이어 붙이는 중...', 0.92);

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
-import { getProject, updateProject } from '@/lib/wings-shopping-v2/store';
+import { deleteProject, getProject, updateProject } from '@/lib/wings-shopping-v2/store';
 import { ensureVmakeMasterPath, markStale, runAnalyze, withLiveJobs } from '@/lib/wings-shopping-v2/pipeline';
 import { err, type Ctx } from '@/lib/wings-shopping-v2/api';
 import { wrapLine } from '@/lib/wings-shopping-v2/ai/schemas';
@@ -208,4 +208,15 @@ export async function PATCH(req: Request, ctx: Ctx) {
   }
   if (body.retryAnalyze) void runAnalyze(id);
   return NextResponse.json(withLiveJobs(p));
+}
+
+/** 프로젝트 지우기 (영상·장면·음성 파일까지 모두) */
+export async function DELETE(_req: Request, ctx: Ctx) {
+  const { id } = await ctx.params;
+  try {
+    await deleteProject(id);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return err(e instanceof Error ? e.message : String(e), 404);
+  }
 }
