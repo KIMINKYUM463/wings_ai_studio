@@ -1,5 +1,6 @@
 import type { SearchResult } from '../types';
 import { tikhubApiKey } from '../tikhub-key';
+import { cachedSearch } from './result-cache';
 
 /**
  * TikHub (https://api.tikhub.io) — 더우인·샤오홍슈·TikTok 검색과 원본 영상 주소.
@@ -175,6 +176,12 @@ function warningFor(platform: keyof typeof LABEL, e: unknown): string {
   return `${LABEL[platform]}: TikHub ${tikhubReason(e)}`;
 }
 
+/** TikHub 오류 본문에서 짧은 이유 한 줄 (다음에 원인을 알 수 있게) */
+function tikhubDetail(message: string): string {
+  const m = message.match(/"(?:message_zh|message|msg)"\s*:\s*"([^"]{1,80})/);
+  return m ? ` (TikHub: ${m[1]})` : '';
+}
+
 /** TikHub 오류를 사용자에게 보여 줄 한국어 이유로 바꾼다 */
 export function tikhubReason(e: unknown): string {
   const status = e instanceof TikhubError ? e.status : 0;
@@ -182,23 +189,61 @@ export function tikhubReason(e: unknown): string {
   return status === 402 ? '잔액이 부족합니다 (유료 충전 필요)'
     : /expired|过期|만료/i.test(detail) ? 'API 키가 만료되었습니다. TikHub에서 새 키를 발급받아 설정에 다시 저장하세요'
     : status === 401 || status === 403 ? 'API 키를 거부했습니다. 설정의 TikHub 키를 다시 확인하고 저장한 뒤 다시 검색하세요'
-    : status === 400 ? '일시 오류(400). TikHub 샤오홍슈 서버가 가끔 실패합니다. 다른 플랫폼 결과로 진행하거나 잠시 후 「다시 검색」하세요'
+    : status === 400 ? `일시 오류(400). TikHub 중국 서버가 잠시 응답하지 못했습니다${tikhubDetail(detail)}. 다른 플랫폼 결과로 진행하거나 잠시 후 「다시 찾기」를 누르세요 (이미 찾은 결과는 다시 돈을 내지 않습니다)`
     : `요청 실패 (${status || (e instanceof Error ? e.message.slice(0, 60) : '알 수 없음')})`;
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 400·429·5xx 는 TikHub 쪽 일시 장애. 키·잔액 문제(401·402·403)는 다시 해도 똑같이 실패한다. */
+const TRANSIENT = (e: unknown) => !(e instanceof TikhubError) || e.status === 400 || e.status === 429 || e.status >= 500;
+/** 일시 장애 뒤 다음 요청까지 쉬는 시간 (TikHub 서버가 숨 돌릴 틈) */
+const PAUSE_AFTER_FAIL_MS = 1200;
+
+/** 요청 1번 = 비용 1번. 여기서 다시 시도하지 않는다 (재시도로 요청 수가 늘지 않게). */
 async function call(pathAndQuery: string, init?: { body: unknown }): Promise<unknown> {
   const res = await fetch(`${BASE}${pathAndQuery}`, {
     method: init ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${key()}`, 'content-type': 'application/json' },
     body: init ? JSON.stringify(init.body) : undefined,
+    signal: AbortSignal.timeout(45_000),
   });
-  if (!res.ok) throw new TikhubError(res.status, (await res.text().catch(() => '')).slice(0, 200));
+  if (!res.ok) throw new TikhubError(res.status, (await res.text().catch(() => '')).slice(0, 300));
   return res.json();
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/**
+ * 검색어를 동시에 보내지 않고 차례로 보낸다. 요청 수는 검색어 수 그대로(추가 비용 없음).
+ * 일시 장애로 실패하면 잠깐 쉬었다가 다음 검색어를 보내서, 남은 칸이 사실상 재시도 역할을 한다.
+ * 성공한 검색어는 6시간 보관해 「다시 찾기」 때 다시 돈을 내지 않는다.
+ * 하나라도 성공하면 그 결과를, 전부 실패하면 마지막 오류를 던진다.
+ */
+async function runKeywordsInTurn(
+  platform: keyof typeof LABEL,
+  keywords: string[],
+  search: (keyword: string) => Promise<SearchResult[]>,
+): Promise<SearchResult[]> {
+  const out: SearchResult[] = [];
+  let lastErr: unknown;
+  let anyOk = false;
+  for (const keyword of keywords) {
+    try {
+      out.push(...(await cachedSearch(`tikhub:${platform}`, keyword, () => search(keyword))));
+      anyOk = true;
+    } catch (e) {
+      lastErr = e;
+      if (!TRANSIENT(e)) break; // 키·잔액 문제: 남은 검색어도 똑같이 실패하니 돈 쓰지 않고 멈춘다
+      await sleep(PAUSE_AFTER_FAIL_MS);
+    }
+  }
+  if (!anyOk && lastErr) throw lastErr;
+  return out;
+}
 
-/** TikHub 샤오홍슈 검색. 400은 문서상 일시 장애가 많아 재시도 + note_type 폴백을 한다. */
+/**
+ * TikHub 샤오홍슈 검색 (검색어 1개). 결과가 비거나 일시 장애면 다른 조합으로 최대 3번.
+ * 예전(조합마다 2번씩, 최대 6번)보다 요청이 적다.
+ */
 async function searchXhsNotesOnce(keyword: string): Promise<SearchResult[]> {
   const attempts: Array<Record<string, string | number>> = [
     // 공식 가이드 기본값: source=explore_feed, note_type=不限
@@ -207,33 +252,24 @@ async function searchXhsNotesOnce(keyword: string): Promise<SearchResult[]> {
     { keyword, page: 1, sort_type: 'popularity_descending', note_type: '不限', source: 'explore_feed' },
   ];
   let lastErr: unknown;
-  for (const params of attempts) {
-    for (let retry = 0; retry < 2; retry++) {
-      try {
-        const res = await call(`/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`);
-        const notes = extractXhsNotes(res);
-        if (notes.length) {
-          return notes.map((n) => ({
-            platform: 'xiaohongshu' as const,
-            url: `https://www.xiaohongshu.com/explore/${n.id}${n.xsecToken ? `?xsec_token=${encodeURIComponent(n.xsecToken)}` : ''}`,
-            title: n.title || '샤오홍슈 영상',
-            thumbnail: n.cover,
-            author: n.author,
-            directUrl: n.videoUrl,
-          }));
-        }
-        // 빈 결과면 다음 파라미터로
-        break;
-      } catch (e) {
-        lastErr = e;
-        const status = e instanceof TikhubError ? e.status : 0;
-        // 400은 TikHub 문서대로 잠시 뒤 재시도
-        if (status === 400 && retry === 0) {
-          await sleep(600 + Math.floor(Math.random() * 400));
-          continue;
-        }
-        break;
+  for (const [i, params] of attempts.entries()) {
+    if (i > 0 && lastErr) await sleep(PAUSE_AFTER_FAIL_MS);
+    try {
+      const res = await call(`/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`);
+      const notes = extractXhsNotes(res);
+      if (notes.length) {
+        return notes.map((n) => ({
+          platform: 'xiaohongshu' as const,
+          url: `https://www.xiaohongshu.com/explore/${n.id}${n.xsecToken ? `?xsec_token=${encodeURIComponent(n.xsecToken)}` : ''}`,
+          title: n.title || '샤오홍슈 영상',
+          thumbnail: n.cover,
+          author: n.author,
+          directUrl: n.videoUrl,
+        }));
       }
+    } catch (e) {
+      lastErr = e;
+      if (!TRANSIENT(e)) break; // 키·잔액 문제는 다른 조합도 똑같이 실패
     }
   }
   if (lastErr) throw lastErr;
@@ -251,24 +287,23 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
     return [];
   }
   const tag = <T>(platform: keyof typeof LABEL, p: Promise<T>) => p.catch((e) => { throw Object.assign(new Error(), { platform, cause: e }); });
+  // 플랫폼끼리는 동시에, 한 플랫폼 안의 검색어는 차례로 (runKeywordsInTurn)
   const jobs: Promise<SearchResult[]>[] = [
-    ...q.douyin.slice(0, PER_PLATFORM_QUERIES).map((keyword) => tag('douyin', (async () => {
+    tag('douyin', runKeywordsInTurn('douyin', q.douyin.slice(0, PER_PLATFORM_QUERIES), async (keyword) => {
       const res = await call('/api/v1/douyin/search/fetch_video_search_v2', {
         body: { keyword, cursor: 0, sort_type: '0', publish_time: '0', filter_duration: '0-1', content_type: '1', search_id: '' },
       });
       return extractAwemes(res).map((a) => ({
         platform: 'douyin' as const, url: `https://www.douyin.com/video/${a.id}`, title: a.desc || '더우인 영상', thumbnail: a.cover, author: a.author,
       }));
-    })())),
-    ...q.xiaohongshu.slice(0, PER_PLATFORM_QUERIES).map((keyword) =>
-      tag('xiaohongshu', searchXhsNotesOnce(keyword)),
-    ),
-    ...q.tiktok.slice(0, PER_PLATFORM_QUERIES).map((keyword) => tag('tiktok', (async () => {
+    })),
+    tag('xiaohongshu', runKeywordsInTurn('xiaohongshu', q.xiaohongshu.slice(0, PER_PLATFORM_QUERIES), searchXhsNotesOnce)),
+    tag('tiktok', runKeywordsInTurn('tiktok', q.tiktok.slice(0, PER_PLATFORM_QUERIES), async (keyword) => {
       const res = await call(`/api/v1/tiktok/app/v3/fetch_video_search_result?${qs({ keyword, offset: 0, count: 20, sort_type: 0, publish_time: 0 })}`);
       return extractAwemes(res).map((a) => ({
         platform: 'tiktok' as const, url: `https://www.tiktok.com/@${a.authorId ?? 'user'}/video/${a.id}`, title: a.desc || 'TikTok 영상', thumbnail: a.cover, author: a.author,
       }));
-    })())),
+    })),
   ];
   const settled = await Promise.allSettled(jobs);
   const warned = new Set<string>();
@@ -276,7 +311,7 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
     if (s.status === 'rejected') {
       const { platform, cause } = s.reason as { platform: keyof typeof LABEL; cause: unknown };
       const w = warningFor(platform, cause);
-      if (!warned.has(w)) { warned.add(w); onWarn?.(w); console.error('[tikhub search]', w); }
+      if (!warned.has(w)) { warned.add(w); onWarn?.(w); console.error('[tikhub search]', w, cause instanceof Error ? cause.message : cause); }
       return [];
     }
     return s.value;

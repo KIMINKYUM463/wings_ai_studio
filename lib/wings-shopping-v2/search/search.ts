@@ -3,6 +3,7 @@ import { normalizeYoutubeUrl } from '../media/ytdlp';
 import { tikhubApiKey } from '../tikhub-key';
 import { youtubeApiKey } from '../youtube-key';
 import { searchTikhub } from './tikhub';
+import { cachedSearch } from './result-cache';
 
 export const sameVideo = (a: string, b: string) => canonicalUrl(a) === canonicalUrl(b);
 
@@ -103,6 +104,9 @@ async function webSearch(q: string, domain: string): Promise<SearchResult[]> {
   return out;
 }
 
+/** 웹 검색(SERPER·Perplexity, 유료)도 검색어별로 보관 */
+const cachedWeb = (q: string, domain: string) => cachedSearch(`web:${domain}`, q, () => webSearch(q, domain));
+
 const decodeEntities = (s: string) =>
   s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
@@ -179,14 +183,14 @@ export async function searchVideos(
   const igQueries = (queries.instagram ?? []).slice(0, limit);
 
   const jobs: Promise<SearchResult[]>[] = [
-    // YouTube Data API
-    ...ytQueries.map((q) => youtubeSearch(q)),
+    // YouTube Data API (같은 검색어는 6시간 보관 → 「다시 찾기」 때 다시 부르지 않음)
+    ...ytQueries.map((q) => cachedSearch('youtube', q, () => youtubeSearch(q))),
     // TikTok: TikHub 우선, 없으면(또는 키 없을 때) 웹 검색 폴백
     ...(tikhub
       ? []
-      : ttQueries.map((q) => webSearch(q, 'tiktok.com'))),
+      : ttQueries.map((q) => cachedWeb(q, 'tiktok.com'))),
     // Instagram 웹 검색
-    ...igQueries.map((q) => webSearch(q, 'instagram.com')),
+    ...igQueries.map((q) => cachedWeb(q, 'instagram.com')),
     // TikHub: 더우인·샤오홍슈 + (키가 있으면) TikTok
     searchTikhub(
       {
@@ -200,7 +204,7 @@ export async function searchVideos(
 
   // TikHub TikTok이 비었을 때를 대비해, 키가 있어도 웹 검색을 보조로 한 번 더 (SERPER 있을 때만)
   if (tikhub && hasWeb && ttQueries.length) {
-    jobs.push(...ttQueries.slice(0, 2).map((q) => webSearch(q, 'tiktok.com')));
+    jobs.push(...ttQueries.slice(0, 2).map((q) => cachedWeb(q, 'tiktok.com')));
   }
 
   const settled = await Promise.allSettled(jobs);
