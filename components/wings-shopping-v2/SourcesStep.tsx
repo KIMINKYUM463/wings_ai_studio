@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { frameUrl, mediaUrl, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import { flipStyle, frameUrl, mediaUrl, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import { hasLook } from '@/lib/wings-shopping-v2/clip-look';
 import type { Clip, MosaicMode, Project, Source } from '@/lib/wings-shopping-v2/types';
 import ClipTrimModal from './ClipTrimModal';
 import { innerCuts } from '@/lib/wings-shopping-v2/clip-edit';
@@ -65,6 +66,12 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
           <p className="mt-1 text-sm text-muted">담은 영상을 장면으로 나눠요. 쓰고 싶지 않은 장면은 눌러서 빼고, 마우스를 올리면 장면이 재생돼요.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          {kept.length > 0 && (
+            <button type="button" className="btn btn-ghost" title="쓰는 장면마다 색감·확대를 다르게 줘서 원본 영상과 똑같아 보이지 않게 해요"
+              onClick={async () => setProject(await patchProject(project.id, { clipLooksAll: kept.some((c) => hasLook(c.look)) ? 'none' : 'auto' }))}>
+              {kept.some((c) => hasLook(c.look)) ? '장면 느낌 모두 원본으로' : '✨ 중복 방지 한 번에'}
+            </button>
+          )}
           <UploadButton projectId={project.id} onDone={refresh} label="＋ 영상 파일 추가" />
           {!nothingYet && <button className="btn btn-ghost" disabled={running} onClick={process}>{running ? '처리 중...' : '바뀐 영상 다시 처리'}</button>}
         </div>
@@ -223,10 +230,10 @@ function ClipCard({ clip, inner, projectId, mosaic, file, flip, onToggle, onFlip
       <button onClick={onToggle} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} aria-pressed={!out} title={clip.description}
         className={`group relative block aspect-[9/16] w-full overflow-hidden rounded-xl bg-[#0e1016] transition duration-300 ${out ? 'opacity-40 grayscale' : 'ring-2 ring-[var(--amber)] hover:-translate-y-0.5 hover:shadow-lg'}`}>
         {hover && !out ? (
-          <video src={`${mediaUrl(projectId, file)}#t=${clip.start},${clip.end}`} autoPlay muted playsInline className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined}
+          <video src={`${mediaUrl(projectId, file)}#t=${clip.start},${clip.end}`} autoPlay muted playsInline className="h-full w-full object-cover" style={flipStyle(clip)}
             onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= clip.end) e.currentTarget.currentTime = clip.start; }} />
         ) : (
-          <img src={`${frameUrl(projectId, clip.id)}?v=${clip.start}-${clip.end}`} alt={clip.description} loading="lazy" className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
+          <img src={`${frameUrl(projectId, clip.id)}?v=${clip.start}-${clip.end}`} alt={clip.description} loading="lazy" className="h-full w-full object-cover" style={flipStyle(clip)} />
         )}
         {mosaic && !hover && !out && (clip.textBoxes ?? []).map(([y0, x0, y1, x1], k) => (
           <span key={k} aria-hidden className="absolute bg-[repeating-conic-gradient(#0008_0_25%,#fff3_0_50%)] bg-[length:8px_8px] ring-1 ring-white/60"
@@ -249,7 +256,7 @@ function ClipCard({ clip, inner, projectId, mosaic, file, flip, onToggle, onFlip
           {!out && (
             <button type="button" onClick={onTrim} title="쓸 부분만 남기거나 두 장면으로 나눠요"
               className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition hover:text-text ${inner > 0 ? 'border-[#e5484d] text-[#e5484d]' : 'border-line text-muted'}`}>
-              <span aria-hidden>✂</span>자르기
+              <span aria-hidden>✂</span>{hasLook(clip.look) ? '편집됨' : '편집'}
             </button>
           )}
           <ClipSaveButton onClick={onSave} />

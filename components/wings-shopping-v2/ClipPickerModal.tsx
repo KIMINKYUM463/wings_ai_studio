@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import { api, frameUrl, mediaUrl } from '@/lib/wings-shopping-v2/client';
+import { api, flipStyle, frameUrl, mediaUrl } from '@/lib/wings-shopping-v2/client';
 import { isShortScene } from '@/lib/wings-shopping-v2/scene-fit';
 import type { Clip, Source } from '@/lib/wings-shopping-v2/types';
 
@@ -154,10 +154,10 @@ function ClipTile({ clip, projectId, file, flip, on, need, rank, reason, onPick,
       <button type="button" onClick={onPick} onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} aria-pressed={on} title={clip.description}
         className={`relative block aspect-[9/16] w-full overflow-hidden rounded-xl bg-[#0f172a] transition ${on ? 'ring-[3px] ring-amber' : 'hover:ring-2 hover:ring-[#94a3b8]'}`}>
         {hover && file ? (
-          <video src={`${mediaUrl(projectId, file)}#t=${clip.start},${clip.end}`} autoPlay muted playsInline className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined}
+          <video src={`${mediaUrl(projectId, file)}#t=${clip.start},${clip.end}`} autoPlay muted playsInline className="h-full w-full object-cover" style={flipStyle(clip)}
             onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= clip.end) e.currentTarget.currentTime = clip.start; }} />
         ) : (
-          <img src={frameUrl(projectId, clip.id)} alt={clip.description} loading="lazy" className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
+          <img src={frameUrl(projectId, clip.id)} alt={clip.description} loading="lazy" className="h-full w-full object-cover" style={flipStyle(clip)} />
         )}
         <span className={`absolute bottom-1.5 right-1.5 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${short ? 'bg-amber text-amber-ink' : 'bg-black/70 text-white'}`}
           title={short ? '문장 음성보다 짧아요 (원본의 다음 장면이 이어서 나와요)' : undefined}>

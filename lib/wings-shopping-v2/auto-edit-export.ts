@@ -8,6 +8,7 @@ import { downloadBlob } from '@/lib/shotform-factory-capcut-export';
 import { safeName, videoSize, withFfmpeg, type ClipExportProgress, type ClipExportResult } from './clip-export';
 import { mediaUrl } from './client';
 import { planBeatParts, type Span } from './beat-plan';
+import { lookFilter } from './clip-look';
 import { BLACK_DETECT, parseBlackSpans } from './media/black';
 import { contentCrop } from './media/crop';
 import { lineTimings, splitLines } from './subtitles';
@@ -81,6 +82,7 @@ export async function exportOriginalVideo(project: Project, beats: Beat[], durat
   const total = beats.length;
   const sources = new Map(project.sources.map((s) => [s.id, s]));
   const flipped = new Set(project.clips.filter((c) => c.flip).map((c) => c.id));
+  const looks = new Map(project.clips.map((c) => [c.id, c.look]));
   const black = new Map<string, Span[]>();
   const plan = () => planBeatParts(beats, project.clips, durations, (sid) => {
     const s = sources.get(sid);
@@ -155,7 +157,8 @@ export async function exportOriginalVideo(project: Project, beats: Beat[], durat
         ffmpeg.on('progress', onTick);
         const vf = [
           ...(flipped.has(p.clipId) ? ['hflip'] : []),
-          `scale=${W}:${H}:force_original_aspect_ratio=increase`, `crop=${W}:${H}`, 'setsar=1', `fps=${FPS}`,
+          `scale=${W}:${H}:force_original_aspect_ratio=increase`, `crop=${W}:${H}`,
+          ...(lookFilter(looks.get(p.clipId), W, H) ? [lookFilter(looks.get(p.clipId), W, H)] : []), 'setsar=1', `fps=${FPS}`,
           `tpad=stop_mode=clone:stop_duration=${(p.freezeAfter + 0.3).toFixed(3)}`,
         ].join(',');
         try {

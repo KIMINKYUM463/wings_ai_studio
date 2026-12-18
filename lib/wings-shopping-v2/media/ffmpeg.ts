@@ -172,7 +172,7 @@ export async function renderPiece(
   size: { w: number; h: number } = { w: OUT_W, h: OUT_H },
   content?: ContentBox,
   _pan?: 1 | -1,
-  opts?: { timedMasks?: TimedNormBox[]; fps?: number; flipRanges?: [number, number][] },
+  opts?: { timedMasks?: TimedNormBox[]; fps?: number; flipRanges?: [number, number][]; look?: string },
 ): Promise<void> {
   const targetFps = opts?.fps ?? FPS;
   const len = Math.max(0.05, piece.end - piece.start);
@@ -224,6 +224,8 @@ export async function renderPiece(
     ...(flipFilter ? [flipFilter] : []),
     `scale=${size.w}:${size.h}:force_original_aspect_ratio=increase:flags=lanczos`,
     `crop=${size.w}:${size.h}`,
+    // 장면 느낌(색감·확대): 크기를 맞춘 뒤 적용 (clip-look.ts lookFilter)
+    ...(opts?.look ? [opts.look] : []),
     'setsar=1',
     fpsFilter,
     // 요청 프레임 수를 안전하게 채울 아주 짧은 여유만 두고 강제 정지는 쓰지 않는다

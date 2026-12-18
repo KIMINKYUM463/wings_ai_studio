@@ -17,6 +17,7 @@ import { ShortSceneBanner, ShortSceneNotice } from './ShortScene';
 import { markScenePicked } from './useSceneFit';
 import CoverThumbnailStudio from './CoverThumbnailStudio';
 import BeatRangeEditor from './BeatRangeEditor';
+import { lookStyle } from '@/lib/wings-shopping-v2/clip-look';
 import CleanModePanel, { cleanButtonLabel, cleanVideoSrc } from './CleanModePanel';
 import { mosaicModeOf } from './SourcesStep';
 import type { StepProps } from './types';
@@ -150,7 +151,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
     let at = 0;
     return plan.map((p, k) => {
       if (p.beat !== plan[k - 1]?.beat) at = durs.slice(0, p.beat).reduce((a, d) => a + d, 0);
-      const part = { ...p, at, flip: !!clipById.get(p.clipId)?.flip, url: mediaUrl(project.id, project.sources.find((s) => s.id === p.sourceId)!.file!) };
+      const part = { ...p, at, flip: !!clipById.get(p.clipId)?.flip, look: clipById.get(p.clipId)?.look, url: mediaUrl(project.id, project.sources.find((s) => s.id === p.sourceId)!.file!) };
       at += p.end - p.start;
       return part;
     });
@@ -481,7 +482,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
                       return (
                         <video key={`${i}:${p.clipId}:${media.get(p.url)}`} ref={(el) => { beatVideos.current[i] = el; }} src={media.get(p.url)} muted playsInline preload="auto"
                           className="absolute inset-0 h-full w-full object-cover"
-                          style={{ opacity: i === curPart ? 1 : 0, transform: i === curPart ? `scale(${zoom})${p.flip ? ' scaleX(-1)' : ''}` : p.flip ? 'scaleX(-1)' : undefined }}
+                          style={{ opacity: i === curPart ? 1 : 0, filter: lookStyle(p)?.filter, transform: `${i === curPart ? `scale(${zoom}) ` : ''}${lookStyle(p)?.transform ?? ''}` || undefined }}
                           onLoadedMetadata={(e) => { e.currentTarget.currentTime = i === curPartRef.current ? p.start + Math.max(0, tRef.current - p.at) : p.start; }} />
                       );
                     })

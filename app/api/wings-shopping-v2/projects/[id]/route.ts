@@ -9,6 +9,7 @@ import { wrapLine } from '@/lib/wings-shopping-v2/ai/schemas';
 import type { Beat, Clip, FxSettings, PlatformCopy, PlatformCopyEntry, PublishSettings, ReviewInfo, SsulSettings, TravelInfo } from '@/lib/wings-shopping-v2/types';
 import { isMosaicMode, isStoryMode, MAX_PICKS, type MosaicMode } from '@/lib/wings-shopping-v2/types';
 import { splitClip, trimClip } from '@/lib/wings-shopping-v2/clip-edit';
+import { autoLooks, isLookColor, type ClipLook } from '@/lib/wings-shopping-v2/clip-look';
 import { AFFILIATES } from '@/lib/wings-shopping-v2/publish/disclosure';
 import { getLang } from '@/lib/wings-shopping-v2/i18n/languages';
 import { fxSettings, mergeFx } from '@/lib/wings-shopping-v2/audio/settings';
@@ -44,6 +45,10 @@ type Patch = {
   voice?: { voiceId: string; speed: number };
   clipExcluded?: { clipId: string; excluded: boolean };
   clipFlip?: { clipId: string; flip: boolean };
+  /** 장면 느낌(색감·확대) 바꾸기. look 이 null 이면 원본으로 */
+  clipLook?: { clipId: string; look: ClipLook | null };
+  /** 중복 방지 한 번에: 'auto' 면 쓰는 장면마다 다르게, 'none' 이면 모두 원본으로 */
+  clipLooksAll?: 'auto' | 'none';
   /** 분할 컷 직접 자르기 (원본 기준 초) */
   clipTrim?: { clipId: string; start: number; end: number };
   /** 분할 컷을 at 초에서 둘로 나누기 */
@@ -189,6 +194,26 @@ export async function PATCH(req: Request, ctx: Ctx) {
       if (body.clipFlip && typeof body.clipFlip.flip === 'boolean') {
         const c = x.clips.find((y) => y.id === body.clipFlip!.clipId);
         if (c) { c.flip = body.clipFlip.flip; if (x.output) x.output.stale = true; }
+      }
+      if (body.clipLook) {
+        const c = x.clips.find((y) => y.id === body.clipLook!.clipId);
+        const l = body.clipLook.look;
+        const zoom = Number(l?.zoom ?? 1);
+        if (!c) bad = '장면을 찾을 수 없어요';
+        else if (l && ((l.color !== undefined && !isLookColor(l.color)) || !Number.isFinite(zoom) || zoom < 1 || zoom > 1.5)) bad = '장면 느낌 값이 올바르지 않아요';
+        else {
+          if (l && ((l.color && l.color !== 'none') || zoom > 1.001)) c.look = { color: l.color ?? 'none', zoom };
+          else delete c.look;
+          if (x.output) x.output.stale = true;
+        }
+      }
+      if (body.clipLooksAll === 'auto' || body.clipLooksAll === 'none') {
+        const looks = autoLooks(x.clips.filter((c) => !c.excluded).map((c) => c.id));
+        for (const c of x.clips) {
+          if (body.clipLooksAll === 'auto' && looks[c.id]) c.look = looks[c.id];
+          else delete c.look;
+        }
+        if (x.output) x.output.stale = true;
       }
       if (body.clipTrim || body.clipSplit) {
         const e = body.clipTrim ?? body.clipSplit!;

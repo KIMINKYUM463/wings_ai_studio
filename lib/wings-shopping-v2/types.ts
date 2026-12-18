@@ -1,3 +1,4 @@
+import type { ClipLook } from './clip-look';
 export type Stage = 'analyze' | 'search' | 'sources' | 'script' | 'tts' | 'clean' | 'render';
 
 export type JobStatus = {
@@ -65,6 +66,8 @@ export type Clip = {
   end: number;
   /** 좌우반전: 이 장면이 나오는 구간을 미리보기·완성 영상에서 뒤집는다 */
   flip?: boolean;
+  /** 장면 느낌(색감·확대) — 원본과 똑같아 보이지 않게 (중복 방지) */
+  look?: ClipLook;
   description: string;
   shotType: string;
   hasBurnedText: boolean;

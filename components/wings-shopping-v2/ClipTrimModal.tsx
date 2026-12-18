@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { flipStyle, mediaUrl, patchProject } from '@/lib/wings-shopping-v2/client';
 import { innerCuts, MIN_CLIP_LEN } from '@/lib/wings-shopping-v2/clip-edit';
+import { LOOK_COLORS, LOOK_COLOR_LABEL, LOOK_ZOOMS, type ClipLook } from '@/lib/wings-shopping-v2/clip-look';
 import type { Clip, Project } from '@/lib/wings-shopping-v2/types';
 
 /** 막대에 장면 앞뒤로 더 보여 주는 길이(초): 조금 늘리는 것도 가능하게 */
@@ -23,6 +24,7 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
   const [playing, setPlaying] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [look, setLook] = useState<ClipLook>(clip.look ?? {});
   const video = useRef<HTMLVideoElement>(null);
   const range = useRef({ start, end });
   range.current = { start, end };
@@ -61,6 +63,16 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
       setBusy(false);
     }
   };
+  /** 장면 느낌은 누르는 즉시 저장 (창은 그대로) */
+  const applyLook = async (next: ClipLook) => {
+    setLook(next);
+    setError(null);
+    try {
+      onSaved(await patchProject(project.id, { clipLook: { clipId: clip.id, look: next } }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
   const pct = (x: number) => `${((x - lo) / (hi - lo)) * 100}%`;
   const len = end - start;
   const canSplit = t - start >= MIN_CLIP_LEN && end - t >= MIN_CLIP_LEN;
@@ -74,7 +86,7 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
         className="flex max-h-[92vh] w-full max-w-[760px] flex-col overflow-hidden rounded-3xl bg-panel shadow-2xl md:flex-row">
         <div className="relative grid shrink-0 place-items-center bg-[#0e1016] md:w-[300px]">
           <video ref={video} src={mediaUrl(project.id, source.file)} autoPlay muted playsInline
-            className="max-h-[52vh] w-full object-contain md:max-h-[80vh]" style={flipStyle(clip)}
+            className="max-h-[52vh] w-full object-contain md:max-h-[80vh]" style={flipStyle({ flip: clip.flip, look })}
             onLoadedMetadata={(e) => { e.currentTarget.currentTime = clip.start; }} onTimeUpdate={onTime} onClick={toggle} />
           <button type="button" onClick={toggle} className="absolute bottom-3 left-3 rounded-full bg-black/70 px-3 py-1.5 text-xs font-bold text-white">
             {playing ? '일시정지' : '재생'}
@@ -84,8 +96,8 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
 
         <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto p-6">
           <div>
-            <h2 id="clip-trim-title" className="text-xl font-bold text-text">장면 자르기</h2>
-            <p className="mt-1 text-sm text-muted">쓰고 싶은 부분만 남기세요. 남긴 부분만 영상에 들어가요.</p>
+            <h2 id="clip-trim-title" className="text-xl font-bold text-text">장면 편집</h2>
+            <p className="mt-1 text-sm text-muted">쓰고 싶은 부분만 남기고, 색감·확대로 장면 느낌을 바꿀 수 있어요.</p>
           </div>
 
           {/* 장면 구간 막대: 파란 부분이 쓰는 구간, 세로선이 지금 위치 */}
@@ -120,6 +132,23 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
             장면 길이 <b className="tabular-nums">{f1(clip.end - clip.start)}초</b>
             {changed && <> → <b className="tabular-nums text-[var(--amber)]">{f1(len)}초</b></>}
           </p>
+
+          <div className="rounded-2xl border border-line p-4">
+            <p className="text-sm font-semibold text-text">장면 느낌 <span className="font-normal text-muted">· 원본과 똑같아 보이지 않게 (중복 방지)</span></p>
+            <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="색감">
+              {LOOK_COLORS.map((c) => (
+                <button key={c} type="button" aria-pressed={(look.color ?? 'none') === c} onClick={() => void applyLook({ ...look, color: c })}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition ${(look.color ?? 'none') === c ? 'bg-[var(--amber)] text-white' : 'border border-line text-muted hover:text-text'}`}>{LOOK_COLOR_LABEL[c]}</button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="확대">
+              <span className="mr-1 text-xs text-muted">확대</span>
+              {LOOK_ZOOMS.map((z) => (
+                <button key={z} type="button" aria-pressed={Math.abs((look.zoom ?? 1) - z) < 0.001} onClick={() => void applyLook({ ...look, zoom: z })}
+                  className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums transition ${Math.abs((look.zoom ?? 1) - z) < 0.001 ? 'bg-[var(--amber)] text-white' : 'border border-line text-muted hover:text-text'}`}>{z === 1 ? '원본' : `${Math.round(z * 100)}%`}</button>
+              ))}
+            </div>
+          </div>
 
           {hidden.length > 0 && (
             <div className="rounded-2xl bg-[#e5484d]/10 p-4">

@@ -9,7 +9,7 @@ import { LocalizeSchema, applyLocalization, cloneProjectFiles, localizePrompt, r
 import type { Clip, MosaicMode, Project, Source, Stage } from './types';
 import { detectPlatform, download, normalizeYoutubeUrl } from './media/ytdlp';
 import {
-  applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, ensureBrowserPlayable, extractFrame, mux, probeDuration, probeFootage, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
+  applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, ensureBrowserPlayable, extractFrame, mux, OUT_H, OUT_W, probeDuration, probeFootage, probeSize, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
 } from './media/ffmpeg';
 import { punchZoomWindows , motionExtras, transitionZoomWindows } from './motion/ass';
 import { analyzeItem, analyzeReference, analyzeReferenceYoutube, describeClips, detectContentBox, detectTextBoxes, generateJson, writeScript, writeSsulScript } from './ai/gemini';
@@ -57,6 +57,7 @@ import { remixScriptTemplatePrompt } from '@/lib/shotform-remix-script-templates
 import { synthesizeChosenLine } from '@/lib/shotform-remix-chosen-tts';
 import { ttsProviderFromVoiceId } from '@/lib/shotform-tts-providers';
 import { removeChineseSubtitlesFromLocalFile } from '@/lib/shotform-vmake-client';
+import { hasLook, lookFilter } from './clip-look';
 import { coveringPatch, planBeatParts, switchTimesOf, type Footage } from './beat-plan';
 import { fillTextInPiece } from './media/text-fill';
 import { VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS } from '@/lib/shotform-vmake-subtitle-removal';
@@ -608,7 +609,7 @@ export function cleanKey(p: Project): string {
   const data = {
     mode, size,
     sources: p.sources.map((x) => [x.id, x.file, x.status, x.duration, x.contentBox]),
-    clips: p.clips.map((c) => [c.id, c.sourceId, c.start, c.end, !!c.excluded, mode === 'v2' ? c.textBoxes : null, !!c.flip]),
+    clips: p.clips.map((c) => [c.id, c.sourceId, c.start, c.end, !!c.excluded, mode === 'v2' ? c.textBoxes : null, !!c.flip, ...(hasLook(c.look) ? [c.look] : [])]),
     tts: (p.script?.beats ?? []).map((bt) => [bt.tts?.file, bt.tts?.textHash]),
     // 문장마다 고른 장면 (문장별로 잘라 쓰므로 장면을 바꾸면 다시 만들어야 함)
     beatClips: (p.script?.beats ?? []).map((bt) => (bt.clipOffset ? `${bt.clipId}@${bt.clipOffset}` : bt.clipId ?? '')),
@@ -698,6 +699,13 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
   beats.forEach((_, i) => { if (!parts.some((x) => x.beat === i)) throw new Error(`${i + 1}번 문장의 원본 영상 파일이 없습니다`); });
   const partDurations = parts.map(pieceOutputDuration);
   const flipOf = (k: number) => !!clips.get(parts[k]!.clipId)?.flip;
+  const lookOf = (k: number, w: number, h: number) => lookFilter(clips.get(parts[k]!.clipId)?.look, w, h);
+  /** 이미 9:16 로 만든 영상에서 자를 때: 좌우반전 + 장면 느낌 */
+  const cutVf = async (k: number, file: string) => {
+    const look = hasLook(clips.get(parts[k]!.clipId)?.look) ? await probeSize(file).then(({ width, height }) => lookOf(k, width, height)) : '';
+    const vf = [...(flipOf(k) ? ['hflip'] : []), ...(look ? [look] : [])].join(',');
+    return vf ? ['-vf', vf] : [];
+  };
 
   // 장면이 바뀌는 시각 (같은 원본에서 이어지는 곳은 제외) — 전환 효과음·모션용
   const switchTimes = switchTimesOf(parts);
@@ -759,6 +767,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
           flipRanges: flipOf(k)
             ? [[piece.start, piece.end] as [number, number]]
             : [],
+          look: lookOf(k, (pieceSize ?? { w: OUT_W }).w, (pieceSize ?? { h: OUT_H }).h) || undefined,
         },
       );
       if (erased) await fs.rm(`${x.out}.erased.mp4`, { force: true });
@@ -847,10 +856,9 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       if (patched) {
         // 추가로 지운 조각에서 그대로 잘라 쓴다
         const out = path.join(work, `beat_${String(i).padStart(3, '0')}.mp4`);
-        const flip = flipOf(i);
         await runFfmpeg([
           '-y', '-ss', patched.at.toFixed(3), '-i', path.resolve(patched.file),
-          '-frames:v', String(frames[i]), '-an', ...(flip ? ['-vf', 'hflip'] : []), '-r', String(fps),
+          '-frames:v', String(frames[i]), '-an', ...(await cutVf(i, patched.file)), '-r', String(fps),
           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(out),
         ]);
         cuts.push(out);
@@ -864,6 +872,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         // 글자 없는 장면이나 키가 없어 못 지운 장면: 원본에서 잘라 쓰고, 글자 자리가 있으면 무료 모자이크로 가린다
         await renderPiece(rel(id, src.file), bp, out, frames[i]!, [], undefined, src.contentBox, undefined, {
           fps, timedMasks: timedMasksForPiece(p.clips, bp), flipRanges: flip ? [[bp.start, bp.end]] : [],
+          look: lookOf(i, OUT_W, OUT_H) || undefined,
         });
         cuts.push(out);
         follow += d;
@@ -875,7 +884,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       const fast = Math.max(0, m - 1.5);
       await runFfmpeg([
         '-y', '-ss', fast.toFixed(3), '-i', path.resolve(master!), '-ss', (m - fast).toFixed(3),
-        '-frames:v', String(frames[i]), '-an', ...(flip ? ['-vf', 'hflip'] : []), '-r', String(fps),
+        '-frames:v', String(frames[i]), '-an', ...(await cutVf(i, master!)), '-r', String(fps),
         '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(out),
       ]);
       cuts.push(out);

@@ -2,12 +2,13 @@
 import '@/lib/wings-shopping-v2/browser-keys';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Project, Stage } from './types';
+import { lookStyle, type ClipLook } from './clip-look';
 
 export const mediaUrl = (id: string, rel: string) => `/api/wings-shopping-v2/media/${id}/${rel}`;
 export const frameUrl = (id: string, clipId: string) => mediaUrl(id, `frames/${clipId}.jpg`);
 /** 좌우반전한 장면이면 미리보기도 뒤집는다 (CSS) */
-export const flipStyle = (clip?: { flip?: boolean } | null): React.CSSProperties | undefined =>
-  clip?.flip ? { transform: 'scaleX(-1)' } : undefined;
+/** 미리보기 화면에 좌우반전·장면 느낌(색감·확대)을 입힌다 */
+export const flipStyle = (clip?: { flip?: boolean; look?: ClipLook } | null): React.CSSProperties | undefined => lookStyle(clip);
 export const proxied = (url?: string, page?: string) =>
   url ? `/api/wings-shopping-v2/image-proxy?url=${encodeURIComponent(url)}${page ? `&page=${encodeURIComponent(page)}` : ''}` : undefined;
 /** 검색 결과 썸네일: 검색 때 저장해 둔 파일 → 없으면 서버가 대신 받아 준다 (만료되면 영상 주소로 새로 구함) */
