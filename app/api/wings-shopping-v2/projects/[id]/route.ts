@@ -236,7 +236,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
       if (body.clipExcluded) {
         const c = x.clips.find((y) => y.id === body.clipExcluded!.clipId);
-        if (c) c.excluded = body.clipExcluded.excluded;
+        if (c) { c.excluded = body.clipExcluded.excluded; c.autoOut = undefined; }
       }
       if (x.script && body.headcopy) x.script.headcopy = [body.headcopy[0] ?? '', body.headcopy[1] ?? ''];
       if (body.beats) {

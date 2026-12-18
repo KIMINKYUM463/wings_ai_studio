@@ -247,7 +247,7 @@ function ClipCard({ clip, inner, projectId, mosaic, file, flip, onToggle, onFlip
           <span className="absolute bottom-1.5 left-1.5 rounded-md bg-[#e5484d] px-1.5 py-0.5 text-[10px] font-bold text-white" title="이 장면 안에서 화면이 바뀌어요. 자르기에서 나눌 수 있어요">화면 바뀜 {inner}</span>
         )}
         <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">{(clip.end - clip.start).toFixed(1)}s</span>
-        {out && <span className="absolute inset-0 grid place-items-center"><span className="rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">뺀 장면</span></span>}
+        {out && <span className="absolute inset-0 grid place-items-center"><span className="rounded-full bg-black/70 px-3 py-1 text-center text-xs font-bold text-white">{clip.autoOut === 'text' ? '글자 많아 자동 제외' : clip.autoOut === 'product' ? '다른 상품 같아 제외' : '뺀 장면'}</span></span>}
       </button>
       <div className="mt-1.5">
         <p className={`line-clamp-2 text-[11px] leading-snug ${out ? 'text-[#b4b8c4] line-through' : 'text-muted'}`}>{clip.description.replace(/^\[.+?\]\s*/, '')}</p>

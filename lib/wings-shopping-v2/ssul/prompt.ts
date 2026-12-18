@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Analysis, Clip, ReviewInfo, TravelInfo } from '../types';
 import { MAX_LINE } from '../ai/schemas';
+import { CLAIM_RULES } from '../ai/prompts';
 import { PLAYBOOK, REVIEW_PLAYBOOK, TRAVEL_PLAYBOOK, getAngle, getStructure, getTone, type Playbook, type Structure } from './playbook';
 import { STORY_SCRIPT_TEMPLATES, isStoryScriptTemplateId } from '@/app/WingsAIStudioShotForm/story-shopping/story-script-catalog';
 import { hookFormulaPromptBlock } from '@/lib/shopping-hook-formulas';
@@ -168,6 +169,7 @@ ${pb.pacing.notes.map((n) => `- ${n}`).join('\n')}
 [규칙]
 해라: ${pb.rules.do.join(' / ')}
 하지 마라: ${pb.rules.dont.join(' / ')}
+${CLAIM_RULES}
 - 원본 영상·패턴 예시 문장을 그대로 베끼지 말 것. 확인되지 않은 수치·인물·사건을 사실처럼 지어내지 말고, 일반적인 표현(예: "후기가 많다")을 쓸 것.
 - ㄷㄷ, ㅋㅋ 같은 자음·모음 표현과 이모지는 대본(text)에 쓰지 마라 (음성으로 읽힘). comment에는 써도 된다.
 - text는 그대로 자막에 나온다. 숫자·순위·모델명·영문 브랜드는 표기대로 써라 (3위, V16, A9S, 2만 원). "삼위", "브이십육", "에이나인에스"처럼 소리 나는 대로 풀어 쓰지 마라.

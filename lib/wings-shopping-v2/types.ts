@@ -72,6 +72,10 @@ export type Clip = {
   shotType: string;
   hasBurnedText: boolean;
   quality: number;
+  /** 다른 상품·말만 하는 장면·제작 과정 (장면 분석 AI 판정) */
+  offProduct?: boolean;
+  /** 소스 받을 때 자동으로 뺀 이유: 글자가 너무 많음 / 다른 상품 */
+  autoOut?: 'text' | 'product';
   excluded?: boolean;
   /** Flow·Veo로 만든 AI 영상 */
   aiGenerated?: boolean;

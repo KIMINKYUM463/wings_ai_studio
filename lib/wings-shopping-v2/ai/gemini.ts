@@ -97,8 +97,9 @@ export async function analyzeReferenceYoutube(youtubeUrl: string): Promise<Analy
 export async function describeClips(
   file: string,
   clips: { id: string; start: number; end: number }[],
-): Promise<Pick<Clip, 'id' | 'description' | 'shotType' | 'hasBurnedText' | 'quality' | 'textBoxes'>[]> {
-  return generateJson(ClipDescSchema, describeClipsPrompt(clips), file);
+  product?: string,
+): Promise<Pick<Clip, 'id' | 'description' | 'shotType' | 'hasBurnedText' | 'quality' | 'textBoxes' | 'offProduct'>[]> {
+  return generateJson(ClipDescSchema, describeClipsPrompt(clips, product), file);
 }
 
 export async function writeScript(

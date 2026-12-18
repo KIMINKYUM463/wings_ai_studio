@@ -1,4 +1,4 @@
-import { lowTextPool, textArea } from './clip-text';
+import { autoOutReason, keepMinimum, lowTextPool, textArea } from './clip-text';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -246,7 +246,7 @@ export function runSources(id: string) {
     const todo = p.sources.filter((s) => (s.id !== REF_SOURCE_ID || refPicked) && (s.status !== 'ready' || !p.clips.some((c) => c.sourceId === s.id)));
     let done = 0;
     await pool(todo, 3, async (s) => {
-      const res = await processSource(id, s);
+      const res = await processSource(id, s, p.analysis?.productName);
       await updateProject(id, (x) => {
         const t = x.sources.find((y) => y.id === s.id);
         if (!t) return;
@@ -261,10 +261,12 @@ export function runSources(id: string) {
       done++;
       await progress(`영상 처리 중... (${done}/${todo.length})`, done / Math.max(1, todo.length));
     });
+    // 자동으로 뺀 장면이 많아 쓸 장면이 모자라면 덜 나쁜 것부터 되살린다 (모든 소스를 받은 뒤 한 번)
+    if (todo.length) await updateProject(id, (x) => keepMinimum(x.clips));
   });
 }
 
-async function processSource(id: string, s: Source): Promise<{ source: Partial<Source>; clips: Clip[] }> {
+async function processSource(id: string, s: Source, product?: string): Promise<{ source: Partial<Source>; clips: Clip[] }> {
   const relFile = s.file ?? `sources/${s.id}.mp4`;
   const file = rel(id, relFile);
   let duration = s.duration;
@@ -308,7 +310,7 @@ async function processSource(id: string, s: Source): Promise<{ source: Partial<S
     const base = cutsToClips(cuts, duration, s.id);
     let desc: Awaited<ReturnType<typeof describeClips>> = [];
     try {
-      desc = await describeClips(file, base);
+      desc = await describeClips(file, base, product);
     } catch (e) {
       console.error('describeClips', e);
     }
@@ -326,6 +328,12 @@ async function processSource(id: string, s: Source): Promise<{ source: Partial<S
       await extractFrame(file, (c.start + c.end) / 2, rel(id, 'frames', `${c.id}.jpg`)).catch(() => {});
     }
     await refineTextBoxes(id, file, clips);
+    // 글자 범벅·다른 상품 장면은 처음부터 빼 둔다 (장면 목록에서 다시 켤 수 있음)
+    for (const c of clips) {
+      c.offProduct = byId.get(c.id)?.offProduct;
+      c.autoOut = autoOutReason(c);
+      if (c.autoOut) c.excluded = true;
+    }
     const contentBox = await findContentBox(id, s.id, file, duration);
     return { source: { status: 'ready', file: relFile, duration, error: undefined, contentBox, cuts }, clips };
   } catch (e) {

@@ -26,13 +26,21 @@ export const ANALYZE_PROMPT = `너는 한국 쇼핑 숏폼(유튜브 쇼츠/릴�
 - scenes는 컷 전환 기준으로 영상 전체를 빈틈없이 덮어라. 시각은 초 단위 숫자(소수점 1자리).
 - 제품을 정확히 식별할 수 없으면 보이는 특징으로 가장 그럴듯한 일반명을 써라.`;
 
-export function describeClipsPrompt(clips: { id: string; start: number; end: number }[]): string {
+/** 썰·리믹스 대본 공통: 확인 안 된 효능·인기 주장 금지 (테스트에서 '미녹시딜과 동등', '올영 1위'를 지어냄) */
+export const CLAIM_RULES = `[광고 표현 규칙 — 반드시 지켜라]
+- 효능·치료 효과를 단정하지 마라: 탈모 방지·발모·치료·완치·살 빠짐·피부 재생, 의약품(미녹시딜 등)과 비교, "임상으로 입증", "모근까지 침투" 금지. "~용으로 나온", "~하는 분들이 많이 찾는"처럼 말해라.
+- 판매 순위·1위·판매량·가격은 레퍼런스 영상 정보에 있는 것만 써라. 없으면 "후기가 많다", "인기가 많다" 같은 일반 표현으로.
+- 누가 발명했는지(일본 주부, 독일 천재 등)는 레퍼런스에 나온 그대로만 쓰고 새로 지어내지 마라.`;
+
+export function describeClipsPrompt(clips: { id: string; start: number; end: number }[], product?: string): string {
   return `첨부 영상의 아래 구간들을 각각 보고 JSON 배열만 출력해라.
 구간: ${JSON.stringify(clips.map((c) => ({ id: c.id, start: c.start, end: c.end })))}
 
 각 항목 형식:
-{ "id": "구간 id", "description": "[샷 종류] 무엇이 보이는지 한 문장", "shotType": "클로즈업|착용|사용|인물|언박싱|텍스트화면|기타", "hasBurnedText": 화면에 자막·글자가 크게 박혀 있으면 true, "quality": 1~5 (쇼핑 쇼츠 소재로서 쓸모, 흔들림/저화질/무관한 장면은 낮게), "textBoxes": [[ymin, xmin, ymax, xmax], ...] }
-
+{ "id": "구간 id", "description": "[샷 종류] 무엇이 보이는지 한 문장", "shotType": "클로즈업|착용|사용|인물|언박싱|텍스트화면|기타", "hasBurnedText": 화면에 자막·글자가 크게 박혀 있으면 true, "quality": 1~5 (쇼핑 쇼츠 소재로서 쓸모, 흔들림/저화질/무관한 장면은 낮게), "textBoxes": [[ymin, xmin, ymax, xmax], ...]${product ? ', "offProduct": true 또는 false' : ''} }
+${product ? `
+offProduct 규칙: 상품은 "${product}" 이다. 그 구간에 이 상품(같은 종류)이 안 보이고 다른 상품이 나오거나, 상품 없이 사람이 말만 하거나, 상품을 직접 만드는 과정(재봉·DIY·공장)이면 true. 이 상품을 쓰거나 보여주는 장면이면 false.
+` : ''}
 textBoxes 규칙:
 - 그 구간에서 화면 위에 덧입힌 자막·문구·워터마크·채널 로고·계정 아이디·QR 코드의 위치. 제품 자체에 인쇄된 글자(포장, 로고)는 넣지 마라.
 - 좌표는 영상 프레임 기준 0~1000 정수, [위, 왼쪽, 아래, 오른쪽] 순서. 구간 동안 글자가 지나가는 영역 전체를 덮게 넉넉히.
@@ -77,6 +85,8 @@ ${JSON.stringify(lib)}
 ${hookFormulaPromptBlock()}
 
 - 레퍼런스 문장을 그대로 베끼지 말고 구조와 정보만 살려 새로 써라.
+
+${CLAIM_RULES}
 ${structure ? `\n${structure}\n` : ""}
 - 각 비트의 clipId는 그 문장 내용과 화면이 가장 잘 맞는 클립. 같은 클립을 연속으로 쓰지 말고, 가능하면 클립을 고르게 써라.
 - text:true(화면 글자 박힘) 클립과 q가 낮은 클립은 되도록 피하라.

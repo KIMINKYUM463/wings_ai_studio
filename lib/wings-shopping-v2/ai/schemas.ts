@@ -25,6 +25,7 @@ export const ClipDescSchema = z.array(z.object({
   hasBurnedText: z.boolean().default(false),
   quality: z.number().min(1).max(5).default(3),
   textBoxes: z.array(z.array(z.number()).length(4)).default([]),
+  offProduct: z.boolean().optional(),
 }));
 
 export const ScriptSchema = z.object({
