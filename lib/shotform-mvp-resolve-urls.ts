@@ -216,6 +216,7 @@ function extractXhsVideoUrlFromHtml(html: string, noteId: string): string | null
     let score = 0
     if (u.includes("master")) score += 6
     if (u.includes(".mp4")) score += 5
+    if (u.includes("1080")) score += 4
     if (u.includes("720")) score += 3
     return { u, score }
   })

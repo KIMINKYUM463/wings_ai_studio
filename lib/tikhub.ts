@@ -5,6 +5,7 @@
  */
 
 import type { SerpVideoRow } from "@/lib/serpapi-product-search"
+import { bestBitRates } from "@/lib/wings-shopping-v2/search/bit-rate"
 
 const BASE = "https://api.tikhub.io"
 
@@ -173,12 +174,18 @@ export function extractXhsRows(res: unknown): SerpVideoRow[] {
   return [...out.values()]
 }
 
-/** 抖音·TikTok 상세 응답에서 워터마크 없는 재생 주소 */
+/**
+ * 抖音·TikTok 상세 응답에서 워터마크 없는 재생 주소.
+ * 화질: bit_rate 목록(1080p 등)의 가장 큰 H.264 → play_addr_h264 → play_addr 순서.
+ * play_addr 는 720p 이하 H.265 인 경우가 많아 흐리고, 브라우저에서 검게 나오기도 한다.
+ */
 export function findPlayUrl(res: unknown): string | undefined {
   let found: string | undefined
   walk(res, (o) => {
     if (found) return true
-    const u = firstUrl(o.play_addr) ?? firstUrl(o.play_addr_h264)
+    if (!o.play_addr && !o.play_addr_h264) return
+    const best = bestBitRates(o.bit_rate).map(firstUrl).find(Boolean)
+    const u = best ?? firstUrl(o.play_addr_h264) ?? firstUrl(o.play_addr)
     if (u) {
       found = u
       return true
@@ -228,8 +235,8 @@ export function extractYoutubeShortRows(res: unknown): SerpVideoRow[] {
   return [...out.values()]
 }
 
-/** 리믹스는 원본 소리를 쓰지 않으므로 영상 전용 H.264 mp4 를 우선 (720p → 1080p → 480p → 합본 360p) */
-const YOUTUBE_ITAG_PREFERENCE = ["136", "137", "135", "22", "18"]
+/** 리믹스는 원본 소리를 쓰지 않으므로 영상 전용 H.264 mp4 를 우선 (1080p → 720p → 480p → 합본 360p) */
+const YOUTUBE_ITAG_PREFERENCE = ["137", "136", "135", "22", "18"]
 
 function pickYoutubeStream(res: unknown): { videoUrl: string; durationSec: number | null } | null {
   const byItag = new Map<string, string>()

@@ -583,9 +583,9 @@ function mapSocialdataxXhsItem(raw: unknown): SerpVideoRow | null {
     pickStr(o, [
       "video_url",
       "videoUrl",
+      "video_master_url",
       "video_play_url",
       "video_play_url_720",
-      "video_master_url",
       "video_addr",
       "media_url",
       "play_url",
