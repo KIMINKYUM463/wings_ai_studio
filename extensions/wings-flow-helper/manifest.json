@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "윙즈 Flow 도우미",
-  "version": "0.1.0",
-  "description": "윙즈 AI 쇼핑 숏폼 장면을 Google Flow에 넣고, 완성된 영상을 다시 윙즈로 보내는 사용자 보조 도구입니다.",
+  "version": "0.2.0",
+  "description": "윙즈 숏폼 사진·장면을 Google Flow에 넣고, 완성된 그림과 영상을 다시 윙즈로 보내는 사용자 보조 도구입니다.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -23,6 +23,8 @@
   "host_permissions": [
     "https://labs.google/*",
     "http://localhost:3000/*",
+    "https://wingsaistudio.com/*",
+    "https://www.wingsaistudio.com/*",
     "https://wingsedit.vercel.app/*"
   ],
   "background": {
@@ -35,7 +37,7 @@
       "run_at": "document_idle"
     },
     {
-      "matches": ["http://localhost:3000/*", "https://wingsedit.vercel.app/*"],
+      "matches": ["http://localhost:3000/*", "https://wingsaistudio.com/*", "https://www.wingsaistudio.com/*", "https://wingsedit.vercel.app/*"],
       "js": ["content-app.js"],
       "run_at": "document_start"
     }

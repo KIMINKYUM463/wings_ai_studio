@@ -1,6 +1,6 @@
 // 윙즈 앱 페이지 ↔ 확장 다리 (window.postMessage)
 // app→ext: {source:'wings-app', type:'ping'|'flow-job', job}
-// ext→app: {source:'wings-flow-helper', type:'hello'|'job-accepted'|'job-error'|'video-result', ...}
+// ext→app: {source:'wings-flow-helper', type:'hello'|'job-accepted'|'job-error'|'video-result'|'image-result', ...}
 ;(function () {
   const OUT = "wings-flow-helper"
   const post = (data, transfer) => window.postMessage({ source: OUT, ...data }, window.location.origin, transfer || [])
@@ -24,7 +24,7 @@
     }
   })
 
-  // 영상은 base64 조각으로 들어온다 → 모아서 ArrayBuffer 로 앱에 넘긴다(transfer)
+  // 영상·그림은 base64 조각으로 들어온다 → 모아서 ArrayBuffer 로 앱에 넘긴다(transfer)
   const pending = new Map()
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type !== "video-chunk") return
@@ -40,7 +40,7 @@
       const bytes = new Uint8Array(bin.length)
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
       post(
-        { type: "video-result", jobId: msg.jobId, sceneIndex: msg.sceneIndex, mime: msg.mime || "video/mp4", videoBuffer: bytes.buffer },
+        { type: String(msg.mime).startsWith("image/") ? "image-result" : "video-result", jobId: msg.jobId, sceneIndex: msg.sceneIndex, mime: msg.mime || "video/mp4", videoBuffer: bytes.buffer },
         [bytes.buffer]
       )
     }

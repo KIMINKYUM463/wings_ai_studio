@@ -91,6 +91,10 @@ export type TravelPhoto = {
   clipVersion?: number
   /** AI 영상에서 직접 확인해 볼 곳. 영상은 그대로 씀 */
   clipNote?: string
+  /** AI 로 새로 그린 세로 그림. 사용자가 원본과 비교해 고르기 전 */
+  redraw?: Blob
+  /** 새로 그린 그림을 쓰는 중이면 원래 사진과 그때의 자리 */
+  original?: Pick<TravelPhoto, "blob" | "focusX" | "focusY" | "focusByUser">
 }
 
 export type TravelInfo = {
@@ -318,6 +322,8 @@ export type TravelProject = {
   sourceId?: string
   /** AI 영상에 사람(커플·가족·손) 등장 연출 허용 */
   animatePeople?: boolean
+  /** AI 영상을 1080p 로 (Replicate 요금 2배) */
+  clip1080?: boolean
   /** 썸네일 스튜디오에서 만든 그림과, 다시 열어 고칠 때 쓰는 편집 상태 */
   thumb?: { image: Blob; design: MvpThumbnailDesign; photoId?: string }
   /** 마지막 장면 안내 문구. ?? 자리에 댓글 키워드가 들어감. "" = 안 띄움, 없으면 기본 안내 */

@@ -166,33 +166,38 @@
     baseline = new WeakSet(document.querySelectorAll("video"))
   }
 
+  const fileSrc = (el) => (el.tagName === "IMG" ? el.currentSrc || el.src : videoSrc(el))
+
+  /** 영상 또는 그림을 앱으로 */
   async function sendVideo(video, btn) {
     if (stopIfChallenge()) return
+    const kind = video.tagName === "IMG" ? "image" : "video"
     const { activeJob } = await chrome.storage.local.get("activeJob")
     if (!activeJob) return log("윙즈 앱에서 먼저 'Flow 확장으로 보내기'를 눌러 주세요.")
-    const src = videoSrc(video)
-    if (!src) return log("영상 주소가 아직 없어요. 재생이 준비된 뒤 다시 눌러 주세요.")
+    if ((activeJob.kind || "video") !== kind) return log(kind === "image" ? "지금은 영상을 만드는 작업이에요." : "지금은 그림을 그리는 작업이에요.")
+    const src = fileSrc(video)
+    if (!src) return log("파일 주소가 아직 없어요. 재생이 준비된 뒤 다시 눌러 주세요.")
     if (btn) btn.textContent = "보내는 중…"
     try {
       let res = await fetch(src).catch(() => null)
       if (!res || !res.ok) res = await fetch(src, { credentials: "include" })
-      if (!res.ok) throw new Error(`영상 받기 실패 (${res.status})`)
+      if (!res.ok) throw new Error(`파일 받기 실패 (${res.status})`)
       const blob = await res.blob()
       const bytes = new Uint8Array(await blob.arrayBuffer())
       const total = Math.max(1, Math.ceil(bytes.length / CHUNK))
-      log(`장면 ${activeJob.sceneIndex + 1}로 영상 보내는 중 (${(bytes.length / 1048576).toFixed(1)}MB)`)
+      log(`장면 ${activeJob.sceneIndex + 1}로 보내는 중 (${(bytes.length / 1048576).toFixed(1)}MB)`)
       for (let i = 0; i < total; i++) {
         const part = bytes.subarray(i * CHUNK, (i + 1) * CHUNK)
         let bin = ""
         for (let j = 0; j < part.length; j += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(j, j + 0x8000))
-        const r = await chrome.runtime.sendMessage({ type: "video-chunk", jobId: activeJob.jobId, index: i, total, mime: blob.type || "video/mp4", b64: btoa(bin) })
+        const r = await chrome.runtime.sendMessage({ type: "video-chunk", jobId: activeJob.jobId, index: i, total, mime: blob.type.startsWith(`${kind}/`) ? blob.type : kind === "image" ? "image/png" : "video/mp4", b64: btoa(bin) })
         if (r && r.ok === false) throw new Error(r.error)
       }
       sent.add(video)
       if (btn) btn.textContent = "보냄 ✓"
     } catch (err) {
       if (btn) btn.textContent = "윙즈로 보내기"
-      log(`보내기 실패: ${err?.message || err}. 영상을 내려받아 앱에서 '영상 올리기'로 올려 주세요.`)
+      log(`보내기 실패: ${err?.message || err}. Flow에서 내려받아 앱에서 직접 올려 주세요.`)
     }
   }
 
@@ -233,13 +238,31 @@
     }
   }
 
+  // 그림 작업일 때만, 결과로 보이는 큰 세로 그림에 버튼을 붙인다
+  let jobKind = "video"
+  const setKind = (job) => {
+    jobKind = job?.kind || "video"
+    scan()
+  }
+  const isResultImage = (img) => img.naturalWidth >= 500 && img.naturalHeight >= img.naturalWidth * 1.5
+
   const scan = () => {
     document.querySelectorAll("video").forEach(decorate)
+    if (jobKind === "image") {
+      for (const img of document.querySelectorAll("img")) {
+        if (isResultImage(img)) decorate(img)
+        else if (!img.complete) img.addEventListener("load", scan, { once: true })
+      }
+    }
     clearTimeout(autoTimer)
     autoTimer = setTimeout(() => void maybeAutoSend(), 4000) // 결과가 다 붙을 때까지 잠깐 기다린다
   }
   new MutationObserver(scan).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] })
   scan()
+  chrome.storage.local.get("activeJob").then(({ activeJob }) => setKind(activeJob))
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.activeJob) setKind(changes.activeJob.newValue)
+  })
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const run = async () => {
@@ -250,7 +273,7 @@
         const img = await attachImage(msg.job).catch((e) => (log(`이미지 첨부 실패: ${e.message}`), false))
         await sleep(400)
         const prompt = msg.job.prompt ? fillPrompt(msg.job.prompt) : false
-        log("Flow 설정에서 세로(9:16)인지 확인한 뒤 '생성 시작'을 눌러 주세요.")
+        log(`Flow 설정에서 ${msg.job.kind === "image" ? "이미지" : "영상"} · 세로(9:16)인지 확인한 뒤 '생성 시작'을 눌러 주세요.`)
         return { ok: true, img, prompt }
       }
       if (msg?.type === "generate") {

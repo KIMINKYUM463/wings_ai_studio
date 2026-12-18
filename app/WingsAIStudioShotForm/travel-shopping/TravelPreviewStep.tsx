@@ -231,7 +231,7 @@ export function TravelPreviewStep({
   useEffect(() => {
     let alive = true;
     let loaded: Map<string, ImageBitmap> | null = null;
-    void loadTravelImages(photosRef.current).then((map) => {
+    void loadTravelImages(photosRef.current, project.lite).then((map) => {
       if (alive) {
         loaded = map;
         setImages(map);

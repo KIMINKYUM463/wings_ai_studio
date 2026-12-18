@@ -43,6 +43,7 @@ async function handleJob(job, sender) {
   const activeJob = {
     jobId: job.jobId,
     sceneIndex: job.sceneIndex,
+    kind: job.kind === "image" ? "image" : "video",
     imageDataUrl: typeof job.imageDataUrl === "string" ? job.imageDataUrl : "",
     imageUrl: typeof job.imageUrl === "string" ? job.imageUrl : "",
     prompt: typeof job.prompt === "string" ? job.prompt : "",
@@ -77,7 +78,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         return { ok: true }
       case "video-chunk": {
         const res = await relayToApp(msg)
-        if (msg.index === msg.total - 1) await log("윙즈로 영상을 보냈어요.")
+        if (msg.index === msg.total - 1) await log("윙즈로 결과를 보냈어요.")
         return res || { ok: true }
       }
       default:

@@ -26,7 +26,7 @@ export function TravelTemplateStep({ project, update, onNext }: TravelStepProps)
   useEffect(() => {
     let off = false;
     let loaded: TravelFrameInput["images"] | null = null;
-    void loadTravelImages(project.photos).then((map) => {
+    void loadTravelImages(project.photos, project.lite).then((map) => {
       if (off) return map.forEach((b) => b.close());
       loaded = map;
       setImages(map);

@@ -85,6 +85,7 @@ export function useTravelClips(
         },
         Boolean(project.animatePeople),
         extraById,
+        Boolean(project.clip1080),
       );
       if (failed.length) setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
     } catch (e) {

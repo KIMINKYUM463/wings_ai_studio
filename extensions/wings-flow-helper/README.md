@@ -23,6 +23,13 @@ Flow에서 완성된 영상을 다시 그 장면으로 보내 주는 확장입�
 5. 결과 영상 왼쪽 위 **윙즈로 보내기** → 앱의 해당 장면에 영상이 붙고 저장소에 업로드됩니다
    - 패널의 **완성되면 자동으로 보내기**를 켜면, 새 결과가 정확히 1개일 때 자동으로 보냅니다
 
+### 여행 숏폼 사진 다시 그리기
+
+1. 여행 숏폼 → 사진 단계 → **AI로 고화질 다시 그리기** → **Flow로 그리기**
+2. 패널의 **Flow에 넣기** → Flow에서 이미지 · 9:16 확인 → 생성
+3. 완성된 그림 왼쪽 위 **윙즈로 보내기** → 앱에서 원본과 비교해 고르기
+   - 보낸 그림이 1080보다 작으면 Flow에서 2K로 내려받아 앱의 **결과 올리기**로 넣으세요.
+
 ## 자동 넣기가 안 될 때
 
 Flow 화면 구조는 자주 바뀌어서 이미지/프롬프트 자동 입력이 실패할 수 있습니다.
@@ -31,10 +38,10 @@ Flow 화면 구조는 자주 바뀌어서 이미지/프롬프트 자동 입력�
 
 ## 지원 주소
 
-- 앱: `http://localhost:3000`, `https://wingsedit.vercel.app`
+- 앱: `http://localhost:3000`, `https://wingsaistudio.com`, `https://wingsedit.vercel.app`
 - Flow: `https://labs.google/fx/*`
 
 ## 메시지 규격 (window.postMessage)
 
-- 앱 → 확장: `{ source: "wings-app", type: "ping" }`, `{ source: "wings-app", type: "flow-job", job: { jobId, sceneIndex, imageDataUrl | imageUrl, prompt, aspect: "9:16" } }`
-- 확장 → 앱: `{ source: "wings-flow-helper", type: "hello" | "job-accepted" | "job-error" | "video-result", jobId, sceneIndex, mime, videoBuffer(ArrayBuffer) }`
+- 앱 → 확장: `{ source: "wings-app", type: "ping" }`, `{ source: "wings-app", type: "flow-job", job: { jobId, sceneIndex, kind?: "image" | "video", imageDataUrl | imageUrl, prompt, aspect: "9:16" } }`
+- 확장 → 앱: `{ source: "wings-flow-helper", type: "hello" | "job-accepted" | "job-error" | "video-result" | "image-result", jobId, sceneIndex, mime, videoBuffer(ArrayBuffer) }`

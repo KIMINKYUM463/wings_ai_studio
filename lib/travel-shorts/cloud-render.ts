@@ -1,6 +1,6 @@
 /** 여행쇼핑숏폼 클라우드 PC 고화질 렌더 (브라우저 쪽) — 파일을 GCS 에 올리고, 렌더를 맡기고, 끝나면 mp4 를 받음 */
 
-import { loadTravelImages, travelEnding, type TravelTimeline } from "@/lib/travel-shorts/render"
+import { loadTravelImages, smallPhotoPosters, travelEnding, type TravelTimeline } from "@/lib/travel-shorts/render"
 import {
   DEFAULT_TRAVEL_STYLE,
   type TravelProject,
@@ -59,15 +59,17 @@ export async function renderTravelInCloud(args: {
 }): Promise<Blob> {
   const { project, variant, timeline, firstFrame, onStatus, signal } = args
   const used = project.photos.filter((p) => variant.scenes.some((s) => s.photoId === p.id))
-  const bitmaps = await loadTravelImages(used)
+  const bitmaps = await loadTravelImages(used, project.lite)
   const photos: Array<{ id: string; url: string; videoUrl?: string; focusX?: number; focusY?: number; water?: { w: number; h: number; data: string }; depth?: { w: number; h: number; data: string } }> = []
   for (const [i, p] of used.entries()) {
     onStatus(`사진 올리는 중 ${i + 1}/${used.length}`, 0)
     const bmp = bitmaps.get(p.id)
     if (!bmp) throw new Error("사진을 읽지 못했어요")
+    // 짜 맞춘 작은 사진에는 원본 기준의 깊이·물 지도가 맞지 않음
+    const maps = !smallPhotoPosters.has(bmp)
     const url = await uploadToGcs(await bitmapToJpeg(bmp), `photo${i}`, "image/jpeg")
     const videoUrl = p.video ? await uploadToGcs(p.video, `clip${i}`, p.video.type || "video/mp4") : undefined
-    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}), ...(typeof p.focusX === "number" ? { focusX: p.focusX } : {}), ...(typeof p.focusY === "number" ? { focusY: p.focusY } : {}), ...(p.water?.w && !videoUrl && project.style?.fx === "cinema" ? { water: { w: p.water.w, h: p.water.h, data: toBase64(p.water.data) } } : {}), ...(p.depth && !videoUrl && !project.style?.flat ? { depth: { w: p.depth.w, h: p.depth.h, data: toBase64(p.depth.data) } } : {}) })
+    photos.push({ id: p.id, url, ...(videoUrl ? { videoUrl } : {}), ...(typeof p.focusX === "number" ? { focusX: p.focusX } : {}), ...(typeof p.focusY === "number" ? { focusY: p.focusY } : {}), ...(maps && p.water?.w && !videoUrl && project.style?.fx === "cinema" ? { water: { w: p.water.w, h: p.water.h, data: toBase64(p.water.data) } } : {}), ...(maps && p.depth && !videoUrl && !project.style?.flat ? { depth: { w: p.depth.w, h: p.depth.h, data: toBase64(p.depth.data) } } : {}) })
   }
   bitmaps.forEach((b) => b.close())
   onStatus("음성 올리는 중", 0)

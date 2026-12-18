@@ -125,7 +125,13 @@ export function patchTravelPhoto(project: TravelProject, photoId: string, patch:
 export function keepClips(next: TravelPhoto[], now: TravelPhoto[]): TravelPhoto[] {
   return next.map((p) => {
     const cur = now.find((x) => x.id === p.id)
-    return cur ? { ...p, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote } : p
+    if (!cur) return p
+    // 그동안 새로 그린 그림으로 바꿨으면 옛 사진으로 잡은 자리 대신 지금 것을 씀
+    const swapped =
+      cur.blob === p.blob
+        ? {}
+        : { blob: cur.blob, focusX: cur.focusX, focusY: cur.focusY, focusByUser: cur.focusByUser, depth: cur.depth, water: cur.water }
+    return { ...p, ...swapped, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redraw: cur.redraw, original: cur.original }
   })
 }
 
