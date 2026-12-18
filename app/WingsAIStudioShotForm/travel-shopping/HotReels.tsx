@@ -224,27 +224,28 @@ export function HotReels({
     void loadMeta();
   }, []);
 
-  // 설정에 TikHub 키를 넣어 둔 사용자는 화면을 열 때와 30분마다 알아서 모은다.
-  // 서버가 3시간에 한 번만 실제로 수집하므로(그 사이 요청은 건너뜀) 비용은 늘지 않는다.
+  // 설정에 TikHub 키를 넣어 둔 사용자가 이 여행 릴스 칸을 실제로 볼 때 한 번만 모은다 (반복 없음).
+  // 서버는 3시간 안에 이미 모았으면 TikHub 를 부르지 않고 건너뛰므로 그 사이엔 돈이 들지 않는다.
   useEffect(() => {
-    const auto = async () => {
-      const key = localStorage.getItem("shotform_tikhub_api_key")?.trim();
-      if (!key || document.hidden) return;
-      try {
-        const res = await fetch("/api/shotform/travel-shorts/reels", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-wings-tikhub-key": key },
-          body: JSON.stringify({ action: "collect" }),
-        });
-        const s = (await res.json().catch(() => ({}))) as { skipped?: boolean };
-        if (res.ok && !s.skipped) await load();
-      } catch {
-        /* 조용히 다음 차례에 다시 */
-      }
-    };
-    void auto();
-    const timer = window.setInterval(() => void auto(), 30 * 60_000);
-    return () => window.clearInterval(timer);
+    const el = box.current;
+    const key = localStorage.getItem("shotform_tikhub_api_key")?.trim();
+    if (!el || !key) return;
+    const seen = new IntersectionObserver(([e]) => {
+      if (!e?.isIntersecting) return;
+      seen.disconnect();
+      void fetch("/api/shotform/travel-shorts/reels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-wings-tikhub-key": key },
+        body: JSON.stringify({ action: "collect" }),
+      })
+        .then(async (res) => {
+          const d = (await res.json().catch(() => ({}))) as { skipped?: boolean };
+          if (res.ok && !d.skipped) await load();
+        })
+        .catch(() => undefined);
+    }, { threshold: 0.25 });
+    seen.observe(el);
+    return () => seen.disconnect();
   }, []);
 
   const collect = async () => {
