@@ -49,7 +49,9 @@ import {
   type TravelStepProps,
 } from "./travel-ui";
 import { TravelClipReview } from "./TravelClipReview";
+import { TravelRedrawPanel } from "./TravelRedrawPanel";
 import type { TravelClips } from "./use-travel-clips";
+import type { TravelRedraw } from "./use-travel-redraw";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
@@ -101,7 +103,8 @@ export function TravelPhotosStep({
   update,
   onNext,
   clips,
-}: TravelStepProps & { clips: TravelClips }) {
+  redraw,
+}: TravelStepProps & { clips: TravelClips; redraw?: TravelRedraw }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [scene, setScene] = useState<ArrangeState | null>(null);
   const busy = scene !== null;
@@ -244,7 +247,7 @@ export function TravelPhotosStep({
   const picked = photos.filter((p) => chosen.includes(p.id) && !p.video && !clips.working.includes(p.id));
 
   const makePicked = () => {
-    if (!window.confirm(`고른 사진 ${picked.length}장을 AI 영상으로 만들까요?`)) return;
+    if (!window.confirm(`고른 사진 ${picked.length}장을 AI 영상으로 만들까요?${project.clip1080 ? " (1080p, 요금 2배)" : ""}`)) return;
     setChosen([]);
     void clips.make(picked);
   };
@@ -276,7 +279,7 @@ export function TravelPhotosStep({
           </Button>
           <Button
             type="button"
-            disabled={busy || making > 0 || photos.length < 2}
+            disabled={busy || making > 0 || Boolean(redraw?.working.length) || photos.length < 2}
             onClick={() => void arrange()}
             className={btnInk}
           >
@@ -546,6 +549,15 @@ export function TravelPhotosStep({
         </div>
       )}
 
+      {photos.length && !scene && !project.lite && redraw ? (
+        <TravelRedrawPanel
+          photos={photos}
+          redraw={redraw}
+          clipping={clips.working}
+          onPatch={(id, patch) => update((p) => patchTravelPhoto(p, id, patch))}
+        />
+      ) : null}
+
       {photos.length && !scene && !project.lite ? (
         <section aria-labelledby="ai-clips" className={`mt-6 ${panelClass}`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -577,6 +589,20 @@ export function TravelPhotosStep({
               사람 등장 연출 (멀리 보이는 뒷모습)
               <span className="mt-0.5 block text-[13px] text-[#5c6170]">
                 없던 사람을 만들어 어색해지기 쉬우니 권하지 않아요. 인스타에 올릴 때 &apos;AI 정보&apos; 표시를 켜 주세요.
+              </span>
+            </span>
+          </label>
+          <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
+            <input
+              type="checkbox"
+              checked={Boolean(project.clip1080)}
+              onChange={(e) => update((p) => ({ ...p, clip1080: e.target.checked }))}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-[#0a7c86]"
+            />
+            <span>
+              1080p 고화질로 만들기 (요금 2배)
+              <span className="mt-0.5 block text-[13px] text-[#5c6170]">
+                5초 영상 하나에 약 0.30달러예요. 끄면 720p로 약 0.15달러예요. 새로 그린 그림이나 큰 사진에서 차이가 나요.
               </span>
             </span>
           </label>

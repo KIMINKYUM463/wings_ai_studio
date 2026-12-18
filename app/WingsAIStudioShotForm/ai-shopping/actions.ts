@@ -3390,7 +3390,9 @@ async function generateVideoWithSeedanceRaw(
   /** 기본 계약은 제품 고정용 — 풍경·공간처럼 다른 움직임이 필요하면 통째로 교체 ("" = 프롬프트만 보냄) */
   motionContract?: string,
   /** 끝 장면으로 고정할 그림 (P-Video 만) */
-  lastFrameUrl?: string
+  lastFrameUrl?: string,
+  /** P-Video 만. 1080p 는 초당 요금이 2배 */
+  resolution: "720p" | "1080p" = "720p"
 ): Promise<string> {
   const REPLICATE_API_TOKEN = replicateApiKey || process.env.REPLICATE_API_TOKEN
 
@@ -3446,7 +3448,7 @@ async function generateVideoWithSeedanceRaw(
         ? {
             image: validImageUrl,
             prompt,
-            resolution: "720p",
+            resolution,
             fps: 24,
             draft: model === "p-video-draft",
             // 움직임 규칙을 따로 준 화면은 AI 가 문장을 부풀리면 없던 것이 생길 수 있어 그대로 보냄

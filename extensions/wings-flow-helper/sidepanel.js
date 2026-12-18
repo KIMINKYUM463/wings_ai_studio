@@ -21,7 +21,7 @@ function renderJob(j) {
   $("job").hidden = !job
   if (!job) return
   const src = job.imageDataUrl || job.imageUrl
-  $("jobTitle").textContent = `장면 ${job.sceneIndex + 1}`
+  $("jobTitle").textContent = job.kind === "image" ? `사진 ${job.sceneIndex + 1} 다시 그리기` : `장면 ${job.sceneIndex + 1} 영상`
   $("jobImage").src = src || ""
   $("downloadImage").href = src || "#"
   $("downloadImage").download = `wings_scene_${job.sceneIndex + 1}.png`

@@ -55,6 +55,7 @@ import { COUPANG_BLOCKED } from "@/lib/travel-shorts/coupang-travel";
 import { CoupangPaste } from "./CoupangPaste";
 import { TravelTemplateStep } from "./TravelTemplateStep";
 import { useTravelClips } from "./use-travel-clips";
+import { useTravelRedraw } from "./use-travel-redraw";
 import { useTravelProject } from "./use-travel-project";
 import {
   ErrorNote,
@@ -216,6 +217,7 @@ export default function TravelShoppingPage() {
   }, [refreshList]);
 
   const clips = useTravelClips(project, update);
+  const redraw = useTravelRedraw(project, update);
 
   const goStep = (step: TravelStep) => update((p) => ({ ...p, step }));
 
@@ -887,7 +889,7 @@ export default function TravelShoppingPage() {
           </p>
         ) : null}
         {project.step === "info" ? <TravelInfoStep {...stepProps} /> : null}
-        {project.step === "photos" ? <TravelPhotosStep {...stepProps} clips={clips} /> : null}
+        {project.step === "photos" ? <TravelPhotosStep {...stepProps} clips={clips} redraw={redraw} /> : null}
         {project.step === "script" ? <TravelScriptStep {...stepProps} /> : null}
         {project.step === "template" ? (
           <TravelTemplateStep {...stepProps} />

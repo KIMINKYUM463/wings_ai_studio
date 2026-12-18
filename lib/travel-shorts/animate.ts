@@ -3,7 +3,7 @@
 import { generateVideoWithSeedance } from "@/app/WingsAIStudioShotForm/ai-shopping/actions"
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
-import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
+import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt"
 import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
@@ -24,12 +24,13 @@ export function clipSecondsFor(sceneSec: number): number {
   return Math.min(MAX_CLIP_SEC, Math.max(MIN_CLIP_SEC, Math.ceil(sceneSec)))
 }
 
-/** 원본에서 자른 자리를 720p 세로 그림으로 */
-function cropToDataUrl(bmp: ImageBitmap, c: Crop): string {
-  const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 })
+/** 원본에서 자른 자리를 세로 그림으로 (720p, hd 면 1080p) */
+function cropToDataUrl(bmp: ImageBitmap, c: Crop, hd: boolean): string {
+  const [width, height] = hd ? [1080, 1920] : [720, 1280]
+  const canvas = Object.assign(document.createElement("canvas"), { width, height })
   const ctx = canvas.getContext("2d")!
   ctx.imageSmoothingQuality = "high"
-  ctx.drawImage(bmp, c.x, c.y, c.w, c.h, 0, 0, 720, 1280)
+  ctx.drawImage(bmp, c.x, c.y, c.w, c.h, 0, 0, width, height)
   return canvas.toDataURL("image/jpeg", 0.88)
 }
 
@@ -50,21 +51,30 @@ function fitToDataUrl(bmp: ImageBitmap): string {
 }
 
 /** 촬영의 [첫 장면, 끝 장면] */
-export async function shotFrames(photo: TravelPhoto, plan: ClipPlan): Promise<[string, string]> {
+export async function shotFrames(photo: TravelPhoto, plan: ClipPlan, hd = false): Promise<[string, string]> {
   const bmp = await loadPhotoBitmap(photo.blob)
-  if (isSmallForClip(bmp.width, bmp.height)) {
+  // 사용자가 카메라 움직임을 직접 골랐으면 그 촬영대로 자름
+  const moves = photo.userShot && photo.userShot !== "living"
+  if (!moves && isSmallForClip(bmp.width, bmp.height)) {
     const one = fitToDataUrl(bmp)
     bmp.close()
     return [one, one]
   }
   const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
-  const frames: [string, string] = [cropToDataUrl(bmp, from), cropToDataUrl(bmp, to)]
+  const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, to, hd)]
   bmp.close()
   return frames
 }
 
 /** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
 export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
+  // 새로 그린 그림은 통째로 첫 장면. 카메라는 clipPrompt 가 천천히 한 방향으로만 움직임
+  if (isCalmClip(photo)) {
+    const still: ClipPlan = { shot: "living", life: "" }
+    const [whole] = await shotFrames(photo, still)
+    const { keep } = await askClipScene(whole, photo, still.shot).catch(() => ({ keep: undefined }))
+    return { ...still, keep }
+  }
   const auto = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
   // 작은 사진은 자르지 않고 통째로 보내므로 카메라를 옮기지 않고 장면 안만 살아 움직이게. 사용자가 고른 촬영이 있으면 그대로 따름
   const bmp = await loadPhotoBitmap(photo.blob)
@@ -76,13 +86,13 @@ export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
 }
 
 /** @param extra 검수에서 고른 고칠 점(영어) — 프롬프트 끝에 붙임 */
-export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false, extra = ""): Promise<Blob> {
+export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false, extra = "", hd = false): Promise<Blob> {
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
   const sec = clipSecondsFor(sceneSec)
   const plan = await planTravelClip(photo)
-  const [first, last] = await shotFrames(photo, plan)
-  const url = await generateVideoWithSeedance(first, clipPrompt(photo, people, extra, plan), sec, key, "p-video-2", "", isAnchored(plan.shot) ? last : undefined)
+  const [first, last] = await shotFrames(photo, plan, hd)
+  const url = await generateVideoWithSeedance(first, clipPrompt(photo, people, extra, plan, isCalmClip(photo)), sec, key, "p-video-2", "", isAnchored(plan.shot) ? last : undefined, hd ? "1080p" : "720p")
   // Replicate 결과 URL은 1시간 뒤 만료 → 받아서 프로젝트(IndexedDB)에 보관
   const res = await fetch(url)
   if (!res.ok) throw new Error(`생성된 영상을 받지 못했습니다. (${res.status})`)
@@ -153,7 +163,8 @@ export async function animateTravelPhotos(
   /** why = 직접 확인해 볼 곳 (없으면 빈 문자열) */
   onDone: (photoId: string, video: Blob, why: string) => void,
   people = false,
-  extraById?: Map<string, string>
+  extraById?: Map<string, string>,
+  hd = false
 ): Promise<{ done: number; failed: string[] }> {
   const queue = photos.filter((p) => !p.video)
   const failed: string[] = []
@@ -161,7 +172,7 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        const clip = await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id))
+        const clip = await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id), hd)
         onDone(photo.id, clip, await clipProblem(photo, clip))
         done += 1
       } catch (e) {

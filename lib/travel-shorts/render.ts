@@ -301,8 +301,10 @@ export async function loadPhotoBitmap(blob: Blob): Promise<ImageBitmap> {
   return cropped
 }
 
-export async function loadTravelImages(photos: TravelPhoto[]): Promise<Map<string, ImageBitmap>> {
-  const entries = await Promise.all(photos.map(async (p) => [p.id, await posterIfSmall(await loadPhotoBitmap(p.blob))] as const))
+/** @param lite 라이트판은 예전처럼 작은 사진도 화면을 꽉 채움 */
+export async function loadTravelImages(photos: TravelPhoto[], lite = false): Promise<Map<string, ImageBitmap>> {
+  const load = async (p: TravelPhoto) => (lite ? loadPhotoBitmap(p.blob) : posterIfSmall(await loadPhotoBitmap(p.blob)))
+  const entries = await Promise.all(photos.map(async (p) => [p.id, await load(p)] as const))
   return new Map(entries)
 }
 

@@ -24,18 +24,31 @@ const LIFE: Record<PromptTypeId, string> = {
 /** 예전에 저장된 "slow push-in to the bed" 같은 카메라 지시는 쓰지 않음 */
 const CAMERA_WORDS = /\b(push-?in|pull-?back|pan|tilt|truck|orbit|rise up|camera|locked-off|zoom|dolly)\b/i
 
-/** @param guests 사람 등장 연출. @param fix 검수에서 고른 고칠 점(영어) */
-export function clipPrompt(photo: Pick<TravelPhoto, "note" | "role" | "motionPrompt" | "userPrompt">, guests = false, fix = "", plan: ClipPlan = fallbackPlan(photo)): string {
+/** 새로 그린 그림용: 빠르거나 많이 움직이면 화면이 뭉개지고 없던 물건이 생김 */
+const CALM = [
+  "The camera glides straight forward extremely slowly at one constant speed, in one single direction; it never turns, shakes, speeds up or stops.",
+  "Only what naturally moves in this picture (water surface, steam, leaves, curtains, flames, clouds) moves, slowly and only a little.",
+]
+
+/** 새로 그린 그림은 천천히. 단, 사용자가 촬영을 직접 골랐으면 그것을 따름 */
+export const isCalmClip = (photo: Pick<TravelPhoto, "original" | "userShot">) => Boolean(photo.original) && !photo.userShot
+
+/** @param guests 사람 등장 연출. @param fix 검수에서 고른 고칠 점(영어). @param calm 천천히 한 방향으로만 */
+export function clipPrompt(photo: Pick<TravelPhoto, "note" | "role" | "motionPrompt" | "userPrompt">, guests = false, fix = "", plan: ClipPlan = fallbackPlan(photo), calm = false): string {
   const own = photo.motionPrompt?.trim().replace(/\.$/, "")
   // 사용자가 쓴 프롬프트가 AI가 고른 움직임보다 먼저 (번역은 use-travel-clips 에서)
   const mine = photo.userPrompt?.trim().replace(/\.$/, "")
   return [
     `Real footage of this exact place, filmed on location with a professional camera: ${photo.note || "travel scene"}.`,
-    mine ? `${mine}.` : plan.life ? `${plan.life.replace(/\.$/, "")}.` : own && !CAMERA_WORDS.test(own) ? `${own}.` : "",
-    mine || plan.life ? "" : `${LIFE[detectPromptType(photo.note ?? "", photo.role)]}.`,
-    "This movement is the subject of the video: large, continuous and impossible to miss from the first second to the last, with real physics at real-life speed.",
-    CLIP_SHOTS[plan.shot],
-    isAnchored(plan.shot) ? "The camera keeps moving at a constant speed from the given first frame to the given last frame in one take." : "",
+    ...(calm
+      ? [CALM[0], mine ? `${mine}.` : CALM[1]]
+      : [
+          mine ? `${mine}.` : plan.life ? `${plan.life.replace(/\.$/, "")}.` : own && !CAMERA_WORDS.test(own) ? `${own}.` : "",
+          mine || plan.life ? "" : `${LIFE[detectPromptType(photo.note ?? "", photo.role)]}.`,
+          "This movement is the subject of the video: large, continuous and impossible to miss from the first second to the last, with real physics at real-life speed.",
+          CLIP_SHOTS[plan.shot],
+        ]),
+    !calm && isAnchored(plan.shot) ? "The camera keeps moving at a constant speed from the given first frame to the given last frame in one take." : "",
     guests
       ? "One guest seen from far behind relaxes almost still; the face is never visible and the body never changes."
       : labelHasPeople(photo.note ?? "")
