@@ -1,6 +1,8 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { runFfmpeg } from '../media/ffmpeg';
 import type { SfxEvent, SfxFiles } from './sfx';
+import { gainToTarget } from './loudness';
 
 export type MixInput = {
   narration: string;
@@ -55,5 +57,13 @@ export async function mixAudio(m: MixInput, out: string): Promise<void> {
   const graph = mixIn.length === 1
     ? `${parts.join(';')};[nar]atrim=0:${D.toFixed(3)},alimiter=limit=0.95[out]`
     : `${parts.join(';')};${mixIn.join('')}amix=inputs=${mixIn.length}:normalize=0:duration=first,atrim=0:${D.toFixed(3)},alimiter=limit=0.95[out]`;
-  await runFfmpeg(['-y', ...inputs, '-filter_complex', graph, '-map', '[out]', '-c:a', 'aac', '-b:a', '192k', path.resolve(out)]);
+  // 목소리·BGM 에 따라 결과 크기가 −22~−11 LUFS 로 들쭉날쭉해서, 섞은 뒤 재서 −14 로 맞춘다 (끝은 −1dB 리미터)
+  const mixed = path.resolve(`${out}.mix.wav`);
+  await runFfmpeg(['-y', ...inputs, '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le', mixed]);
+  try {
+    const gain = gainToTarget(await runFfmpeg(['-i', mixed, '-af', 'loudnorm=print_format=json', '-f', 'null', '-']));
+    await runFfmpeg(['-y', '-i', mixed, '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.891:level=disabled`, '-c:a', 'aac', '-b:a', '192k', path.resolve(out)]);
+  } finally {
+    await fs.rm(mixed, { force: true });
+  }
 }

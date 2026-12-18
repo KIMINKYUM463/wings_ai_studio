@@ -1,8 +1,9 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { frameUrl, mediaUrl, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
 import type { Clip, MosaicMode, Project, Source } from '@/lib/wings-shopping-v2/types';
 import ClipTrimModal from './ClipTrimModal';
+import { innerCuts } from '@/lib/wings-shopping-v2/clip-edit';
 import { ClipSaveButton, useClipSaver } from './ClipSaver';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 import type { StepProps } from './types';
@@ -27,6 +28,13 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
   const mosaicMode = mosaicModeOf(project);
   const [trimming, setTrimming] = useState<Clip | null>(null);
   const { save, saveDialog } = useClipSaver(project, mosaicMode === 'v2');
+  // 예전 프로젝트는 화면 바뀜 시각이 없어서 한 번 재 온다 (장면 안 숨은 컷 표시)
+  const needCuts = !running && project.sources.some((s) => s.status === 'ready' && s.file && !s.cuts);
+  useEffect(() => {
+    if (!needCuts) return;
+    void fetch(`/api/wings-shopping-v2/projects/${project.id}/inner-cuts`, { method: 'POST' })
+      .then((r) => (r.ok ? r.json() : null)).then((p) => { if (p) setProject(p); }).catch(() => {});
+  }, [needCuts, project.id, setProject]);
   const process = async () => { await startStage(project.id, 'sources').catch(() => undefined); refresh(); };
   const toggleClip = async (c: Clip) => setProject(await patchProject(project.id, { clipExcluded: { clipId: c.id, excluded: !c.excluded } }));
   const nothingYet = !project.clips.length && !running;
@@ -200,14 +208,14 @@ function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onF
 
       {clips.length > 0 && source.file && (
         <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
-          {clips.map((c) => <ClipCard key={c.id} clip={c} projectId={project.id} mosaic={mosaic} file={source.file!} flip={!!c.flip} onToggle={() => onToggle(c)} onFlip={() => onFlip(c)} onSave={() => onSave(c)} onTrim={() => onTrim(c)} />)}
+          {clips.map((c) => <ClipCard key={c.id} clip={c} inner={innerCuts(c, source.cuts).length} projectId={project.id} mosaic={mosaic} file={source.file!} flip={!!c.flip} onToggle={() => onToggle(c)} onFlip={() => onFlip(c)} onSave={() => onSave(c)} onTrim={() => onTrim(c)} />)}
         </ul>
       )}
     </section>
   );
 }
 
-function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSave, onTrim }: { clip: Clip; projectId: string; mosaic: boolean; file: string; flip?: boolean; onToggle: () => void; onFlip: () => void; onSave: () => void; onTrim: () => void }) {
+function ClipCard({ clip, inner, projectId, mosaic, file, flip, onToggle, onFlip, onSave, onTrim }: { clip: Clip; inner: number; projectId: string; mosaic: boolean; file: string; flip?: boolean; onToggle: () => void; onFlip: () => void; onSave: () => void; onTrim: () => void }) {
   const [hover, setHover] = useState(false);
   const out = !!clip.excluded;
   return (
@@ -228,6 +236,9 @@ function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSav
         {(clip.textBoxes?.length ?? 0) > 0 && !out && (
           <span className={`absolute right-1.5 top-1.5 rounded-md px-1.5 py-0.5 text-[10px] font-semibold text-white ${textLevel(clip) === 'big' ? 'bg-[#ff7a1a]' : 'bg-black/65'}`}>{textLevel(clip) === 'big' ? '큰 글자' : mosaic ? '모자이크' : '글자 지움'}</span>
         )}
+        {inner > 0 && !out && (
+          <span className="absolute bottom-1.5 left-1.5 rounded-md bg-[#e5484d] px-1.5 py-0.5 text-[10px] font-bold text-white" title="이 장면 안에서 화면이 바뀌어요. 자르기에서 나눌 수 있어요">화면 바뀜 {inner}</span>
+        )}
         <span className="absolute bottom-1.5 right-1.5 rounded-md bg-black/70 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">{(clip.end - clip.start).toFixed(1)}s</span>
         {out && <span className="absolute inset-0 grid place-items-center"><span className="rounded-full bg-black/70 px-3 py-1 text-xs font-bold text-white">뺀 장면</span></span>}
       </button>
@@ -237,7 +248,7 @@ function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSav
           {!out && <FlipButton compact on={!!flip} onClick={onFlip} />}
           {!out && (
             <button type="button" onClick={onTrim} title="쓸 부분만 남기거나 두 장면으로 나눠요"
-              className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold text-muted transition hover:text-text">
+              className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition hover:text-text ${inner > 0 ? 'border-[#e5484d] text-[#e5484d]' : 'border-line text-muted'}`}>
               <span aria-hidden>✂</span>자르기
             </button>
           )}

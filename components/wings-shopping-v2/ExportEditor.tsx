@@ -646,6 +646,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
       }} sel={sel} parts={parts}>
         {beats[sel] && (
           <BeatRangeEditor project={project} beat={beats[sel]} index={sel} dur={durs[sel] ?? 0} setProject={setProject}
+            skip={sel > 0 && beats[sel - 1]?.clipId !== beats[sel].clipId ? parts.filter((p) => p.beat === sel - 1 && p.clipId === beats[sel].clipId).reduce((a, p) => a + p.end - p.start, 0) : 0}
             onPlay={() => { seek(starts[sel] ?? 0); if (!playing) togglePlay(); }} />
         )}
       </Timeline>

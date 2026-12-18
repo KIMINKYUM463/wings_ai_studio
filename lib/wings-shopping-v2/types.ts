@@ -53,6 +53,8 @@ export type Source = {
   status: 'pending' | 'ready' | 'needsUpload' | 'error';
   /** 템플릿 영상일 때 실제 푸티지 영역 [ymin,xmin,ymax,xmax] (0~1000) */
   contentBox?: number[];
+  /** 원본에서 감지된 화면 바뀜 시각(초). 1초 미만이라 앞 장면에 합쳐진 것도 포함 → 장면 안 숨은 컷 표시용 */
+  cuts?: number[];
   error?: string;
 };
 

@@ -25,3 +25,8 @@ export function splitClip(clips: Clip[], clipId: string, at: number, newId: stri
   const tail: Clip = { ...c, id: newId, start: t, textBoxes: c.textBoxes?.map((b) => [...b]) };
   return [...clips.slice(0, i), { ...c, end: t }, tail, ...clips.slice(i + 1)];
 }
+
+/** 장면 안에 숨어 있는 화면 바뀜(장면 나누기에서 합쳐진 컷). 양 끝 0.15초 안쪽은 장면 경계로 본다 */
+export function innerCuts(clip: Pick<Clip, 'start' | 'end'>, cuts: number[] | undefined): number[] {
+  return (cuts ?? []).filter((t) => t > clip.start + 0.15 && t < clip.end - 0.15);
+}

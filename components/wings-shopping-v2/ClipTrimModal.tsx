@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { flipStyle, mediaUrl, patchProject } from '@/lib/wings-shopping-v2/client';
-import { MIN_CLIP_LEN } from '@/lib/wings-shopping-v2/clip-edit';
+import { innerCuts, MIN_CLIP_LEN } from '@/lib/wings-shopping-v2/clip-edit';
 import type { Clip, Project } from '@/lib/wings-shopping-v2/types';
 
 /** 막대에 장면 앞뒤로 더 보여 주는 길이(초): 조금 늘리는 것도 가능하게 */
@@ -64,6 +64,7 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
   const pct = (x: number) => `${((x - lo) / (hi - lo)) * 100}%`;
   const len = end - start;
   const canSplit = t - start >= MIN_CLIP_LEN && end - t >= MIN_CLIP_LEN;
+  const hidden = innerCuts(clip, source?.cuts);
   const changed = Math.abs(start - clip.start) > 0.01 || Math.abs(end - clip.end) > 0.01;
 
   if (!source?.file) return null;
@@ -94,6 +95,9 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
               seek(Math.min(end, Math.max(start, lo + ((e.clientX - r.left) / r.width) * (hi - lo))));
             }}>
               <div className="absolute inset-y-0 rounded-xl bg-[color-mix(in_srgb,var(--amber)_22%,white)] ring-2 ring-[var(--amber)]" style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }} />
+              {hidden.map((c) => (
+                <div key={c} aria-hidden className="pointer-events-none absolute inset-y-1 w-0 border-l-2 border-dashed border-[#e5484d]" style={{ left: pct(c) }} />
+              ))}
               <div className="pointer-events-none absolute inset-y-[-4px] w-[3px] -translate-x-1/2 rounded-full bg-[#e5484d]" style={{ left: pct(t) }} />
             </div>
             <div className="mt-1 flex justify-between text-[11px] tabular-nums text-muted"><span>{f1(lo)}초</span><span>{f1(hi)}초</span></div>
@@ -116,6 +120,24 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
             장면 길이 <b className="tabular-nums">{f1(clip.end - clip.start)}초</b>
             {changed && <> → <b className="tabular-nums text-[var(--amber)]">{f1(len)}초</b></>}
           </p>
+
+          {hidden.length > 0 && (
+            <div className="rounded-2xl bg-[#e5484d]/10 p-4">
+              <p className="text-sm font-semibold text-[#c9363b]">이 장면 안에서 화면이 {hidden.length}번 바뀌어요</p>
+              <p className="mt-1 text-xs text-muted">막대의 빨간 점선이 바뀌는 곳이에요. 그대로 두면 한 문장 안에서 화면이 짧게 바뀔 수 있어요. 눌러서 그 자리에서 나누세요.</p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {hidden.map((c) => (
+                  <span key={c} className="flex items-center gap-1">
+                    <button type="button" className="btn btn-ghost !px-2.5 !py-1 text-xs" onClick={() => { seek(Math.max(start, c - 0.6)); }}>{f1(c)}초 보기</button>
+                    <button type="button" className="btn btn-primary !px-2.5 !py-1 text-xs" disabled={busy || changed || c - start < MIN_CLIP_LEN || end - c < MIN_CLIP_LEN}
+                      title={c - start < MIN_CLIP_LEN || end - c < MIN_CLIP_LEN ? `앞뒤 모두 ${MIN_CLIP_LEN}초 이상이어야 나눌 수 있어요. 자르기로 끝을 ${f1(c)}초로 줄여 보세요` : undefined}
+                      onClick={() => save({ clipSplit: { clipId: clip.id, at: c } })}>여기서 나누기</button>
+                    {end - c < MIN_CLIP_LEN && <button type="button" className="btn btn-ghost !px-2.5 !py-1 text-xs" onClick={() => setE(c - 0.05)}>끝을 여기로</button>}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="rounded-2xl border border-line p-4">
             <p className="text-sm font-semibold text-text">두 장면으로 나누기</p>

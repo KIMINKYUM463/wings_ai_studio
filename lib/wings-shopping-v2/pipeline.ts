@@ -326,7 +326,7 @@ async function processSource(id: string, s: Source): Promise<{ source: Partial<S
     }
     await refineTextBoxes(id, file, clips);
     const contentBox = await findContentBox(id, s.id, file, duration);
-    return { source: { status: 'ready', file: relFile, duration, error: undefined, contentBox }, clips };
+    return { source: { status: 'ready', file: relFile, duration, error: undefined, contentBox, cuts }, clips };
   } catch (e) {
     return { source: { status: 'error', error: msg(e).slice(0, 300) }, clips: [] };
   }

@@ -12,8 +12,9 @@ const NUDGE = 0.5;
  * 타임라인 「구간 조정」: 문장이 고른 장면 안에서 어느 부분을 쓸지 막대로 옮긴다.
  * 길이는 목소리가 정하므로 시작 위치만 바꾼다 (beat.clipOffset). 렌더와 같은 규칙으로 장면 안쪽으로 맞춘다.
  */
-export default function BeatRangeEditor({ project, beat, index, dur, setProject, onPlay }: {
-  project: Project; beat: Beat; index: number; dur: number; setProject: (p: Project) => void; onPlay: () => void;
+export default function BeatRangeEditor({ project, beat, index, dur, skip = 0, setProject, onPlay }: {
+  /** 앞 문장이 이 장면을 일찍 시작해 먼저 쓴 길이(초). 렌더도 그만큼 건너뛰고 이어 쓴다 */
+  project: Project; beat: Beat; index: number; dur: number; skip?: number; setProject: (p: Project) => void; onPlay: () => void;
 }) {
   const clip = project.clips.find((c) => c.id === beat.clipId);
   const source = clip && project.sources.find((s) => s.id === clip.sourceId);
@@ -29,10 +30,11 @@ export default function BeatRangeEditor({ project, beat, index, dur, setProject,
   const srcEnd = (source.duration ?? clip.end) - 0.05;
   const lo = clip.start > 0 ? clip.start + CUT_INSET : clip.start;
   const hi = Math.max(lo, clip.end < srcEnd ? clip.end - CUT_INSET : srcEnd);
-  const room = hi - lo - dur;
-  const startOf = (o: number) => Math.max(lo, Math.min(clip.start + o, hi - dur));
-  const from = startOf(off);
-  const maxOff = Math.max(0, hi - dur - clip.start);
+  const room = hi - lo - dur - skip;
+  // planBeatParts 와 같은 계산: [lead, lead+skip+dur] 를 장면 안에 두고 앞 skip 초는 앞 문장 몫
+  const lead = Math.max(lo, Math.min(clip.start + off, hi - dur - skip));
+  const from = lead + skip;
+  const maxOff = Math.max(0, hi - dur - skip - clip.start);
   const pct = (x: number) => `${((x - clip.start) / Math.max(0.01, clip.end - clip.start)) * 100}%`;
   const dirty = Math.abs(off - saved) > 0.01;
 
@@ -40,7 +42,7 @@ export default function BeatRangeEditor({ project, beat, index, dur, setProject,
     setBusy(true);
     setError(null);
     try {
-      setProject(await patchProject(project.id, { beatOffset: { beatId: beat.id, offset: from <= lo + 1e-3 ? 0 : Math.max(0, from - clip.start) } }));
+      setProject(await patchProject(project.id, { beatOffset: { beatId: beat.id, offset: lead <= lo + 1e-3 ? 0 : Math.max(0, lead - clip.start) } }));
       onPlay();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -54,12 +56,12 @@ export default function BeatRangeEditor({ project, beat, index, dur, setProject,
       <div className="relative aspect-[9/16] w-[84px] shrink-0 overflow-hidden rounded-xl bg-black">
         <video ref={video} key={`${source.file}-${from}`} src={`${mediaUrl(project.id, source.file)}#t=${from},${from + dur}`} autoPlay muted playsInline
           className="h-full w-full object-cover" style={flipStyle(clip)}
-          onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= from + Math.min(dur, room < 0 ? hi - lo : dur)) e.currentTarget.currentTime = from; }} />
+          onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= Math.min(hi, from + dur)) e.currentTarget.currentTime = from; }} />
       </div>
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-sm font-bold text-text">
           {index + 1}번 문장 화면 구간
-          <span className="ml-2 text-xs font-normal tabular-nums text-muted">장면 {f1(clip.end - clip.start)}초 중 {f1(Math.min(dur, hi - lo))}초 사용 · {f1(from)}–{f1(Math.min(hi, from + dur))}초</span>
+          <span className="ml-2 text-xs font-normal tabular-nums text-muted">장면 {f1(clip.end - clip.start)}초 중 {f1(Math.min(dur, hi - lo - skip))}초 사용 · {f1(from)}–{f1(Math.min(hi, from + dur))}초</span>
         </p>
         {room <= 0.05 ? (
           <p className="text-xs text-muted">장면이 목소리({f1(dur)}초)보다 짧거나 같아서 옮길 수 없어요. 위 장면 탭에서 더 긴 장면을 고르거나, 영상 선택 단계에서 장면을 늘려 주세요.</p>

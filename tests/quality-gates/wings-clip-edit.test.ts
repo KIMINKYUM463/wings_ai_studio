@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitClip, trimClip, MIN_CLIP_LEN } from '../../lib/wings-shopping-v2/clip-edit.ts';
+import { innerCuts, splitClip, trimClip, MIN_CLIP_LEN } from '../../lib/wings-shopping-v2/clip-edit.ts';
 
 const clip = (id: string, start: number, end: number, extra = {}) =>
   ({ id, sourceId: 's', start, end, description: '설명', shotType: 'close', hasBurnedText: true, quality: 3, textBoxes: [[1, 2, 3, 4]], ...extra });
@@ -35,4 +35,9 @@ test('나누기: 두 장면으로 나누고 뒤쪽은 새 id, 설명·글자 위
 test('나누기: 양 끝 0.5초 안쪽이면 거절한다', () => {
   assert.equal(typeof splitClip([clip('a', 2, 12)], 'a', 2.3, 'x'), 'string');
   assert.equal(typeof splitClip([clip('a', 2, 12)], 'a', 11.8, 'x'), 'string');
+});
+
+test('innerCuts: 장면 안에 숨은 화면 바뀜만 고른다 (경계 0.15초 안쪽은 제외)', () => {
+  assert.deepEqual(innerCuts({ start: 19, end: 22.5 }, [2.33, 19.05, 21.83, 22.45]), [21.83]);
+  assert.deepEqual(innerCuts({ start: 0, end: 3 }, undefined), []);
 });
