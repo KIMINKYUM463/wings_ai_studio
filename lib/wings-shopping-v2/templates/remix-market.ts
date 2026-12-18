@@ -644,13 +644,12 @@ export const REMIX_MARKET_TEMPLATES: Template[] = [
     caption: cap(1380, { size: 62 }),
   },
   {
-    id: 'remix-m-annotate', name: '빨간 동그라미 주석', family: 'remix', canvas: '#000000',
-    description: '검정 띠 빨강·노랑 제목 + 영상 위 빨간 동그라미와 노랑 손글씨 한마디 — 수납·숨은 공간 활용',
+    id: 'remix-m-annotate', name: '손글씨 한마디', family: 'remix', canvas: '#000000',
+    description: '검정 띠 빨강·노랑 제목 + 영상 위 노랑 손글씨 한마디 — 수납·숨은 공간 활용',
     video: { x: 0, y: 380, w: 1080, h: 1540 },
     layers: [
       title1(170, '#ff4d3d', 70),
       title2(280, '#ffe14d', 80),
-      { kind: 'rrect', x: 600, y: 760, w: 360, h: 360, r: 180, color: '#000000', alpha: 1, border: 10, borderColor: '#ff2a2a' },
       { kind: 'text', slot: 'comment', x: 780, y: 700, align: 5, maxWidth: 520, rotate: -8, style: { size: 58, color: '#ffe14d', outline: 4, outlineColor: '#000000', font: 'HS산토끼체' } },
     ],
     caption: cap(1520),
