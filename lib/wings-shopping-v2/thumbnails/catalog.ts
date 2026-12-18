@@ -36,6 +36,11 @@ export const THUMB_STYLES: ThumbStyle[] = [
   { id: 'quote-yellow', name: '인용구', description: '“ ” 따옴표 인용 + 노랑 강조', y: 360, size: 96, color: '#ffffff', accent: '#ffe500', outline: 8, outlineColor: '#000000', quotes: true },
   { id: 'number-big', name: '숫자·핵심어 크게', description: '첫 줄(예: TOP3, 5가지)을 크게, 노랑', y: 330, size: 100, color: '#ffffff', accent: '#ffe500', outline: 9, outlineColor: '#000000', firstLineScale: 1.45 },
   { id: 'soft-shadow', name: '외곽선 없이 그림자', description: '얇은 그림자만 있는 깔끔한 흰 글자', y: 380, size: 100, color: '#ffffff', accent: '#ffe500', outline: 2, outlineColor: '#333333', shadow: 5 },
+  // 2026-12 시장 조사: 고급형 쇼핑 썰 채널 문법 (짙은 띠 + 얇은 외곽선·그림자 + 한 가지 강조색)
+  { id: 'doc-band-cyan', name: '다큐 띠 · 시안', description: '위쪽 짙은 띠 + 흰 글자, 강조어 시안, 얇은 외곽선과 그림자 (고급형)', y: 230, size: 98, color: '#ffffff', accent: '#22e0ff', outline: 3, outlineColor: '#000000', shadow: 4, band: { y: 0, h: 580, color: '#262626' } },
+  { id: 'doc-band-lime', name: '다큐 띠 · 연두', description: '위쪽 짙은 띠 + 강조어 형광 연두 (신기한 발명품형)', y: 230, size: 98, color: '#ffffff', accent: '#8cff3c', outline: 3, outlineColor: '#000000', shadow: 4, band: { y: 0, h: 580, color: '#262626' } },
+  { id: 'doc-band-gold', name: '다큐 띠 · 골드', description: '위쪽 짙은 띠 + 강조어 골드 (프리미엄 살림템)', y: 230, size: 98, color: '#ffffff', accent: '#ffc93c', outline: 3, outlineColor: '#000000', shadow: 4, band: { y: 0, h: 580, color: '#262626' } },
+  { id: 'white-label', name: '흰 라벨', description: '흰 박스 위 검정 글자, 강조어 빨강 (후기·시리즈물)', y: 380, size: 90, color: '#111111', accent: '#e02424', outline: 0, outlineColor: '#ffffff', box: { color: '#ffffff', pad: 18 } },
 ];
 
 export const getThumbStyle = (id?: string) => THUMB_STYLES.find((s) => s.id === id) ?? THUMB_STYLES[0];
