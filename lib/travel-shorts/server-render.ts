@@ -9,7 +9,10 @@ import { assertPublicHttpUrl } from "@/lib/travel-shorts/generic-travel"
 import {
   TRAVEL_CANVAS_H,
   TRAVEL_CANVAS_W,
+  drawSmallPhotoPoster,
   drawTravelFrame,
+  isSmallPhoto,
+  smallPhotoPosters,
   sceneIndexAt,
   type TravelFrameInput,
   type TravelTimeline,
@@ -172,10 +175,20 @@ async function enlarge(file: string): Promise<Image> {
   return loadImage(await fs.readFile(out))
 }
 
+/** 작은 사진 → 9:16 (흐린 배경 + 가운데 선명한 사진). 브라우저 미리보기와 같은 모양 */
+async function smallPoster(photo: Image): Promise<Image> {
+  const canvas = createCanvas(TRAVEL_CANVAS_W, TRAVEL_CANVAS_H)
+  drawSmallPhotoPoster(canvas.getContext("2d") as unknown as Parameters<typeof drawSmallPhotoPoster>[0], photo as unknown as CanvasImageSource, photo.width, photo.height)
+  const poster = await loadImage(await canvas.encode("png"))
+  smallPhotoPosters.add(poster)
+  return poster
+}
+
 /** 클립 → 30fps JPEG 프레임 폴더. 프레임 수를 돌려줌 */
 async function explodeClip(file: string, dir: string): Promise<number> {
   await fs.mkdir(dir, { recursive: true })
-  await runFfmpeg(["-y", "-i", file, "-an", "-vf", `fps=${FPS},scale=${TRAVEL_CANVAS_W}:-2`, "-q:v", "3", path.join(dir, "%05d.jpg")])
+  // 화질: 720p AI 클립을 정교하게(lanczos) 키우고 윤곽을 살짝 살림, JPEG 도 덜 깎음 (예전 q 3·기본 축소)
+  await runFfmpeg(["-y", "-i", file, "-an", "-vf", `fps=${FPS},scale=${TRAVEL_CANVAS_W}:-2:flags=lanczos,unsharp=5:5:0.5:5:5:0`, "-q:v", "2", path.join(dir, "%05d.jpg")])
   return (await fs.readdir(dir)).filter((f) => f.endsWith(".jpg")).length
 }
 
@@ -187,7 +200,7 @@ export async function renderTravelVideo(job: TravelRenderJob, work: string, onPr
   const clips = new Map<string, { dir: string; count: number }>()
   for (const [i, p] of job.photos.entries()) {
     const photo = await loadImage(await fs.readFile(await download(p.url, path.join(work, `photo-${i}`))))
-    images.set(p.id, photo.height < TRAVEL_CANVAS_H ? await enlarge(path.join(work, `photo-${i}`)) : photo)
+    images.set(p.id, isSmallPhoto(photo.width, photo.height) ? await smallPoster(photo) : photo.height < TRAVEL_CANVAS_H ? await enlarge(path.join(work, `photo-${i}`)) : photo)
     if (p.videoUrl) {
       const file = await download(p.videoUrl, path.join(work, `clip-${i}`))
       const dir = path.join(work, `clip-${i}-frames`)

@@ -79,6 +79,15 @@ export type Crop = { x: number; y: number; w: number; h: number }
 
 /** 다가가거나 물러날 때 가까운 쪽 크기. 더 좁히면 확대돼 흐려짐 */
 const CLOSE = 0.72
+/** AI 에 보내는 첫 장면 높이 (720×1280) */
+export const CLIP_FRAME_H = 1280
+/** 자른 자리를 이보다 더 늘리지 않음 (작은 쿠팡 사진을 크게 늘리면 AI 영상까지 흐려진다) */
+const MAX_ENLARGE = 1.8
+
+/** 9:16 로 자르면 2배 넘게 늘려야 하는 작은 사진: 자르지 않고 사진 전체를 가운데 선명하게 둔다 */
+export function isSmallForClip(W: number, H: number): boolean {
+  return Math.min(H, W / (9 / 16)) * 2 < CLIP_FRAME_H
+}
 
 /** 촬영의 [첫 장면, 끝 장면]. 둘 다 원본 안의 9:16 */
 export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [Crop, Crop] {
@@ -91,18 +100,22 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
     return { x: inside(cx - w / 2, W - w), y: inside(cy - h / 2, H - h), w, h }
   }
   const cx = focusX * W
+  // 작은 사진은 덜 좁혀서 MAX_ENLARGE 배 넘게 늘어나지 않게
+  const least = Math.min(1, CLIP_FRAME_H / (MAX_ENLARGE * fullH))
+  // 단, 다가가는 움직임이 티가 나도록 0.79 보다 넓히지는 않음
+  const close = Math.min(0.79, Math.max(CLOSE, least))
   const wide = at(1, cx, H / 2)
   if (shot === "living") return [wide, wide]
   if (shot === "slide-left" || shot === "slide-right") {
     // 세로 사진처럼 옆 여유가 없으면 조금 좁혀서라도 옆으로 움직임
-    const scale = W - wide.w >= wide.w * 0.4 ? 1 : 0.78
+    const scale = W - wide.w >= wide.w * 0.4 ? 1 : Math.min(0.9, Math.max(0.78, least))
     const one = at(scale, cx, H / 2)
     const travel = Math.min(W - one.w, one.w * 0.55)
     const left = Math.min(W - one.w - travel, Math.max(0, cx - one.w / 2 - travel / 2))
     const pair: [Crop, Crop] = [{ ...one, x: left }, { ...one, x: left + travel }]
     return shot === "slide-right" ? pair : [pair[1], pair[0]]
   }
-  if (shot === "drone-rise") return [at(CLOSE, cx, H), wide]
-  const close = at(CLOSE, cx, H * 0.55)
-  return shot === "pull-back" ? [close, wide] : [wide, close]
+  if (shot === "drone-rise") return [at(close, cx, H), wide]
+  const near = at(close, cx, H * 0.55)
+  return shot === "pull-back" ? [near, wide] : [wide, near]
 }

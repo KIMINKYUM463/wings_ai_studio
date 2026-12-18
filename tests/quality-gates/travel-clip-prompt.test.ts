@@ -53,3 +53,10 @@ test("a cut stands out from steady movement", () => {
   assert.equal(hasSuddenChange([6, 7, 60, 8, 7]), true)
   assert.equal(hasSuddenChange([1, 1, 5, 1, 1]), false)
 })
+
+test("small Coupang photos are sent whole instead of a stretched strip", async () => {
+  const { isSmallForClip } = await import("../../lib/travel-shorts/clip-shot.ts")
+  assert.equal(isSmallForClip(841, 395), true)
+  assert.equal(isSmallForClip(1000, 1000), false)
+  assert.equal(isSmallForClip(1724, 1149), false)
+})

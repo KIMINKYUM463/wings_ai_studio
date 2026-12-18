@@ -4,7 +4,7 @@ import { generateVideoWithSeedance } from "@/app/WingsAIStudioShotForm/ai-shoppi
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
 import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
-import { fallbackPlan, isAnchored, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
+import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
 
@@ -33,9 +33,30 @@ function cropToDataUrl(bmp: ImageBitmap, c: Crop): string {
   return canvas.toDataURL("image/jpeg", 0.88)
 }
 
+/** 작은 사진: 흐린 배경 위에 사진 전체를 가운데 선명하게 (늘림은 최대 1.25배) */
+function fitToDataUrl(bmp: ImageBitmap): string {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 })
+  const ctx = canvas.getContext("2d")!
+  ctx.imageSmoothingQuality = "high"
+  const cover = Math.max(720 / bmp.width, 1280 / bmp.height)
+  ctx.filter = "blur(28px) brightness(0.8)"
+  ctx.drawImage(bmp, (720 - bmp.width * cover) / 2, (1280 - bmp.height * cover) / 2, bmp.width * cover, bmp.height * cover)
+  ctx.filter = "none"
+  const fit = Math.min(720 / bmp.width, 1280 / bmp.height, 1.25)
+  const w = bmp.width * fit
+  const h = bmp.height * fit
+  ctx.drawImage(bmp, (720 - w) / 2, (1280 - h) / 2, w, h)
+  return canvas.toDataURL("image/jpeg", 0.92)
+}
+
 /** 촬영의 [첫 장면, 끝 장면] */
 export async function shotFrames(photo: TravelPhoto, plan: ClipPlan): Promise<[string, string]> {
   const bmp = await loadPhotoBitmap(photo.blob)
+  if (isSmallForClip(bmp.width, bmp.height)) {
+    const one = fitToDataUrl(bmp)
+    bmp.close()
+    return [one, one]
+  }
   const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
   const frames: [string, string] = [cropToDataUrl(bmp, from), cropToDataUrl(bmp, to)]
   bmp.close()
@@ -44,7 +65,12 @@ export async function shotFrames(photo: TravelPhoto, plan: ClipPlan): Promise<[s
 
 /** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
 export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
-  const plan = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
+  const picked = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
+  // 작은 사진은 자르지 않고 통째로 보내므로 카메라를 옮기지 않고 장면 안만 살아 움직이게
+  const bmp = await loadPhotoBitmap(photo.blob)
+  const small = isSmallForClip(bmp.width, bmp.height)
+  bmp.close()
+  const plan: ClipPlan = small ? { ...picked, shot: "living" } : picked
   const [first] = await shotFrames(photo, plan)
   return { ...plan, ...(await askClipScene(first, photo, plan.shot).catch(() => ({ life: "" }))) }
 }
