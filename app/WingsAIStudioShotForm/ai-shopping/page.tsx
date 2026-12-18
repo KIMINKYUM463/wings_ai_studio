@@ -77,6 +77,13 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { getApiKey } from "@/lib/api-keys"
 import { listAiShoppingProjects, createShoppingProject, updateShoppingProject, deleteShoppingProject, getShoppingProject, type ShoppingProject, type ShoppingProjectData, type Ver2ActiveStep, type ProductReviewItem, type StoryboardScene, type SceneTtsTrack, type CoupangReviewInsightsData } from "./project-actions"
 import { uploadMediaBlobToStorage, uploadTtsBlobToStorage } from "@/lib/shotform-tts-storage-upload"
+import {
+  assertProjectSaveSize,
+  describeProjectSaveError,
+  dropDeadBlobUrls,
+  mediaKindOf,
+  replaceInlineMedia,
+} from "@/lib/ai-shopping-project-media"
 import { fetchSupertonicTts } from "@/lib/supertonic-runtime-client"
 import { fetchAdamTts } from "@/lib/adam-tts"
 import { migrateVer2ActiveStep } from "./ver2-steps"
@@ -1083,6 +1090,15 @@ export default function AiShoppingVer2Page() {
   const [youtubeClientSecret, setYoutubeClientSecret] = useState("")
   const [isLoadingProjects, setIsLoadingProjects] = useState(false)
   const [isSavingProject, setIsSavingProject] = useState(false)
+  // 자동 저장: 바뀐 횟수(changeSeq)와 저장된 횟수(savedSeq)가 다르면 저장할 것이 남은 상태
+  const [autoSaveStatus, setAutoSaveStatus] = useState<"idle" | "pending" | "saving" | "saved" | "error">("idle")
+  const changeSeqRef = useRef(0)
+  const savedSeqRef = useRef(0)
+  const saveQueueRef = useRef<Promise<unknown>>(Promise.resolve())
+  const savedMediaUrlsRef = useRef(new Map<string, string>())
+  const autoSaveProjectIdRef = useRef("")
+  const autoSaveRetryRef = useRef(0)
+  const autoSaveRef = useRef<() => Promise<void>>(async () => {})
   const [newProjectName, setNewProjectName] = useState("")
   const [newProjectDescription, setNewProjectDescription] = useState("")
   const [showCreateProjectDialog, setShowCreateProjectDialog] = useState(false)
@@ -1884,62 +1900,332 @@ export default function AiShoppingVer2Page() {
     setFreeImageUrls([])
     setUseImageZoomInsteadOfAiVideo(false)
     setImageZoomClipsPrepared(false)
+    setTargetScriptSeconds(30)
+    setSelectedScriptTemplateId(DEFAULT_SCRIPT_TEMPLATE_ID)
+    setVisualFocus(DEFAULT_VISUAL_FOCUS)
+    setScriptTitle("")
+    setSelectedTypecastVoiceId("")
+    setSelectedTypecastEmotion("normal")
+    setVideoPrompts(new Map())
+    setEditVideoZoom(100)
+    setEditVideoOffsetX(0)
+    setEditVideoOffsetY(0)
+    setOriginalClipSound(false)
+    setSelectedImageSlots(new Set())
+    setSelectedVideoSlots(new Set())
+    setSelectedImageSceneIndex(0)
+    setSelectedVideoSceneIndex(0)
+    previewAudio?.pause()
+    setPreviewAudio(null)
+    setPreviewGenerated(false)
+    setIsPlaying(false)
     setActiveStep("keywordAnalysis")
     setError("")
   }
 
-  /** blob:/data: TTS를 Supabase에 올려 영구 URL로 바꿉니다. 실패 시 원본 URL 유지. */
-  const persistTtsAssetsForProject = async (
-    projectId: string,
-    sourceTtsUrl: string,
-    sourceTracks: SceneTtsTrack[]
-  ): Promise<{
-    ttsAudioUrl: string
-    sceneTtsTracks: SceneTtsTrack[]
-    uploadedCount: number
-    failedCount: number
-    lastError?: string
-  }> => {
-    let uploadedCount = 0
-    let failedCount = 0
-    let lastError: string | undefined
-
-    const uploadIfNeeded = async (url: string): Promise<string> => {
-      const trimmed = (url || "").trim()
-      if (!trimmed) return trimmed
-      if (!trimmed.startsWith("blob:") && !trimmed.startsWith("data:")) return trimmed
-      try {
-        const response = await fetch(trimmed)
-        const blob = await response.blob()
-        if (!blob.size) throw new Error("빈 오디오")
-        // Server Action으로 Blob을 넘기면 깨지는 경우가 많아 브라우저에서 직접 업로드
-        const permanent = await uploadTtsBlobToStorage(blob, userId, projectId)
-        uploadedCount += 1
-        return permanent
-      } catch (error) {
-        failedCount += 1
-        lastError = error instanceof Error ? error.message : String(error)
-        console.error("[Shopping] TTS 업로드 실패:", error)
-        return trimmed
-      }
-    }
-
-    const nextTtsUrl = sourceTtsUrl ? await uploadIfNeeded(sourceTtsUrl) : ""
-    const nextTracks: SceneTtsTrack[] = []
-    for (const track of sourceTracks) {
-      nextTracks.push({
-        ...track,
-        audioUrl: await uploadIfNeeded(track.audioUrl),
-      })
-    }
+  /** 지금 화면의 작업 내용을 저장 형식으로 모은다 (파일은 아직 blob:/data: 그대로) */
+  const buildProjectData = (): ShoppingProjectData => {
+    const storyboardScenesForSave = storyboardScenes.map((scene, index) => ({
+      ...scene,
+      imageUrl: imageUrls[index] || scene.imageUrl,
+      videoUrl: convertedVideoUrls.get(index) || scene.videoUrl,
+      selectedForVideo: Boolean(imageUrls[index]),
+      imagePrompt: imagePrompts[index]?.prompt || scene.imagePrompt,
+      pixabayKeyword: scene.pixabayKeyword || imagePrompts[index]?.pixabayKeyword,
+    }))
 
     return {
-      ttsAudioUrl: nextTtsUrl,
-      sceneTtsTracks: nextTracks,
-      uploadedCount,
-      failedCount,
-      lastError,
+      appVariant: "ver2",
+      keywordAnalysis: keywordAnalysis || undefined,
+      selectedKeywordProduct: selectedKeywordProduct
+        ? {
+            productId: selectedKeywordProduct.productId,
+            productName: selectedKeywordProduct.productName,
+            productPrice: selectedKeywordProduct.productPrice,
+            productImage: selectedKeywordProduct.productImage,
+            productUrl: selectedKeywordProduct.productUrl,
+          }
+        : undefined,
+      productName: productName ?? undefined,
+      productDescription: productDescription ?? undefined,
+      productImage: productImage !== null ? productImage : undefined,
+      productImages: productImages.length ? productImages : undefined,
+      productPrice: productPrice || undefined,
+      productDelivery: productDelivery || undefined,
+      coupangUrl: coupangUrl || undefined,
+      productJson: productJson || undefined,
+      reviews: reviews.map((r, i) => {
+        const meta = resolveReviewPageMeta(r, i)
+        return {
+          author: r.author,
+          rating: r.rating,
+          content: r.content,
+          date: r.date,
+          page: meta.page,
+          indexOnPage: meta.indexOnPage,
+          images: normalizeReviewImageUrls(r.images),
+        }
+      }),
+      reviewImages: reviewImages.length ? reviewImages : undefined,
+      detailImages: detailImages.length ? detailImages : undefined,
+      detailInsights: detailInsights || undefined,
+      reviewInsights: reviewInsights || undefined,
+      reviewCountText: reviewCountText || undefined,
+      videoDuration,
+      targetScriptSeconds,
+      sceneCount,
+      selectedScriptTemplateId,
+      visualFocus,
+      scriptTitle: scriptTitle || undefined,
+      script,
+      editedScript,
+      storyboardScenes: storyboardScenesForSave,
+      selectedVoiceId,
+      selectedTypecastVoiceId: selectedTypecastVoiceId || undefined,
+      selectedTypecastEmotion: selectedTypecastEmotion || undefined,
+      ttsAudioUrl: ttsAudioUrl.trim() || undefined,
+      sceneTtsTracks: sceneTtsTracks.length ? sceneTtsTracks : undefined,
+      ttsDurationMs: sceneTtsTracks.length
+        ? sceneTtsTracks.reduce((total, track) => total + track.durationMs, 0)
+        : undefined,
+      subtitleLines: scriptLines.length ? scriptLines : undefined,
+      voiceRecordings,
+      imageUrls,
+      freeImageUrls,
+      imagePrompts,
+      convertedVideoUrls: Array.from(
+        (() => {
+          const map = new Map<number, string>()
+          convertedVideoUrls.forEach((url, index) => {
+            const trimmed = typeof url === "string" ? url.trim() : ""
+            if (trimmed) map.set(index, trimmed)
+          })
+          storyboardScenes.forEach((scene, index) => {
+            if (map.has(index)) return
+            const trimmed = typeof scene.videoUrl === "string" ? scene.videoUrl.trim() : ""
+            if (trimmed) map.set(index, trimmed)
+          })
+          return map
+        })().entries()
+      ).map(([index, url]) => ({
+        index,
+        videoUrl: url,
+      })),
+      useImageZoomInsteadOfAiVideo,
+      imageZoomClipsPrepared,
+      // 기기에서 만든 완성본(blob:)은 크고 다시 만들 수 있어 저장하지 않는다
+      videoUrl: videoUrl.startsWith("blob:") ? undefined : videoUrl,
+      subtitleStyle,
+      editVideoZoom,
+      editVideoOffsetX,
+      editVideoOffsetY,
+      originalClipSound,
+      videoPrompts: Array.from(videoPrompts, ([index, prompt]) => ({ index, prompt })),
+      bgmUrl,
+      bgmVolume,
+      bgmStartTime,
+      bgmEndTime,
+      sfxUrl,
+      sfxVolume,
+      sfxStartTime,
+      sfxEndTime,
+      ttsVolume,
+      transitionEffect,
+      transitionDuration,
+      youtubeTitle,
+      youtubeDescription,
+      youtubeTags,
+      thumbnailUrl,
+      thumbnailHookingText,
+      thumbnailStudioDesign: thumbnailStudioDesign || undefined,
+      thumbnailImages,
+      selectedThumbnailIndex,
+      activeStep,
+      completedSteps: [],
     }
+  }
+
+  /**
+   * 지금 내용을 projectId에 저장한다. 파일은 저장소에 올리고 주소만 저장한다.
+   * 저장은 한 번에 하나씩 순서대로 — 늦게 끝난 옛 저장이 새 저장을 덮지 않게 한다.
+   */
+  const persistProject = (
+    projectId: string,
+    meta: { name?: string; description?: string } = {}
+  ): Promise<{ failed: number; lost: number }> => {
+    const seq = changeSeqRef.current
+    const snapshot = buildProjectData()
+    const job = async () => {
+      const { data, failed, lost } = await replaceInlineMedia(
+        snapshot,
+        (blob) => uploadMediaBlobToStorage(blob, userId, projectId, mediaKindOf(blob.type)),
+        savedMediaUrlsRef.current
+      )
+      data.sceneTtsTracks = data.sceneTtsTracks?.filter((t) => t.audioUrl || t.durationMs > 0)
+      data.convertedVideoUrls = data.convertedVideoUrls?.filter((v) => v.videoUrl)
+      assertProjectSaveSize(data)
+      const updated = await updateShoppingProject(projectId, { ...meta, data })
+      // 저장하는 사이 다른 프로젝트를 열었으면 화면을 되돌리지 않는다
+      setCurrentProject((prev) => (prev?.id === updated.id ? updated : prev))
+      setProjects((prev) => prev.map((item) => (item.id === updated.id ? updated : item)))
+      if (failed === 0) savedSeqRef.current = Math.max(savedSeqRef.current, seq)
+      return { failed, lost }
+    }
+    const result = saveQueueRef.current.then(job)
+    saveQueueRef.current = result.catch(() => undefined)
+    return result
+  }
+
+  const hasUnsavedChanges = () => changeSeqRef.current !== savedSeqRef.current
+
+  const runAutoSave = async () => {
+    if (!currentProject || !userId || factoryAutoRunItem || showFactoryView) return
+    if (!hasUnsavedChanges()) return
+    const projectId = currentProject.id
+    const report = (status: "saving" | "saved" | "pending" | "error") => {
+      if (autoSaveProjectIdRef.current === projectId) setAutoSaveStatus(status)
+    }
+    report("saving")
+    let ok = false
+    try {
+      ok = (await persistProject(projectId)).failed === 0
+    } catch (error) {
+      console.error("[Shopping] 자동 저장 실패:", error)
+    }
+    if (ok) {
+      autoSaveRetryRef.current = 0
+      report(hasUnsavedChanges() ? "pending" : "saved")
+      return
+    }
+    report("error")
+    // 인터넷이 잠깐 끊긴 경우를 위해 몇 번만 다시 시도
+    if (autoSaveRetryRef.current < 5) {
+      autoSaveRetryRef.current += 1
+      setTimeout(() => {
+        if (autoSaveProjectIdRef.current === projectId) void autoSaveRef.current()
+      }, 30_000)
+    }
+  }
+  autoSaveRef.current = runAutoSave
+
+  // 작업 내용이 바뀌고 3초 동안 더 바뀌지 않으면 자동 저장
+  const openProjectId = currentProject?.id || ""
+  useEffect(() => {
+    if (autoSaveProjectIdRef.current !== openProjectId) {
+      // 프로젝트를 막 연 상태 — 저장할 것 없음
+      autoSaveProjectIdRef.current = openProjectId
+      autoSaveRetryRef.current = 0
+      savedSeqRef.current = changeSeqRef.current
+      setAutoSaveStatus("idle")
+      return
+    }
+    if (!openProjectId) return
+    changeSeqRef.current += 1
+    setAutoSaveStatus("pending")
+    const timer = setTimeout(() => void autoSaveRef.current(), 3000)
+    return () => clearTimeout(timer)
+  }, [
+    openProjectId,
+    keywordAnalysis,
+    selectedKeywordProduct,
+    productName,
+    productDescription,
+    productImage,
+    productImages,
+    productPrice,
+    productDelivery,
+    coupangUrl,
+    productJson,
+    reviews,
+    reviewImages,
+    detailImages,
+    detailInsights,
+    reviewInsights,
+    reviewCountText,
+    videoDuration,
+    targetScriptSeconds,
+    sceneCount,
+    selectedScriptTemplateId,
+    visualFocus,
+    scriptTitle,
+    script,
+    editedScript,
+    storyboardScenes,
+    selectedVoiceId,
+    selectedTypecastVoiceId,
+    selectedTypecastEmotion,
+    ttsAudioUrl,
+    sceneTtsTracks,
+    scriptLines,
+    voiceRecordings,
+    imageUrls,
+    freeImageUrls,
+    imagePrompts,
+    convertedVideoUrls,
+    useImageZoomInsteadOfAiVideo,
+    imageZoomClipsPrepared,
+    videoUrl,
+    subtitleStyle,
+    editVideoZoom,
+    editVideoOffsetX,
+    editVideoOffsetY,
+    originalClipSound,
+    videoPrompts,
+    bgmUrl,
+    bgmVolume,
+    bgmStartTime,
+    bgmEndTime,
+    sfxUrl,
+    sfxVolume,
+    sfxStartTime,
+    sfxEndTime,
+    ttsVolume,
+    transitionEffect,
+    transitionDuration,
+    youtubeTitle,
+    youtubeDescription,
+    youtubeTags,
+    thumbnailUrl,
+    thumbnailHookingText,
+    thumbnailStudioDesign,
+    thumbnailImages,
+    selectedThumbnailIndex,
+    activeStep,
+  ])
+
+  // 목록으로 나가면 기다리지 않고 바로 저장
+  useEffect(() => {
+    if (showProjectList) void autoSaveRef.current()
+  }, [showProjectList])
+
+  // 창을 닫거나 다른 화면으로 갈 때: 바로 저장하고, 아직 저장 전이면 경고
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!autoSaveProjectIdRef.current || changeSeqRef.current === savedSeqRef.current) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") void autoSaveRef.current()
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload)
+      document.removeEventListener("visibilitychange", onVisibilityChange)
+      void autoSaveRef.current()
+    }
+  }, [])
+
+  /** 다른 프로젝트로 바꾸기 전에 남은 작업을 저장한다. 저장 못 했으면 사용자에게 묻는다. */
+  const finishSavingBeforeSwitch = async (): Promise<boolean> => {
+    if (!currentProject) return true
+    await saveQueueRef.current
+    await autoSaveRef.current()
+    if (!hasUnsavedChanges()) return true
+    return confirm(
+      `「${currentProject.name}」의 마지막 작업이 아직 저장되지 않았습니다.\n계속하면 저장되지 않은 내용은 사라집니다. 계속할까요?`
+    )
   }
 
   // 프로젝트 저장
@@ -1962,266 +2248,43 @@ export default function AiShoppingVer2Page() {
       name = (projectName || currentProject.name || "").trim() || "새 프로젝트"
     }
 
+    const closeCreateDialog = () => {
+      setShowCreateProjectDialog(false)
+      setNewProjectName("")
+      setNewProjectDescription("")
+      setNewProjectQualityMode("standard")
+      setCreateProjectMode("empty")
+      setShowProjectList(false)
+    }
+
     setIsSavingProject(true)
     try {
-      // 1) 프로젝트 ID가 있으면 저장 전에 blob TTS를 서버에 올림
-      let ttsAudioUrlToSave =
-        ttsAudioUrl && ttsAudioUrl.trim() ? ttsAudioUrl.trim() : undefined
-      let sceneTtsTracksToSave = sceneTtsTracks
-      let ttsUploadSummary = {
-        uploadedCount: 0,
-        failedCount: 0,
-        lastError: undefined as string | undefined,
-      }
-
-      if (currentProject?.id && !isNewEmptyProject) {
-        const persisted = await persistTtsAssetsForProject(
-          currentProject.id,
-          ttsAudioUrl,
-          sceneTtsTracks
-        )
-        ttsAudioUrlToSave = persisted.ttsAudioUrl || undefined
-        sceneTtsTracksToSave = persisted.sceneTtsTracks
-        ttsUploadSummary = {
-          uploadedCount: persisted.uploadedCount,
-          failedCount: persisted.failedCount,
-          lastError: persisted.lastError,
+      if (!isNewEmptyProject) {
+        let project = currentProject
+        if (!project) {
+          // 현재 작업물을 새 프로젝트로 저장 (내용 유지) — 파일을 올리려면 프로젝트가 먼저 있어야 한다
+          project = await createShoppingProject(userId, name, newProjectDescription || undefined, {
+            appVariant: "ver2",
+          })
+          setCurrentProject(project)
+          closeCreateDialog()
         }
-        // 화면 상태도 영구 URL로 갱신 (다시 저장해도 재업로드 안 함)
-        if (persisted.uploadedCount > 0) {
-          if (persisted.ttsAudioUrl && !persisted.ttsAudioUrl.startsWith("blob:")) {
-            setTtsAudioUrl(persisted.ttsAudioUrl)
-          }
-          setSceneTtsTracks(persisted.sceneTtsTracks)
-        }
-      } else if (!currentProject && !isNewEmptyProject) {
-        // 새 프로젝트: blob URL은 DB에 넣지 않음 (생성 후 아래에서 업로드)
-        if (ttsAudioUrlToSave?.startsWith("blob:") || ttsAudioUrlToSave?.startsWith("data:")) {
-          ttsAudioUrlToSave = undefined
-        }
-        sceneTtsTracksToSave = sceneTtsTracks.map((track) =>
-          track.audioUrl.startsWith("blob:") || track.audioUrl.startsWith("data:")
-            ? { ...track, audioUrl: "" }
-            : track
-        )
-      }
-
-      // blob이 그대로 남으면 나중에 복원이 불가하므로 저장에서 제외
-      if (
-        ttsAudioUrlToSave &&
-        (ttsAudioUrlToSave.startsWith("blob:") || ttsAudioUrlToSave.startsWith("data:"))
-      ) {
-        ttsAudioUrlToSave =
-          currentProject?.data?.ttsAudioUrl &&
-          !currentProject.data.ttsAudioUrl.startsWith("blob:")
-            ? currentProject.data.ttsAudioUrl
-            : undefined
-      }
-      sceneTtsTracksToSave = sceneTtsTracksToSave
-        .map((track) =>
-          track.audioUrl.startsWith("blob:") || track.audioUrl.startsWith("data:")
-            ? { ...track, audioUrl: "" }
-            : track
-        )
-        .filter((track) => Boolean(track.audioUrl) || track.durationMs > 0)
-
-      const storyboardScenesForSave = storyboardScenes.map((scene, index) => ({
-        ...scene,
-        imageUrl: imageUrls[index] || scene.imageUrl,
-        videoUrl: convertedVideoUrls.get(index) || scene.videoUrl,
-        selectedForVideo: Boolean(imageUrls[index]),
-        imagePrompt: imagePrompts[index]?.prompt || scene.imagePrompt,
-        pixabayKeyword: scene.pixabayKeyword || imagePrompts[index]?.pixabayKeyword,
-      }))
-
-      const projectData: ShoppingProjectData = {
-        appVariant: "ver2",
-        keywordAnalysis: keywordAnalysis || undefined,
-        selectedKeywordProduct: selectedKeywordProduct
-          ? {
-              productId: selectedKeywordProduct.productId,
-              productName: selectedKeywordProduct.productName,
-              productPrice: selectedKeywordProduct.productPrice,
-              productImage: selectedKeywordProduct.productImage,
-              productUrl: selectedKeywordProduct.productUrl,
-            }
-          : undefined,
-        productName: productName ?? undefined,
-        productDescription: productDescription ?? undefined,
-        productImage: productImage !== null ? productImage : undefined,
-        productImages: productImages.length ? productImages : undefined,
-        productPrice: productPrice || undefined,
-        productDelivery: productDelivery || undefined,
-        coupangUrl: coupangUrl || undefined,
-        productJson: productJson || undefined,
-        reviews: reviews.map((r, i) => {
-          const meta = resolveReviewPageMeta(r, i)
-          return {
-            author: r.author,
-            rating: r.rating,
-            content: r.content,
-            date: r.date,
-            page: meta.page,
-            indexOnPage: meta.indexOnPage,
-            images: normalizeReviewImageUrls(r.images),
-          }
-        }),
-        reviewImages: reviewImages.length ? reviewImages : undefined,
-        detailImages: detailImages.length ? detailImages : undefined,
-        detailInsights: detailInsights || undefined,
-        reviewInsights: reviewInsights || undefined,
-        reviewCountText: reviewCountText || undefined,
-        videoDuration,
-        targetScriptSeconds,
-        sceneCount,
-        selectedScriptTemplateId,
-        visualFocus,
-        scriptTitle: scriptTitle || undefined,
-        script,
-        editedScript,
-        storyboardScenes: storyboardScenesForSave,
-        selectedVoiceId,
-        selectedTypecastVoiceId: selectedTypecastVoiceId || undefined,
-        selectedTypecastEmotion: selectedTypecastEmotion || undefined,
-        ttsAudioUrl: ttsAudioUrlToSave,
-        sceneTtsTracks: sceneTtsTracksToSave.length ? sceneTtsTracksToSave : undefined,
-        ttsDurationMs: sceneTtsTracksToSave.length
-          ? sceneTtsTracksToSave.reduce((total, track) => total + track.durationMs, 0)
-          : undefined,
-        subtitleLines: scriptLines.length ? scriptLines : undefined,
-        voiceRecordings,
-        imageUrls,
-        freeImageUrls,
-        imagePrompts,
-        convertedVideoUrls: Array.from(
-          (() => {
-            const map = new Map<number, string>()
-            convertedVideoUrls.forEach((url, index) => {
-              const trimmed = typeof url === "string" ? url.trim() : ""
-              if (trimmed) map.set(index, trimmed)
-            })
-            storyboardScenes.forEach((scene, index) => {
-              if (map.has(index)) return
-              const trimmed = typeof scene.videoUrl === "string" ? scene.videoUrl.trim() : ""
-              if (trimmed) map.set(index, trimmed)
-            })
-            return map
-          })().entries()
-        ).map(([index, url]) => ({
-          index,
-          videoUrl: url,
-        })),
-        useImageZoomInsteadOfAiVideo,
-        imageZoomClipsPrepared,
-        videoUrl,
-        subtitleStyle,
-        bgmUrl,
-        bgmVolume,
-        bgmStartTime,
-        bgmEndTime,
-        sfxUrl,
-        sfxVolume,
-        sfxStartTime,
-        sfxEndTime,
-        ttsVolume,
-        transitionEffect,
-        transitionDuration,
-        youtubeTitle,
-        youtubeDescription,
-        youtubeTags,
-        thumbnailUrl,
-        thumbnailHookingText,
-        thumbnailStudioDesign: thumbnailStudioDesign || undefined,
-        thumbnailImages,
-        selectedThumbnailIndex,
-        activeStep,
-        completedSteps: [],
-      }
-
-      const formatSaveAlert = (extra?: string) => {
-        const parts = ["프로젝트가 저장되었습니다."]
-        if (ttsUploadSummary.uploadedCount > 0) {
-          parts.push(`AI 음성 ${ttsUploadSummary.uploadedCount}개를 서버에 올렸습니다.`)
-        }
-        if (ttsUploadSummary.failedCount > 0) {
-          parts.push("음성은 화면의 「컴퓨터에 저장」으로 받아 두세요.")
-        }
-        if (extra) parts.push(extra)
-        return parts.join("\n")
-      }
-
-      if (currentProject && !isNewEmptyProject) {
-        const updated = await updateShoppingProject(currentProject.id, {
+        const { failed, lost } = await persistProject(project.id, {
           name,
-          description: newProjectDescription || currentProject.description || undefined,
-          data: projectData,
+          description: newProjectDescription || project.description || undefined,
         })
-        setCurrentProject(updated)
-        if (ttsAudioUrlToSave && !ttsAudioUrlToSave.startsWith("blob:")) {
-          setTtsAudioUrl(ttsAudioUrlToSave)
+        setAutoSaveStatus(failed > 0 ? "error" : hasUnsavedChanges() ? "pending" : "saved")
+        const parts = ["프로젝트가 저장되었습니다."]
+        if (failed > 0) {
+          parts.push(`다만 파일 ${failed}개를 올리지 못했습니다. 이 창을 닫지 말고 잠시 뒤 다시 저장해 주세요.`)
         }
-        alert(formatSaveAlert())
-      } else if (!isNewEmptyProject) {
-        // 현재 작업물을 새 프로젝트로 저장 (내용 유지)
-        const newProject = await createShoppingProject(
-          userId,
-          name,
-          newProjectDescription || undefined,
-          projectData
-        )
-        setCurrentProject(newProject)
-
-        if (
-          (ttsAudioUrl &&
-            (ttsAudioUrl.startsWith("blob:") || ttsAudioUrl.startsWith("data:"))) ||
-          sceneTtsTracks.some(
-            (track) =>
-              track.audioUrl.startsWith("blob:") || track.audioUrl.startsWith("data:")
-          )
-        ) {
-          try {
-            const persisted = await persistTtsAssetsForProject(
-              newProject.id,
-              ttsAudioUrl,
-              sceneTtsTracks
-            )
-            ttsUploadSummary = {
-              uploadedCount: persisted.uploadedCount,
-              failedCount: persisted.failedCount,
-              lastError: persisted.lastError,
-            }
-            const updated = await updateShoppingProject(newProject.id, {
-              data: {
-                ...projectData,
-                ttsAudioUrl: persisted.ttsAudioUrl || undefined,
-                sceneTtsTracks: persisted.sceneTtsTracks.length
-                  ? persisted.sceneTtsTracks
-                  : undefined,
-                ttsDurationMs: persisted.sceneTtsTracks.length
-                  ? persisted.sceneTtsTracks.reduce(
-                      (total, track) => total + track.durationMs,
-                      0
-                    )
-                  : undefined,
-              },
-            })
-            setCurrentProject(updated)
-            if (persisted.ttsAudioUrl) setTtsAudioUrl(persisted.ttsAudioUrl)
-            setSceneTtsTracks(persisted.sceneTtsTracks)
-          } catch (uploadError) {
-            console.error("[Shopping] 새 프로젝트 오디오 업로드 실패:", uploadError)
-            ttsUploadSummary.failedCount += 1
-          }
+        if (lost > 0) {
+          parts.push(`파일 ${lost}개는 브라우저에서 이미 사라져 저장하지 못했습니다. 해당 장면을 다시 만들어 주세요.`)
         }
-
-        setShowCreateProjectDialog(false)
-        setNewProjectName("")
-        setNewProjectDescription("")
-        setCreateProjectMode("empty")
-        setShowProjectList(false)
-        alert(formatSaveAlert())
+        alert(parts.join("\n"))
       } else {
         // 빈 새 프로젝트 만들기
+        if (!(await finishSavingBeforeSwitch())) return
         const qualityMode = newProjectQualityMode
         if (qualityMode === "high") {
           const emptyProjectData: ShoppingProjectData = {
@@ -2247,31 +2310,23 @@ export default function AiShoppingVer2Page() {
           return
         }
 
-        resetWorkspaceToEmpty()
-        const emptyProjectData: ShoppingProjectData = {
-          appVariant: "ver2",
-          qualityMode: "standard",
-          activeStep: "keywordAnalysis",
-        }
         const newProject = await createShoppingProject(
           userId,
           name,
           newProjectDescription || undefined,
-          emptyProjectData
+          { appVariant: "ver2", qualityMode: "standard", activeStep: "keywordAnalysis" }
         )
+        // 초기화와 프로젝트 교체는 한 번에 — 이전 프로젝트에 빈 내용이 자동 저장되지 않게
+        resetWorkspaceToEmpty()
         setCurrentProject(newProject)
-        setShowCreateProjectDialog(false)
-        setNewProjectName("")
-        setNewProjectDescription("")
-        setNewProjectQualityMode("standard")
-        setCreateProjectMode("empty")
-        setShowProjectList(false)
+        closeCreateDialog()
       }
 
       await loadProjects()
     } catch (error) {
       console.error("프로젝트 저장 실패:", error)
-      alert("프로젝트 저장에 실패했습니다.")
+      setAutoSaveStatus("error")
+      alert(`프로젝트 저장에 실패했습니다.\n${describeProjectSaveError(error)}`)
     } finally {
       setIsSavingProject(false)
     }
@@ -2280,6 +2335,7 @@ export default function AiShoppingVer2Page() {
   // 프로젝트 불러오기
   const loadProject = async (projectId: string) => {
     try {
+      if (!(await finishSavingBeforeSwitch())) return
       const project = await getShoppingProject(projectId)
       if (!project) {
         alert("프로젝트를 찾을 수 없습니다.")
@@ -2292,9 +2348,10 @@ export default function AiShoppingVer2Page() {
         return
       }
 
-      const data = project.data
-      
-      // 프로젝트 데이터 복원 (TTS 상태 포함)
+      const data = dropDeadBlobUrls(project.data)
+
+      // 이전에 열었던 프로젝트 내용이 섞이지 않게 비운 뒤 복원 (TTS 상태 포함)
+      resetWorkspaceToEmpty()
       setKeywordAnalysis(data.keywordAnalysis || null)
       setSelectedKeywordProduct(
         data.selectedKeywordProduct
@@ -2474,7 +2531,16 @@ export default function AiShoppingVer2Page() {
           if (trimmed) videoMap.set(index, trimmed)
         })
         setConvertedVideoUrls(videoMap)
+        // 예전 저장분은 줌인 클립 파일이 사라졌을 수 있다 → 영상이 있을 때만 준비 완료
+        setImageZoomClipsPrepared(
+          videoMap.size > 0 && (data.imageZoomClipsPrepared ?? Boolean(data.useImageZoomInsteadOfAiVideo))
+        )
       }
+      if (data.videoPrompts) setVideoPrompts(new Map(data.videoPrompts.map((v) => [v.index, v.prompt])))
+      if (data.editVideoZoom !== undefined) setEditVideoZoom(data.editVideoZoom)
+      if (data.editVideoOffsetX !== undefined) setEditVideoOffsetX(data.editVideoOffsetX)
+      if (data.editVideoOffsetY !== undefined) setEditVideoOffsetY(data.editVideoOffsetY)
+      if (data.originalClipSound !== undefined) setOriginalClipSound(data.originalClipSound)
       if (data.videoUrl) setVideoUrl(data.videoUrl)
       if (data.subtitleStyle) setSubtitleStyle(normalizeShoppingSubtitleStyle(data.subtitleStyle))
       if (data.bgmUrl) setBgmUrl(data.bgmUrl)
@@ -2489,16 +2555,6 @@ export default function AiShoppingVer2Page() {
       if (data.transitionEffect) setTransitionEffect(data.transitionEffect)
       if (typeof data.useImageZoomInsteadOfAiVideo === "boolean") {
         setUseImageZoomInsteadOfAiVideo(data.useImageZoomInsteadOfAiVideo)
-      }
-      if (typeof data.imageZoomClipsPrepared === "boolean") {
-        setImageZoomClipsPrepared(data.imageZoomClipsPrepared)
-      } else if (data.useImageZoomInsteadOfAiVideo) {
-        // 구 저장분: 줌 모드 + 영상이 있으면 준비된 것으로 간주
-        setImageZoomClipsPrepared(
-          Array.isArray(data.convertedVideoUrls) && data.convertedVideoUrls.length > 0
-        )
-      } else {
-        setImageZoomClipsPrepared(false)
       }
       if (data.transitionDuration !== undefined) setTransitionDuration(0.04)
       if (data.youtubeTitle) setYoutubeTitle(data.youtubeTitle)
@@ -4030,14 +4086,8 @@ export default function AiShoppingVer2Page() {
       alert("동영상 파일만 업로드할 수 있습니다.")
       return
     }
-    const objectUrl = URL.createObjectURL(file)
-    setSceneVideoAt(index, objectUrl)
-    // blob: 주소는 새로고침하면 사라진다 → 바로 저장소에 올려 영구 주소로 바꾼다 (실패하면 지금 화면에서만 쓰임)
-    void uploadBlobToGcsShopping(file, `scene_upload_${index}_${Date.now()}`, file.type || "video/mp4")
-      .then((remote) => {
-        if (remote) setSceneVideoAt(index, remote)
-      })
-      .catch((err) => console.warn("[Shopping] 업로드 영상 저장 실패:", err))
+    // 저장할 때 저장소에 올려 영구 주소로 바뀐다 (GCS 읽기 주소는 2시간 뒤 만료되어 쓰지 않음)
+    setSceneVideoAt(index, URL.createObjectURL(file))
   }
 
   const openPixabayVideoPicker = (slot: number | null = null) => {
@@ -7283,7 +7333,7 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
         const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || 
                         (typeof window !== "undefined" && window.innerWidth <= 768)
         video.preload = isMobile ? "metadata" : "auto"
-        video.muted = true
+        video.muted = !originalClipSound
         video.playsInline = true
         // 클립이 장면 음성보다 짧아도 멈춰 보이지 않게 반복
         video.loop = true
@@ -8557,7 +8607,8 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
       try {
         const project = await getShoppingProject(item.projectId)
         if (project) {
-          const data = project.data
+          const data = dropDeadBlobUrls(project.data)
+          resetWorkspaceToEmpty()
           if (data.productName) setProductName(data.productName)
           if (data.productDescription) setProductDescription(data.productDescription)
           if (data.productImage) {
@@ -12004,6 +12055,21 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                  {currentProject && autoSaveStatus !== "idle" && (
+                    <span
+                      role="status"
+                      className={`text-[11px] font-semibold sm:text-xs ${autoSaveStatus === "error" ? "text-[#d92d20]" : "text-[#5c6170]"}`}
+                    >
+                      {
+                        {
+                          pending: "저장 대기 중",
+                          saving: "자동 저장 중",
+                          saved: "자동 저장됨",
+                          error: "저장 안 됨 · 저장을 눌러 주세요",
+                        }[autoSaveStatus]
+                      }
+                    </span>
+                  )}
                   <button
                     type="button"
                     disabled={VER2_PIPELINE_STEPS.findIndex((x) => x.step === activeStep) <= 0}

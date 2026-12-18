@@ -209,6 +209,14 @@ export interface ShoppingProjectData {
     showAd?: boolean
   }
 
+  /** 편집 화면 — 영상 확대·위치, 원본 소리 */
+  editVideoZoom?: number
+  editVideoOffsetX?: number
+  editVideoOffsetY?: number
+  originalClipSound?: boolean
+  /** 장면별 영상 프롬프트 */
+  videoPrompts?: Array<{ index: number; prompt: string }>
+
   bgmUrl?: string
   bgmVolume?: number
   bgmStartTime?: number
