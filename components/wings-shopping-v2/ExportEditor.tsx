@@ -644,7 +644,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
         for (let k = 0; k < beats.length; k++) if (x >= starts[k]) i = k;
         setSel(i);
       }} sel={sel} parts={parts}>
-        {beats[sel] && !rendered && (
+        {beats[sel] && (
           <BeatRangeEditor project={project} beat={beats[sel]} index={sel} dur={durs[sel] ?? 0} setProject={setProject}
             onPlay={() => { seek(starts[sel] ?? 0); if (!playing) togglePlay(); }} />
         )}

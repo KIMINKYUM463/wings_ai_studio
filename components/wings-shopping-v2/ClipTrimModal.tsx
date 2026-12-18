@@ -94,7 +94,7 @@ export default function ClipTrimModal({ project, clip, onClose, onSaved }: {
               seek(Math.min(end, Math.max(start, lo + ((e.clientX - r.left) / r.width) * (hi - lo))));
             }}>
               <div className="absolute inset-y-0 rounded-xl bg-[color-mix(in_srgb,var(--amber)_22%,white)] ring-2 ring-[var(--amber)]" style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }} />
-              <div className="pointer-events-none absolute inset-y-[-4px] w-0.5 bg-text" style={{ left: pct(t) }} />
+              <div className="pointer-events-none absolute inset-y-[-4px] w-[3px] -translate-x-1/2 rounded-full bg-[#e5484d]" style={{ left: pct(t) }} />
             </div>
             <div className="mt-1 flex justify-between text-[11px] tabular-nums text-muted"><span>{f1(lo)}초</span><span>{f1(hi)}초</span></div>
           </div>
