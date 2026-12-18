@@ -247,7 +247,6 @@ export function TravelPhotosStep({
   const picked = photos.filter((p) => chosen.includes(p.id) && !p.video && !clips.working.includes(p.id));
 
   const makePicked = () => {
-    if (!window.confirm(`고른 사진 ${picked.length}장을 AI 영상으로 만들까요?${project.clip1080 ? " (1080p, 요금 2배)" : ""}`)) return;
     setChosen([]);
     void clips.make(picked);
   };
@@ -572,7 +571,7 @@ export function TravelPhotosStep({
             <Button type="button" disabled={!picked.length} onClick={makePicked} className={btnInk}>
               {making ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Video className="mr-2 h-4 w-4" />}
               {picked.length
-                ? `고른 ${picked.length}장 영상으로 만들기`
+                ? `고른 ${picked.length}장 영상으로 만들기 (약 ${(picked.length * (project.clip1080 ? 0.3 : 0.15)).toFixed(2)}달러)`
                 : making
                   ? `${making}장 만드는 중`
                   : "영상으로 만들 사진을 고르세요"}

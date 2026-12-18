@@ -1,11 +1,11 @@
 "use client";
 
-/** 작은 사진을 AI 로 새로 그리기: Flow(무료·직접) 또는 Replicate(유료·자동) → 원본과 비교해 고르기 */
+/** 작은 사진을 AI 로 새로 그리기: Replicate(유료·자동) 또는 Flow(무료·직접). 완성되면 바로 장면에 쓰임 */
 
 import { useEffect, useState } from "react";
 import { ExternalLink, Loader2, Sparkles, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { REDRAW_USD, acceptRedraw, needsRedraw, undoRedraw } from "@/lib/travel-shorts/redraw";
+import { REDRAW_USD, needsRedraw, undoRedraw } from "@/lib/travel-shorts/redraw";
 import type { TravelPhoto } from "@/lib/travel-shorts/types";
 import { ErrorNote, btnGhost, btnInk, btnPrimary, panelClass, useBlobUrl } from "./travel-ui";
 import type { TravelRedraw } from "./use-travel-redraw";
@@ -17,7 +17,7 @@ function useSizes(photos: TravelPhoto[]): Map<Blob, Size> {
   const [sizes, setSizes] = useState(new Map<Blob, Size>());
   useEffect(() => {
     let gone = false;
-    const missing = photos.flatMap((p) => (p.redraw ? [p.blob, p.redraw] : [p.blob])).filter((b) => !sizes.has(b));
+    const missing = photos.map((p) => p.blob).filter((b) => !sizes.has(b));
     if (!missing.length) return;
     void Promise.all(
       missing.map(async (b): Promise<[Blob, Size]> => {
@@ -71,14 +71,9 @@ export function TravelRedrawPanel({
     return w > 0 && !p.original && needsRedraw(w, h);
   };
   const small = stills.filter(isSmall);
-  const todo = small.filter((p) => !p.redraw && !redraw.working.includes(p.id));
-  const shown = stills.filter((p) => all || isSmall(p) || p.redraw || p.original || redraw.working.includes(p.id));
+  const todo = small.filter((p) => !redraw.working.includes(p.id));
+  const shown = stills.filter((p) => all || isSmall(p) || p.original || redraw.working.includes(p.id));
   const hidden = stills.length - shown.length;
-
-  const makeAuto = (list: TravelPhoto[]) => {
-    if (window.confirm(`사진 ${list.length}장을 AI로 새로 그릴까요?\n내 Replicate 계정에서 ${usd(list.length)} 결제돼요.`))
-      void redraw.auto(list);
-  };
 
   return (
     <section aria-labelledby="ai-redraw" className={`mt-6 ${panelClass}`}>
@@ -91,11 +86,11 @@ export function TravelRedrawPanel({
             {small.length
               ? `그대로 쓰면 흐려질 수 있는 작은 사진이 ${small.length}장 있어요. `
               : "흐려질 만큼 작은 사진은 없어요. "}
-            사진은 참고만 하고 세로 화면을 새로 그려요. 실제 숙소와 다른 곳이 없는지 비교해 보고 고르세요.
+            사진은 참고만 하고 세로 화면을 새로 그려서 바로 장면에 넣어요. 실제 숙소와 다르면 「새로 만들기」를 누르세요. 자동은 내 Replicate 계정에서 결제돼요.
           </p>
         </div>
         {todo.length ? (
-          <Button type="button" className={btnInk} onClick={() => makeAuto(todo)}>
+          <Button type="button" className={btnInk} onClick={() => void redraw.auto(todo)}>
             <Sparkles className="mr-2 h-4 w-4" aria-hidden />
             작은 사진 {todo.length}장 자동으로 ({usd(todo.length)})
           </Button>
@@ -107,7 +102,7 @@ export function TravelRedrawPanel({
           {shown.map((p) => {
             const index = photos.indexOf(p);
             const name = `${index + 1}번 사진`;
-            const got = p.redraw ? sizes.get(p.redraw) : undefined;
+            const got = p.original ? sizes.get(p.blob) : undefined;
             return (
               <li key={p.id} className="flex flex-col gap-3 rounded-2xl border border-[#e3e6ec] bg-white p-4">
                 <p className="truncate text-[14px] font-bold text-[#0e1016]">
@@ -120,11 +115,7 @@ export function TravelRedrawPanel({
                     label="원본"
                     size={p.original ? undefined : sizes.get(p.blob)}
                   />
-                  {p.redraw ? (
-                    <Picture blob={p.redraw} label="새 그림" size={got} />
-                  ) : p.original ? (
-                    <Picture blob={p.blob} label="쓰는 중" size={sizes.get(p.blob)} />
-                  ) : null}
+                  {p.original ? <Picture blob={p.blob} label="새 그림" size={got} /> : null}
                 </div>
                 {got?.[0] && got[0] < 1080 ? (
                   <p className="text-[13px] leading-relaxed text-[#6b4700]">
@@ -136,22 +127,17 @@ export function TravelRedrawPanel({
                     <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
                     새로 그리는 중이에요
                   </p>
-                ) : p.redraw ? (
-                  <div className="mt-auto flex flex-wrap gap-2">
-                    <Button type="button" className={btnPrimary} onClick={() => onPatch(p.id, acceptRedraw(p))}>
-                      새 그림 쓰기
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className={btnGhost}
-                      onClick={() => onPatch(p.id, { redraw: undefined })}
-                    >
-                      버리기
-                    </Button>
-                  </div>
                 ) : (
                   <div className="mt-auto flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      className={btnPrimary}
+                      aria-label={`${name} ${p.original ? "새로 만들기" : "자동으로 그리기"}`}
+                      onClick={() => void redraw.auto([p])}
+                    >
+                      <Sparkles className="mr-1.5 h-4 w-4" aria-hidden />
+                      {p.original ? "새로 만들기" : "자동으로 그리기"} ({usd(1)})
+                    </Button>
                     <Button
                       type="button"
                       variant="outline"
@@ -160,7 +146,7 @@ export function TravelRedrawPanel({
                       onClick={() => void redraw.toFlow(p, index, p.original ? "video" : "image")}
                     >
                       <ExternalLink className="mr-1.5 h-4 w-4" aria-hidden />
-                      {p.original ? "Flow로 영상 만들기" : "Flow로 그리기 (무료)"}
+                      {p.original ? "Flow로 영상 만들기 (무료)" : "Flow로 그리기 (무료)"}
                     </Button>
                     <label
                       className={`${btnGhost} inline-flex cursor-pointer items-center has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-[#0a7c86]/25`}
@@ -180,26 +166,14 @@ export function TravelRedrawPanel({
                       />
                     </label>
                     {p.original ? (
-                      <Button
+                      <button
                         type="button"
-                        variant="outline"
-                        className={btnGhost}
+                        className="h-11 px-2 text-sm font-semibold text-[#5c6170] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
                         onClick={() => onPatch(p.id, undoRedraw(p))}
                       >
                         원래 사진으로
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className={btnGhost}
-                        aria-label={`${name} 자동으로 그리기`}
-                        onClick={() => makeAuto([p])}
-                      >
-                        <Sparkles className="mr-1.5 h-4 w-4" aria-hidden />
-                        자동 ({usd(1)})
-                      </Button>
-                    )}
+                      </button>
+                    ) : null}
                   </div>
                 )}
               </li>

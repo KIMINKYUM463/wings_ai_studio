@@ -43,7 +43,8 @@ export async function checkTravelRedraw(id: string, key: string): Promise<{ url?
       cache: "no-store",
       signal: AbortSignal.timeout(20_000),
     })
-    if (!res.ok) return res.status === 401 ? { error: reason(401, "") } : {}
+    if (res.status === 401 || res.status === 404) return { error: reason(res.status, "") }
+    if (!res.ok) return {}
     const data = (await res.json()) as { status: string; output?: string | string[]; error?: string }
     if (data.status === "succeeded") {
       const url = Array.isArray(data.output) ? data.output[0] : data.output

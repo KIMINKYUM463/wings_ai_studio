@@ -131,7 +131,7 @@ export function keepClips(next: TravelPhoto[], now: TravelPhoto[]): TravelPhoto[
       cur.blob === p.blob
         ? {}
         : { blob: cur.blob, focusX: cur.focusX, focusY: cur.focusY, focusByUser: cur.focusByUser, depth: cur.depth, water: cur.water }
-    return { ...p, ...swapped, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redraw: cur.redraw, original: cur.original }
+    return { ...p, ...swapped, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redrawId: cur.redrawId, original: cur.original }
   })
 }
 

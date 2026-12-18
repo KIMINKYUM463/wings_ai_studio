@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { clipPrompt } from "../../lib/travel-shorts/clip-prompt.ts"
-import { acceptRedraw, needsRedraw, redrawPrompt, undoRedraw } from "../../lib/travel-shorts/redraw.ts"
+import { needsRedraw, redrawPrompt, undoRedraw, withRedraw } from "../../lib/travel-shorts/redraw.ts"
 import { keepClips } from "../../lib/travel-shorts/scene-edit.ts"
 import type { TravelPhoto } from "../../lib/travel-shorts/types.ts"
 
@@ -15,15 +15,15 @@ test("only photos that would be stretched a lot are offered for redrawing", () =
 })
 
 test("a redrawn picture replaces the photo and can be undone, also after a second redraw", () => {
-  const first = photo({ redraw: new Blob(["new"]), depth: { w: 1, h: 1, data: new Uint8Array(1) } as TravelPhoto["depth"] })
-  const used: TravelPhoto = { ...first, ...acceptRedraw(first) }
-  assert.equal(used.blob, first.redraw)
+  const first = photo({ redrawId: "job1", depth: { w: 1, h: 1, data: new Uint8Array(1) } as TravelPhoto["depth"] })
+  const picture = new Blob(["new"])
+  const used = withRedraw(first, picture)
+  assert.equal(used.blob, picture)
   assert.equal(used.original?.blob, first.blob)
-  assert.equal(used.redraw, undefined)
+  assert.equal(used.redrawId, undefined)
   assert.equal(used.depth, undefined)
   assert.equal(used.focusX, 0.5)
-  const again: TravelPhoto = { ...used, redraw: new Blob(["newer"]) }
-  const twice: TravelPhoto = { ...again, ...acceptRedraw(again) }
+  const twice = withRedraw(used, new Blob(["newer"]))
   const undone: TravelPhoto = { ...twice, ...undoRedraw(twice) }
   assert.equal(undone.blob, first.blob)
   assert.equal(undone.focusX, 0.8)
@@ -33,7 +33,7 @@ test("a redrawn picture replaces the photo and can be undone, also after a secon
 
 test("a redraw finished while the script was being written is not lost", () => {
   const before = photo()
-  const now: TravelPhoto = { ...before, ...acceptRedraw({ ...before, redraw: new Blob(["new"]) }) }
+  const now = withRedraw(before, new Blob(["new"]))
   const [kept] = keepClips([{ ...before, focusX: 0.3, note: "침실" }], [now])
   assert.equal(kept!.blob, now.blob)
   assert.equal(kept!.focusX, 0.5)
