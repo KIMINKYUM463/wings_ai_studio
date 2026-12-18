@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
-import { deleteProject, getProject, updateProject } from '@/lib/wings-shopping-v2/store';
+import path from 'node:path';
+import { deleteProject, getProject, projectDir, updateProject } from '@/lib/wings-shopping-v2/store';
+import { extractFrame } from '@/lib/wings-shopping-v2/media/ffmpeg';
 import { ensureVmakeMasterPath, markStale, runAnalyze, withLiveJobs } from '@/lib/wings-shopping-v2/pipeline';
 import { err, type Ctx } from '@/lib/wings-shopping-v2/api';
 import { wrapLine } from '@/lib/wings-shopping-v2/ai/schemas';
-import type { Beat, FxSettings, PlatformCopy, PlatformCopyEntry, PublishSettings, ReviewInfo, SsulSettings, TravelInfo } from '@/lib/wings-shopping-v2/types';
-import { isStoryMode, MAX_PICKS } from '@/lib/wings-shopping-v2/types';
+import type { Beat, Clip, FxSettings, PlatformCopy, PlatformCopyEntry, PublishSettings, ReviewInfo, SsulSettings, TravelInfo } from '@/lib/wings-shopping-v2/types';
+import { isMosaicMode, isStoryMode, MAX_PICKS, type MosaicMode } from '@/lib/wings-shopping-v2/types';
+import { splitClip, trimClip } from '@/lib/wings-shopping-v2/clip-edit';
 import { AFFILIATES } from '@/lib/wings-shopping-v2/publish/disclosure';
 import { getLang } from '@/lib/wings-shopping-v2/i18n/languages';
 import { fxSettings, mergeFx } from '@/lib/wings-shopping-v2/audio/settings';
@@ -41,9 +44,15 @@ type Patch = {
   voice?: { voiceId: string; speed: number };
   clipExcluded?: { clipId: string; excluded: boolean };
   clipFlip?: { clipId: string; flip: boolean };
+  /** 분할 컷 직접 자르기 (원본 기준 초) */
+  clipTrim?: { clipId: string; start: number; end: number };
+  /** 분할 컷을 at 초에서 둘로 나누기 */
+  clipSplit?: { clipId: string; at: number };
+  /** 타임라인 구간 조정: 문장이 고른 장면 시작에서 몇 초 뒤부터 쓸지 */
+  beatOffset?: { beatId: string; offset: number };
   retryAnalyze?: boolean;
   mosaic?: boolean;
-  mosaicMode?: 'v2' | 'vmake' | 'sttn';
+  mosaicMode?: MosaicMode;
   remixTemplateId?: string;
   scriptTemplateId?: string;
   customVoice?: { voiceId: string; style: string; speed: number };
@@ -62,6 +71,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as Patch;
   let p;
+  let bad: string | null = null;
   try {
     p = await updateProject(id, (x) => {
       if (body.selected) x.selected = [...new Set(body.selected)];
@@ -69,7 +79,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
         x.mosaic = body.mosaic;
         x.mosaicMode = body.mosaic ? 'v2' : 'vmake';
       }
-      if (body.mosaicMode === 'v2' || body.mosaicMode === 'vmake' || body.mosaicMode === 'sttn') {
+      if (isMosaicMode(body.mosaicMode)) {
         x.mosaicMode = body.mosaicMode;
         x.mosaic = body.mosaicMode === 'v2';
         if (x.output) x.output.stale = true;
@@ -180,6 +190,25 @@ export async function PATCH(req: Request, ctx: Ctx) {
         const c = x.clips.find((y) => y.id === body.clipFlip!.clipId);
         if (c) { c.flip = body.clipFlip.flip; if (x.output) x.output.stale = true; }
       }
+      if (body.clipTrim || body.clipSplit) {
+        const e = body.clipTrim ?? body.clipSplit!;
+        const c = x.clips.find((y) => y.id === e.clipId);
+        const srcDur = x.sources.find((s) => s.id === c?.sourceId)?.duration ?? 0;
+        const next: Clip[] | string = body.clipTrim
+          ? trimClip(x.clips, body.clipTrim.clipId, Number(body.clipTrim.start), Number(body.clipTrim.end), srcDur)
+          : splitClip(x.clips, body.clipSplit!.clipId, Number(body.clipSplit!.at), `${e.clipId}_${nanoid(4).replace(/[^A-Za-z0-9]/g, 'x')}`);
+        if (typeof next === 'string') bad = next;
+        else {
+          x.clips = next;
+          // 장면 길이가 바뀌면 그 장면을 쓰는 문장의 구간 조정은 처음부터
+          for (const b of x.script?.beats ?? []) if (b.clipId === e.clipId) delete b.clipOffset;
+        }
+      }
+      if (body.beatOffset && x.script) {
+        const b = x.script.beats.find((y) => y.id === body.beatOffset!.beatId);
+        const off = Math.round(Math.max(0, Number(body.beatOffset.offset) || 0) * 1000) / 1000;
+        if (b) { if (off > 0) b.clipOffset = off; else delete b.clipOffset; }
+      }
       if (body.clipExcluded) {
         const c = x.clips.find((y) => y.id === body.clipExcluded!.clipId);
         if (c) c.excluded = body.clipExcluded.excluded;
@@ -190,7 +219,9 @@ export async function PATCH(req: Request, ctx: Ctx) {
         const beats: Beat[] = body.beats.map((b) => {
           const text = b.text.split('\n').flatMap((l) => wrapLine(l, getLang(x.lang)?.maxLine)).join('\n');
           const prev = b.id ? old.get(b.id) : undefined;
-          return { id: prev?.id ?? nanoid(8), text, clipId: b.clipId, tts: prev?.tts, role: b.role ?? prev?.role, ...((b.item ?? prev?.item) ? { item: (b.item ?? prev?.item)!.slice(0, 40) } : {}) };
+          // 같은 장면이면 구간 조정을 그대로 둔다 (장면을 바꾸면 처음부터)
+          const clipOffset = prev?.clipOffset && prev.clipId === b.clipId ? prev.clipOffset : undefined;
+          return { id: prev?.id ?? nanoid(8), text, clipId: b.clipId, tts: prev?.tts, role: b.role ?? prev?.role, ...((b.item ?? prev?.item) ? { item: (b.item ?? prev?.item)!.slice(0, 40) } : {}), ...(clipOffset ? { clipOffset } : {}) };
         });
         x.script = { ...(x.script ?? { headcopy: ['', ''] as [string, string] }), beats };
       }
@@ -215,6 +246,15 @@ export async function PATCH(req: Request, ctx: Ctx) {
     });
   } catch {
     return err('프로젝트를 찾을 수 없습니다', 404);
+  }
+  if (bad) return err(bad);
+  // 자르거나 나눈 장면의 대표 화면(카드 썸네일)을 다시 뽑는다
+  const edited = body.clipTrim?.clipId ?? body.clipSplit?.clipId;
+  if (edited) {
+    for (const c of p.clips.filter((x) => x.id === edited || x.id.startsWith(`${edited}_`))) {
+      const file = p.sources.find((s) => s.id === c.sourceId)?.file;
+      if (file) await extractFrame(path.join(projectDir(id), file), (c.start + c.end) / 2, path.join(projectDir(id), 'frames', `${c.id}.jpg`)).catch(() => {});
+    }
   }
   if (body.retryAnalyze) void runAnalyze(id);
   return NextResponse.json(withLiveJobs(p));

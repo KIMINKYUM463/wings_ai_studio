@@ -1,6 +1,7 @@
 import { startJob, type Ctx } from '@/lib/wings-shopping-v2/api';
 import { runRender } from '@/lib/wings-shopping-v2/pipeline';
 import { updateProject } from '@/lib/wings-shopping-v2/store';
+import { isMosaicMode } from '@/lib/wings-shopping-v2/types';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -16,7 +17,7 @@ export async function POST(req: Request, ctx: Ctx) {
   const body = (await req.json().catch(() => ({}))) as Body;
   const { id } = await ctx.params;
 
-  if (body.mosaicMode === 'v2' || body.mosaicMode === 'vmake' || body.mosaicMode === 'sttn') {
+  if (isMosaicMode(body.mosaicMode)) {
     const nextMode = body.mosaicMode;
     await updateProject(id, (x) => {
       x.mosaicMode = nextMode;

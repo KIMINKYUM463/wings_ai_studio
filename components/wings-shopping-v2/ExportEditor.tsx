@@ -16,6 +16,9 @@ import SaveTab from './SaveTab';
 import { ShortSceneBanner, ShortSceneNotice } from './ShortScene';
 import { markScenePicked } from './useSceneFit';
 import CoverThumbnailStudio from './CoverThumbnailStudio';
+import BeatRangeEditor from './BeatRangeEditor';
+import CleanModePanel, { cleanButtonLabel, cleanVideoSrc } from './CleanModePanel';
+import { mosaicModeOf } from './SourcesStep';
 import type { StepProps } from './types';
 import { calloutGeometry, motionCallouts, motionExtras, punchZoomWindows, stickerGeometry, transitionZoomWindows, zoomEnvelope, TRANSITION_IN, TRANSITION_OUT } from '@/lib/wings-shopping-v2/motion/ass';
 import { planBeatParts, switchTimesOf } from '@/lib/wings-shopping-v2/beat-plan';
@@ -190,7 +193,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
     return curLines[curLines.length - 1];
   })();
   const curClip = curBeat?.clipId ? clipById.get(curBeat.clipId) : undefined;
-  const cleanVideoUrl = clean ? `${mediaUrl(project.id, 'clean/video.mp4')}?v=${clean.at}` : '';
+  const cleanVideoUrl = clean ? cleanVideoSrc(project) : '';
   const beatAudioUrl = (i: number) => (clean ? cleanTtsUrl(i) : beats[i]?.tts ? mediaUrl(project.id, beats[i]!.tts!.file) : '');
   let curPart = -1;
   parts.forEach((p, k) => { if (p.beat === cur && (curPart < 0 || parts[curPart]!.beat !== cur || t >= p.at)) curPart = k; });
@@ -421,7 +424,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
             await startStage(project.id, 'clean', vmakeApiKey && vmakeSecretAccessKey ? { vmakeApiKey, vmakeSecretAccessKey } : undefined).catch(() => undefined);
             refresh();
           }}>
-            {cleaning ? '자막 지우는 중...' : clean ? '✓ 자막 제거됨' : '① 자막 제거'}
+            {cleanButtonLabel(mosaicModeOf(project), cleaning ? 'running' : clean ? 'done' : 'idle')}
           </button>
           <span aria-hidden className="text-muted">›</span>
           <button className="btn btn-primary !rounded-xl !px-5" disabled={running || cleaning || missing >= 0 || (!!out && !out.stale)} onClick={async () => {
@@ -434,6 +437,7 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
           </button>
         </div>
         <div className="w-full space-y-1 border-t border-line pt-3">
+            <CleanModePanel project={project} setProject={setProject} busy={running || cleaning} />
             {missing >= 0 && <p className="text-sm text-danger">{missing + 1}번 문장에 장면이나 음성이 없습니다. 장면 탭에서 채워 주세요.</p>}
             {cleanJob?.state !== 'done' && <JobLine job={cleanJob} />}
             <JobLine job={job} />
@@ -639,7 +643,12 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
         let i = 0;
         for (let k = 0; k < beats.length; k++) if (x >= starts[k]) i = k;
         setSel(i);
-      }} sel={sel} />
+      }} sel={sel} parts={parts}>
+        {beats[sel] && !rendered && (
+          <BeatRangeEditor project={project} beat={beats[sel]} index={sel} dur={durs[sel] ?? 0} setProject={setProject}
+            onPlay={() => { seek(starts[sel] ?? 0); if (!playing) togglePlay(); }} />
+        )}
+      </Timeline>
 
       {zoomClip && <ClipModal projectId={project.id} clip={zoomClip} file={fileOf(zoomClip)} onClose={() => setZoomClip(null)} />}
     </div>
@@ -656,9 +665,13 @@ function bars(seed: string, n: number) {
   });
 }
 
-function Timeline({ sfx, projectId, beats, starts, durs, total, t, onSeek, sel }: {
+function Timeline({ sfx, projectId, beats, starts, durs, total, t, onSeek, sel, parts, children }: {
   sfx: { t: number; name?: string }[];
   projectId: string; beats: Beat[]; starts: number[]; durs: number[]; total: number; t: number; onSeek: (t: number) => void; sel: number;
+  /** 실제 화면 조각 (렌더와 같은 규칙). 조각 사이 경계가 화면이 바뀌는 곳 */
+  parts: { beat: number; clipId: string; at: number; start: number; end: number }[];
+  /** 아래에 붙는 「구간 조정」 */
+  children?: React.ReactNode;
 }) {
   const [pps, setPps] = useState(48); // 1초당 픽셀
   const width = Math.max(1, total) * pps + 40;
@@ -703,16 +716,18 @@ function Timeline({ sfx, projectId, beats, starts, durs, total, t, onSeek, sel }
                   </div>
                 ))}
               </div>
-              {/* 영상 */}
+              {/* 영상: 실제로 쓰는 화면 조각. 조각이 바뀌는 곳이 컷 */}
               <div className="relative h-12">
-                {beats.map((b, i) => (
-                  <div key={b.id} className={`absolute inset-y-0 overflow-hidden rounded-lg border-2 bg-panel-2 ${i === sel ? 'border-amber' : 'border-transparent'}`}
+                {beats.map((b, i) => !b.clipId && (
+                  <div key={b.id} className="absolute inset-y-0 rounded-lg border-2 border-dashed border-danger/40 px-1 text-[10px] leading-[44px] text-danger" style={{ left: 8 + starts[i] * pps, width: Math.max(4, durs[i] * pps - 2) }}>장면 없음</div>
+                ))}
+                {parts.map((x, k) => (
+                  <div key={k} title={`${x.beat + 1}번 문장 · 원본 ${x.start.toFixed(1)}–${x.end.toFixed(1)}초`}
+                    className={`absolute inset-y-0 overflow-hidden rounded-md border-2 bg-panel-2 ${x.beat === sel ? 'border-amber' : 'border-white'}`}
                     style={{
-                      left: 8 + starts[i] * pps, width: Math.max(4, durs[i] * pps - 2),
-                      backgroundImage: b.clipId ? `url(${frameUrl(projectId, b.clipId)})` : undefined, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x',
-                    }}>
-                    {!b.clipId && <span className="px-1 text-[10px] text-danger">장면 없음</span>}
-                  </div>
+                      left: 8 + x.at * pps, width: Math.max(3, (x.end - x.start) * pps - 1),
+                      backgroundImage: `url(${frameUrl(projectId, x.clipId)})`, backgroundSize: 'auto 100%', backgroundRepeat: 'repeat-x',
+                    }} />
                 ))}
               </div>
               {/* 소리 */}
@@ -746,6 +761,7 @@ function Timeline({ sfx, projectId, beats, starts, durs, total, t, onSeek, sel }
           </div>
         </div>
       </div>
+      {children}
     </section>
   );
 }

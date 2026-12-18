@@ -78,7 +78,12 @@ export type CharAlignment = { chars: string[]; starts: number[]; ends: number[] 
 
 export type BeatTts = { file: string; duration: number; alignment: CharAlignment; textHash: string };
 
-export type Beat = { id: string; text: string; clipId: string | null; tts?: BeatTts; role?: string; /** 리뷰·랭킹: 화면 순위·상품명 라벨 (예: '3위 · 상품명') */ item?: string };
+export type Beat = {
+  id: string; text: string; clipId: string | null; tts?: BeatTts; role?: string;
+  /** 리뷰·랭킹: 화면 순위·상품명 라벨 (예: '3위 · 상품명') */ item?: string;
+  /** 타임라인 「구간 조정」: 고른 장면 시작에서 몇 초 뒤부터 쓸지 (없으면 0, 장면을 바꾸면 지워짐) */
+  clipOffset?: number;
+};
 
 export type FlowBeatPrompt = { beatId: string; shot: string; subject: string; action: string; setting: string; camera: string; seconds: number; safe: boolean; note?: string; text: string };
 
@@ -194,6 +199,10 @@ export type PublishSettings = {
 export type PlatformCopyEntry = { title?: string; description: string; tags: string; comment: string };
 export type PlatformCopy = { youtube?: PlatformCopyEntry; instagram?: PlatformCopyEntry; tiktok?: PlatformCopyEntry; at?: number };
 
+export const MOSAIC_MODES = ['v2', 'vmake', 'sttn', 'none', 'manual'] as const;
+export type MosaicMode = (typeof MOSAIC_MODES)[number];
+export const isMosaicMode = (v: unknown): v is MosaicMode => (MOSAIC_MODES as readonly unknown[]).includes(v);
+
 export type Project = {
   /** 클라우드 PC(공용 모드)에서 만든 수강생 id. 내 PC 모드에서는 없음 */
   ownerId?: string;
@@ -225,8 +234,11 @@ export type Project = {
   flow?: FlowSettings;
   /** 원본 글자 모자이크 (없으면 켜짐) */
   mosaic?: boolean;
-  /** 유료 모자이크 방식: v2(Gemini 위치 모자이크) | vmake(Vmake AI 자막 제거) | sttn(무료 간단히 지우기, 글자 획만 채움. 이름은 예전 방식에서 옴) */
-  mosaicMode?: 'v2' | 'vmake' | 'sttn';
+  /**
+   * 글자 지우기 방식: v2(Gemini 위치 모자이크) | vmake(Vmake AI 자막 제거) | sttn(무료 간단히 지우기, 글자 획만 채움. 이름은 예전 방식에서 옴)
+   * | none(지우지 않음) | manual(지우기 전 영상을 받아 Vmake 사이트 등에서 직접 지우고 다시 올림)
+   */
+  mosaicMode?: MosaicMode;
   /** Vmake 자막 제거 마스터 영상(vmake-clean.mp4)이 이미 생성·보관된 시각 (있으면 템플릿 변경·재생성 시 Vmake 재과금 없음) */
   vmakeCleanedAt?: number;
   /** 리믹스 영상 템플릿 id (기본값: remix-glass-default) */
@@ -252,7 +264,7 @@ export type Project = {
   /** 완성본 파일 (output.mp4: 버전2 자체 완성본) */
   output?: { file: string; stale: boolean; at?: number; notes?: string[] };
   /** 자막 지운 영상(clean/video.mp4)·문장별 음성(clean/tts_000.wav). key가 지금 프로젝트와 같을 때만 쓴다 */
-  clean?: { key: string; at: number; durations: number[]; switchTimes: number[] };
+  clean?: { key: string; at: number; durations: number[]; switchTimes: number[]; /** 직접 지우기: 사용자가 지운 영상을 올려 video.mp4 를 바꿔 끼운 시각 (원래 영상은 clean/original.mp4) */ uploadedAt?: number };
   /** 서버 응답에만 붙음: clean 이 지금 장면·음성과 맞는지 */
   cleanFresh?: boolean;
   /** 기존 편집기 전달용 무음 그림 파일 (studio-output.mp4) */

@@ -1,16 +1,21 @@
 'use client';
 import { useRef, useState } from 'react';
 import { frameUrl, mediaUrl, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
-import type { Clip, Project, Source } from '@/lib/wings-shopping-v2/types';
+import type { Clip, MosaicMode, Project, Source } from '@/lib/wings-shopping-v2/types';
+import ClipTrimModal from './ClipTrimModal';
 import { ClipSaveButton, useClipSaver } from './ClipSaver';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 import type { StepProps } from './types';
 
-const MOSAIC_MODES = [
+export const MOSAIC_MODES = [
   { id: 'v2', name: '모자이크', sub: '글자 자리를 모자이크로 가려요', tag: '빠름' },
   { id: 'sttn', name: '간단히 지우기', sub: '글자만 골라 주변 색으로 채워요. 복잡한 배경은 티가 날 수 있어요', tag: '무료' },
   { id: 'vmake', name: '유료 모자이크 지우기', sub: 'AI가 글자를 깔끔하게 지워요', tag: '유료' },
-] as const;
+  { id: 'manual', name: '직접 지우기', sub: '지우기 전 영상을 받아 Vmake 사이트에서 지우고 다시 올려요', tag: 'Vmake 사이트' },
+  { id: 'none', name: '지우지 않음', sub: '원본 글자를 그대로 둬요', tag: '그대로' },
+] as const satisfies readonly { id: MosaicMode; name: string; sub: string; tag: string }[];
+
+export const mosaicModeOf = (p: Project): MosaicMode => p.mosaicMode ?? (p.mosaic === false ? 'vmake' : 'v2');
 
 /** 영상 선택: 담은 영상을 장면으로 나누고, 쓸 장면만 남긴다 */
 export default function SourcesStep({ project, setProject, refresh, goNext }: StepProps) {
@@ -19,7 +24,8 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
   const visible = project.sources.filter((s) => s.id !== project.referenceSourceId || project.selected.includes(project.referenceUrl));
   const kept = project.clips.filter((c) => !c.excluded);
   const keptSec = kept.reduce((a, c) => a + (c.end - c.start), 0);
-  const mosaicMode: 'v2' | 'vmake' | 'sttn' = project.mosaicMode ?? (project.mosaic === false ? 'vmake' : 'v2');
+  const mosaicMode = mosaicModeOf(project);
+  const [trimming, setTrimming] = useState<Clip | null>(null);
   const { save, saveDialog } = useClipSaver(project, mosaicMode === 'v2');
   const process = async () => { await startStage(project.id, 'sources').catch(() => undefined); refresh(); };
   const toggleClip = async (c: Clip) => setProject(await patchProject(project.id, { clipExcluded: { clipId: c.id, excluded: !c.excluded } }));
@@ -60,7 +66,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
         {/* 원본 자막·워터마크 처리 */}
         <div>
           <p className="mb-2.5 text-sm font-bold text-text">원본 영상의 글자·워터마크는</p>
-          <div role="radiogroup" aria-label="원본 자막·워터마크 처리 방식" className="grid gap-2.5 sm:grid-cols-3">
+          <div role="radiogroup" aria-label="원본 자막·워터마크 처리 방식" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {MOSAIC_MODES.map((m) => {
               const on = mosaicMode === m.id;
               return (
@@ -126,7 +132,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
 
             {visible.map((s) => (
               <SourceBlock key={s.id} project={project} source={s} mosaic={mosaicMode === 'v2'} clips={project.clips.filter((c) => c.sourceId === s.id)}
-                onToggle={toggleClip} onUploaded={refresh} onSave={(c) => save([c])}
+                onToggle={toggleClip} onUploaded={refresh} onSave={(c) => save([c])} onTrim={setTrimming}
                 onFlip={async (c) => setProject(await patchProject(project.id, { clipFlip: { clipId: c.id, flip: !c.flip } }))} />
             ))}
           </>
@@ -146,6 +152,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
         </button>
       </footer>
       {saveDialog}
+      {trimming && <ClipTrimModal project={project} clip={trimming} onClose={() => setTrimming(null)} onSaved={setProject} />}
     </section>
   );
 }
@@ -158,8 +165,8 @@ function Thumb({ project, source, className }: { project: Project; source: Sourc
     : <span className={`grid place-items-center bg-panel-2 ${className}`}><span className="h-3 w-3 rounded-full" style={{ background: PLATFORM_COLOR[source.platform ?? 'other'] ?? '#8a93b5' }} /></span>;
 }
 
-function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onFlip, onSave }: {
-  project: Project; source: Source; mosaic: boolean; clips: Clip[]; onToggle: (c: Clip) => void; onUploaded: () => void; onFlip: (c: Clip) => void; onSave: (c: Clip) => void;
+function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onFlip, onSave, onTrim }: {
+  project: Project; source: Source; mosaic: boolean; clips: Clip[]; onToggle: (c: Clip) => void; onUploaded: () => void; onFlip: (c: Clip) => void; onSave: (c: Clip) => void; onTrim: (c: Clip) => void;
 }) {
   const kept = clips.filter((c) => !c.excluded).length;
   const pf = source.platform ?? 'other';
@@ -193,14 +200,14 @@ function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onF
 
       {clips.length > 0 && source.file && (
         <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
-          {clips.map((c) => <ClipCard key={c.id} clip={c} projectId={project.id} mosaic={mosaic} file={source.file!} flip={!!c.flip} onToggle={() => onToggle(c)} onFlip={() => onFlip(c)} onSave={() => onSave(c)} />)}
+          {clips.map((c) => <ClipCard key={c.id} clip={c} projectId={project.id} mosaic={mosaic} file={source.file!} flip={!!c.flip} onToggle={() => onToggle(c)} onFlip={() => onFlip(c)} onSave={() => onSave(c)} onTrim={() => onTrim(c)} />)}
         </ul>
       )}
     </section>
   );
 }
 
-function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSave }: { clip: Clip; projectId: string; mosaic: boolean; file: string; flip?: boolean; onToggle: () => void; onFlip: () => void; onSave: () => void }) {
+function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSave, onTrim }: { clip: Clip; projectId: string; mosaic: boolean; file: string; flip?: boolean; onToggle: () => void; onFlip: () => void; onSave: () => void; onTrim: () => void }) {
   const [hover, setHover] = useState(false);
   const out = !!clip.excluded;
   return (
@@ -211,7 +218,7 @@ function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSav
           <video src={`${mediaUrl(projectId, file)}#t=${clip.start},${clip.end}`} autoPlay muted playsInline className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined}
             onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= clip.end) e.currentTarget.currentTime = clip.start; }} />
         ) : (
-          <img src={frameUrl(projectId, clip.id)} alt={clip.description} loading="lazy" className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
+          <img src={`${frameUrl(projectId, clip.id)}?v=${clip.start}-${clip.end}`} alt={clip.description} loading="lazy" className="h-full w-full object-cover" style={flip ? { transform: 'scaleX(-1)' } : undefined} />
         )}
         {mosaic && !hover && !out && (clip.textBoxes ?? []).map(([y0, x0, y1, x1], k) => (
           <span key={k} aria-hidden className="absolute bg-[repeating-conic-gradient(#0008_0_25%,#fff3_0_50%)] bg-[length:8px_8px] ring-1 ring-white/60"
@@ -228,6 +235,12 @@ function ClipCard({ clip, projectId, mosaic, file, flip, onToggle, onFlip, onSav
         <p className={`line-clamp-2 text-[11px] leading-snug ${out ? 'text-[#b4b8c4] line-through' : 'text-muted'}`}>{clip.description.replace(/^\[.+?\]\s*/, '')}</p>
         <div className="mt-1 flex flex-wrap gap-1">
           {!out && <FlipButton compact on={!!flip} onClick={onFlip} />}
+          {!out && (
+            <button type="button" onClick={onTrim} title="쓸 부분만 남기거나 두 장면으로 나눠요"
+              className="flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-[10px] font-semibold text-muted transition hover:text-text">
+              <span aria-hidden>✂</span>자르기
+            </button>
+          )}
           <ClipSaveButton onClick={onSave} />
         </div>
       </div>

@@ -115,7 +115,7 @@ function TemplateMontage({ project, templateId }: { project: Project; templateId
   const [i, setI] = useState(0);
   const [k, setK] = useState(0);
   useEffect(() => { const t = setInterval(() => setK((n) => n + 1), 1300); return () => clearInterval(t); }, []);
-  const clean = project.cleanFresh && project.clean ? `${mediaUrl(project.id, 'clean/video.mp4')}?v=${project.clean.at}` : null;
+  const clean = project.cleanFresh && project.clean ? `${mediaUrl(project.id, 'clean/video.mp4')}?v=${project.clean.at}-${project.clean.uploadedAt ?? 0}` : null;
   const clip = clips.length ? clips[i % clips.length]! : null;
   const file = clip ? project.sources.find((s) => s.id === clip.sourceId)?.file : undefined;
   return (

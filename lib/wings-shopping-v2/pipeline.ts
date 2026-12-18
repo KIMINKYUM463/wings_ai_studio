@@ -6,7 +6,7 @@ import { nanoid } from 'nanoid';
 import { getProject, newProjectId, projectDir, saveNewProject, setJob, updateProject } from './store';
 import { BROWSER_KEY_HEADERS, requestHeader } from './request-ctx';
 import { LocalizeSchema, applyLocalization, cloneProjectFiles, localizePrompt, requireLang } from './i18n/localize';
-import type { Clip, Project, Source, Stage } from './types';
+import type { Clip, MosaicMode, Project, Source, Stage } from './types';
 import { detectPlatform, download, normalizeYoutubeUrl } from './media/ytdlp';
 import {
   applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, ensureBrowserPlayable, extractFrame, mux, probeDuration, probeFootage, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
@@ -569,7 +569,6 @@ export async function ensureVmakeMasterPath(id: string): Promise<string | null> 
   return null;
 }
 
-type MosaicMode = 'v2' | 'vmake' | 'sttn';
 const mosaicModeOf = (p: Project): MosaicMode => p.mosaicMode ?? (p.mosaic === false ? 'vmake' : 'v2');
 
 /** 렌더에 쓸 템플릿 (썰 모드 또는 리믹스 커스텀 템플릿) */
@@ -604,9 +603,10 @@ export function cleanKey(p: Project): string {
     clips: p.clips.map((c) => [c.id, c.sourceId, c.start, c.end, !!c.excluded, mode === 'v2' ? c.textBoxes : null, !!c.flip]),
     tts: (p.script?.beats ?? []).map((bt) => [bt.tts?.file, bt.tts?.textHash]),
     // 문장마다 고른 장면 (문장별로 잘라 쓰므로 장면을 바꾸면 다시 만들어야 함)
-    beatClips: (p.script?.beats ?? []).map((bt) => bt.clipId ?? ''),
+    beatClips: (p.script?.beats ?? []).map((bt) => (bt.clipOffset ? `${bt.clipId}@${bt.clipOffset}` : bt.clipId ?? '')),
     // 장면 채우기·모자이크 시각을 고치면서 올림. 유료(vmake)는 다시 만들다 과금되지 않게, 원본이 문장보다 짧아 화면이 멈췄던 경우만 다시 만든다
-    v: mode !== 'vmake' ? 'per-beat-3' : shortSource ? 'per-beat-2-fill' : 'per-beat-2',
+    // per-beat-4: 문장 화면을 고른 장면 안에서만 씀(깜빡임 수정). vmake 는 올리지 않는다 (다시 만들면 과금)
+    v: mode !== 'vmake' ? 'per-beat-4' : shortSource ? 'per-beat-2-fill' : 'per-beat-2',
   };
   return crypto.createHash('sha1').update(JSON.stringify(data)).digest('hex').slice(0, 16);
 }
@@ -999,6 +999,7 @@ export function runRender(id: string, opts?: ExtraRenderOptions) {
     const streamSwitchTimes = cleanInfo.switchTimes;
     const fx = fxSettings(p);
     const notes: string[] = [];
+    if (mosaicMode === 'manual' && !cleanInfo.uploadedAt) notes.push('직접 지우기: 지운 영상을 아직 올리지 않아 원본 글자가 그대로 있어요');
 
     // 핵심 문장 구간에 부드러운 펀치 줌(확대샷) — 끊김 없이 가운데로 시선 유도
     if (fx.motion && fx.motionPreset !== 'badge') {

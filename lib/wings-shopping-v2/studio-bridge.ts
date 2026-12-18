@@ -203,7 +203,8 @@ export function runStudioRender(id: string, opts?: StudioRenderOptions): Promise
         x.piece,
         x.out,
         frames[k],
-        mosaicMode === 'v2' ? masksForPiece(p.clips, x.piece) : [],
+        // 지우지 않음·직접 지우기는 글자를 건드리지 않는다
+        mosaicMode === 'v2' && p.mosaicMode !== 'none' && p.mosaicMode !== 'manual' ? masksForPiece(p.clips, x.piece) : [],
         undefined,
         sourcesById.get(x.piece.sourceId)?.contentBox,
         panDirection(k),
