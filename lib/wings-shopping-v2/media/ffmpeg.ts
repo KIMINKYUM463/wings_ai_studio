@@ -34,7 +34,7 @@ export function encArgs(fps = FPS): string[] {
   return [
     '-c:v', 'libx264',
     '-preset', 'veryfast',
-    '-crf', '20',
+    '-crf', '17', // 마지막 저장. 낮을수록 선명 (예전 20)
     '-pix_fmt', 'yuv420p',
     '-fps_mode', 'cfr',
     '-r', String(fps),
@@ -54,7 +54,7 @@ export async function ensureBrowserPlayable(file: string): Promise<boolean> {
   const tmp = `${file}.h264.mp4`;
   await runFfmpeg(['-y', '-i', file, '-map', '0:v:0', '-map', '0:a:0?',
     '-vf', "scale='if(gte(ih,iw),min(1080,iw),-2)':'if(gte(ih,iw),-2,min(1080,ih))'",
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p',
     '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', tmp]);
   await fs.rename(tmp, file);
   return true;
@@ -222,7 +222,7 @@ export async function renderPiece(
     speedExpr,
     // 좌우반전한 장면 구간만 뒤집기 (글자 지우기·모자이크는 원본 좌표에서 먼저 적용된 뒤)
     ...(flipFilter ? [flipFilter] : []),
-    `scale=${size.w}:${size.h}:force_original_aspect_ratio=increase`,
+    `scale=${size.w}:${size.h}:force_original_aspect_ratio=increase:flags=lanczos`,
     `crop=${size.w}:${size.h}`,
     'setsar=1',
     fpsFilter,
@@ -412,7 +412,7 @@ export async function composeTemplate(video: string, audio: string, assFile: str
   const ws = await shortAssWorkspace(assFile, fontsDir);
   const graph = [
     `color=c=${t.canvas.replace('#', '0x')}:s=${OUT_W}x${OUT_H}:r=${videoFps}:d=${dur.toFixed(3)}[bg]`,
-    `[0:v]fps=${videoFps},scale=${t.video.w}:${t.video.h}:force_original_aspect_ratio=increase,crop=${t.video.w}:${t.video.h},setsar=1[fg]`,
+    `[0:v]fps=${videoFps},scale=${t.video.w}:${t.video.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${t.video.w}:${t.video.h},setsar=1[fg]`,
     `[bg][fg]overlay=${t.video.x}:${t.video.y}:shortest=1,${ws.filter},format=yuv420p[v]`,
   ].join(';');
   try {
@@ -447,7 +447,7 @@ export async function renderTemplatePreview(t: Template, d: TemplateData, captio
   }
   const graph = [
     `color=c=${t.canvas.replace('#', '0x')}:s=${OUT_W}x${OUT_H}:d=1[bg]`,
-    `[0:v]scale=${v.w}:${v.h}:force_original_aspect_ratio=increase,crop=${v.w}:${v.h},setsar=1[fg]`,
+    `[0:v]scale=${v.w}:${v.h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${v.w}:${v.h},setsar=1[fg]`,
     `[bg][fg]overlay=${v.x}:${v.y},${ws.filter},scale=${outSize.w}:${outSize.h}[v]`,
   ].join(';');
   try {

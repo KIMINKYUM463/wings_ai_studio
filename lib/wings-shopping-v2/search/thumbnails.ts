@@ -95,11 +95,31 @@ export async function fetchThumbImage(url: string, attempts = 3): Promise<{ body
   return null;
 }
 
-/** 만료된 썸네일 대신 쓸 새 주소 (틱톡: oEmbed, 유튜브: 고정 주소). 못 구하면 undefined */
+/** 틱톡 페이지 요청은 한 번에 하나씩 (여러 장을 한꺼번에 물으면 틱톡이 서버를 잠시 막는다) */
+let tiktokQueue: Promise<unknown> = Promise.resolve();
+const tiktokFailedAt = new Map<string, number>();
+const TIKTOK_RETRY_MS = 15 * 60_000;
+function queuedTiktokThumb(videoUrl: string): Promise<string | undefined> {
+  const failed = tiktokFailedAt.get(videoUrl);
+  if (failed && Date.now() - failed < TIKTOK_RETRY_MS) return Promise.resolve(undefined);
+  const run = tiktokQueue.then(async () => {
+    const thumb = await tiktokOembedThumb(videoUrl);
+    if (!thumb) {
+      if (tiktokFailedAt.size > 5000) tiktokFailedAt.clear();
+      tiktokFailedAt.set(videoUrl, Date.now());
+    }
+    await new Promise((r) => setTimeout(r, 200));
+    return thumb;
+  });
+  tiktokQueue = run.catch(() => undefined);
+  return run;
+}
+
+/** 만료된 썸네일 대신 쓸 새 주소 (틱톡: 영상 페이지, 유튜브: 고정 주소). 못 구하면 undefined */
 export async function freshThumbUrl(videoUrl: string): Promise<string | undefined> {
   try {
     const u = new URL(videoUrl);
-    if (/tiktok\.com$/i.test(u.hostname)) return await tiktokOembedThumb(videoUrl);
+    if (/tiktok\.com$/i.test(u.hostname)) return await queuedTiktokThumb(videoUrl);
     const yt = u.hostname.includes('youtu') ? (u.searchParams.get('v') ?? u.pathname.match(/\/(?:shorts|embed)\/([\w-]{6,})|^\/([\w-]{6,})$/)?.slice(1).find(Boolean)) : undefined;
     if (yt) return `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`;
   } catch {
@@ -120,4 +140,37 @@ export async function saveThumbnail(projectDir: string, r: SearchResult): Promis
   await fs.mkdir(path.join(projectDir, 'thumbs'), { recursive: true });
   await fs.writeFile(path.join(projectDir, name), img.body);
   return name;
+}
+
+/** 서버가 대신 받아 준 썸네일 보관함 (같은 영상은 한 번만 받는다). 데이터 폴더 옆 thumb-cache */
+const CACHE_DIR = process.env.WINGS_SHOPPING_V2_DATA_DIR?.trim()
+  ? path.join(path.dirname(path.resolve(process.env.WINGS_SHOPPING_V2_DATA_DIR.trim())), 'thumb-cache')
+  : path.join(process.cwd(), 'data', 'thumb-cache');
+const TYPE_OF_EXT: Record<string, string> = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' };
+const cacheBase = (key: string) => path.join(CACHE_DIR, createHash('sha1').update(key).digest('hex'));
+
+export async function readThumbCache(key: string): Promise<{ body: Buffer; type: string } | null> {
+  const base = cacheBase(key);
+  for (const ext of Object.keys(TYPE_OF_EXT)) {
+    const body = await fs.readFile(base + ext).catch(() => null);
+    if (body) return { body, type: TYPE_OF_EXT[ext]! };
+  }
+  return null;
+}
+
+export async function writeThumbCache(key: string, img: { body: Buffer; type: string }): Promise<void> {
+  await fs.mkdir(CACHE_DIR, { recursive: true });
+  await fs.writeFile(cacheBase(key) + IMAGE_EXT[img.type], img.body);
+  if (Date.now() - lastPrune > 6 * 3600_000) { lastPrune = Date.now(); void pruneThumbCache(); }
+}
+
+/** 30일 넘은 보관 썸네일은 지운다 (디스크가 끝없이 차지 않게) */
+let lastPrune = 0;
+async function pruneThumbCache(): Promise<void> {
+  const old = Date.now() - 30 * 86400_000;
+  for (const name of await fs.readdir(CACHE_DIR).catch(() => [] as string[])) {
+    const file = path.join(CACHE_DIR, name);
+    const st = await fs.stat(file).catch(() => null);
+    if (st && st.mtimeMs < old) await fs.rm(file, { force: true }).catch(() => undefined);
+  }
 }

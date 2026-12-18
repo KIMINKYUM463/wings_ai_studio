@@ -708,7 +708,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       // 대본이 길어져 보관된 마스터 영상보다 길면 끝부분 정지 없이 자연스럽게 루프해 길이를 맞춘다
       await runFfmpeg([
         '-y', '-stream_loop', '-1', '-i', path.resolve(existingVmakeMaster),
-        '-t', offset.toFixed(3), '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
+        '-t', offset.toFixed(3), '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p',
         path.resolve(stitchedVideoPath),
       ]);
     }
@@ -812,7 +812,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         const cleaned = path.join(work, 'patch_joined_clean.mp4');
         await runFfmpeg(['-y', ...todo.flatMap((t) => ['-i', path.resolve(t.raw)]),
           '-filter_complex', `${todo.map((t, k) => `[${k}:v]fps=${fps},setsar=1,trim=end_frame=${t.frames},setpts=PTS-STARTPTS[r${k}]`).join(';')};${todo.map((_, k) => `[r${k}]`).join('')}concat=n=${todo.length}:v=1:a=0[v]`,
-          '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(joined)]);
+          '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(joined)]);
         await withTimeout(
           removeChineseSubtitlesFromLocalFile({ apiKey: vmakeApiKey, secretAccessKey: vmakeSecretAccessKey, sourcePath: joined, outputPath: cleaned }),
           VMAKE_SUBTITLE_REMOVAL_TIMEOUT_MS,
@@ -821,7 +821,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         let acc = 0;
         for (const t of todo) {
           await runFfmpeg(['-y', '-ss', acc.toFixed(3), '-i', path.resolve(cleaned), '-frames:v', String(t.frames), '-an', '-r', String(fps),
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(t.out)]);
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(t.out)]);
           acc += t.frames / fps;
           saved.push(path.basename(t.out));
         }
@@ -846,7 +846,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         await runFfmpeg([
           '-y', '-ss', patched.at.toFixed(3), '-i', path.resolve(patched.file),
           '-frames:v', String(frames[i]), '-an', ...(flip ? ['-vf', 'hflip'] : []), '-r', String(fps),
-          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(out),
+          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(out),
         ]);
         cuts.push(out);
         follow += d;
@@ -871,7 +871,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
       await runFfmpeg([
         '-y', '-ss', fast.toFixed(3), '-i', path.resolve(master!), '-ss', (m - fast).toFixed(3),
         '-frames:v', String(frames[i]), '-an', ...(flip ? ['-vf', 'hflip'] : []), '-r', String(fps),
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(out),
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(out),
       ]);
       cuts.push(out);
     }
@@ -890,7 +890,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
           // 조각마다 인코딩이 다를 수 있어 다시 인코딩하며 잇는다
           await runFfmpeg(['-y', ...residual.flatMap((i) => ['-i', path.resolve(cuts[i]!)]),
             '-filter_complex', `${residual.map((i, k) => `[${k}:v]fps=${fps},setsar=1,trim=end_frame=${frames[i]},setpts=PTS-STARTPTS[r${k}]`).join(';')};${residual.map((_, k) => `[r${k}]`).join('')}concat=n=${residual.length}:v=1:a=0[v]`,
-            '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(joined)]);
+            '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(joined)]);
           await fs.mkdir(path.dirname(redo), { recursive: true });
           await withTimeout(
             removeChineseSubtitlesFromLocalFile({ apiKey: vmakeApiKey, secretAccessKey: vmakeSecretAccessKey, sourcePath: joined, outputPath: redo }),
@@ -902,7 +902,7 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
         for (const i of residual) {
           const o = path.join(work, `beat_${String(i).padStart(3, '0')}_p${pass}.mp4`);
           await runFfmpeg(['-y', '-ss', acc.toFixed(3), '-i', path.resolve(redo), '-frames:v', String(frames[i]), '-an', '-r', String(fps),
-            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.resolve(o)]);
+            '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.resolve(o)]);
           cuts[i] = o;
           acc += frames[i]! / fps;
         }
@@ -911,10 +911,10 @@ async function buildCleanVideo(id: string, progress: (m: string, f?: number) => 
 
     // 마스터 조각과 원본 조각은 인코딩 설정이 다를 수 있어 다시 인코딩하며 잇는다
     // (concat 필터: 조각마다 시각을 0부터 다시 매겨 길이가 정확히 문장 합과 같다)
-    const norm = cuts.map((_, k) => `[${k}:v]fps=${fps},scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,trim=end_frame=${frames[k]},setpts=PTS-STARTPTS[v${k}]`).join(';');
+    const norm = cuts.map((_, k) => `[${k}:v]fps=${fps},scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,trim=end_frame=${frames[k]},setpts=PTS-STARTPTS[v${k}]`).join(';');
     await runFfmpeg(['-y', ...cuts.flatMap((f) => ['-i', path.resolve(f)]),
       '-filter_complex', `${norm};${cuts.map((_, k) => `[v${k}]`).join('')}concat=n=${cuts.length}:v=1:a=0[v]`, '-map', '[v]', '-an',
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', path.join(work, 'video_beats.mp4')]);
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-pix_fmt', 'yuv420p', path.join(work, 'video_beats.mp4')]);
     await fs.rm(stitchedVideoPath, { force: true });
     await fs.rename(path.join(work, 'video_beats.mp4'), stitchedVideoPath);
   }

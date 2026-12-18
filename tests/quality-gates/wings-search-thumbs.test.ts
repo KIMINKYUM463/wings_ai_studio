@@ -23,3 +23,15 @@ test('틱톡 영상 페이지에서 표지 주소를 읽는다', () => {
   assert.equal(tiktokPageCover(html), 'https://p16-common-sign.tiktokcdn-us.com/obj/a.jpeg?x-expires=1&s=2');
   assert.equal(tiktokPageCover('<html></html>'), undefined);
 });
+
+test('더우인·틱톡: bit_rate 목록에서 가장 큰 H.264 주소를 먼저 고른다', async () => {
+  const { bestBitRates } = await import('../../lib/wings-shopping-v2/search/bit-rate.ts');
+  const p = (w: number, h: number, url: string) => ({ width: w, height: h, url_list: [url] });
+  const picked = bestBitRates([
+    { gear_name: 'normal_720_0', bit_rate: 1_000_000, play_addr: p(720, 1280, 'a720') },
+    { gear_name: 'bytevc1_1080_0', is_bytevc1: 1, bit_rate: 2_000_000, play_addr: p(1080, 1920, 'hevc1080') },
+    { gear_name: 'normal_1080_0', bit_rate: 2_500_000, play_addr: p(1080, 1920, 'a1080') },
+  ]) as { url_list: string[] }[];
+  assert.deepEqual(picked.map((x) => x.url_list[0]), ['a1080', 'a720']);
+  assert.deepEqual(bestBitRates(undefined), []);
+});

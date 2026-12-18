@@ -1,4 +1,5 @@
 import type { SearchResult } from '../types';
+import { bestBitRates } from './bit-rate';
 import { tikhubApiKey } from '../tikhub-key';
 import { cachedSearch } from './result-cache';
 
@@ -105,6 +106,8 @@ function findPlayUrls(res: unknown): string[] {
   };
   walk(res, (o) => {
     if (!o.play_addr && !o.play_addr_h264) return;
+    // 화질: bit_rate 목록(1080p 등)에서 가장 큰 H.264 를 먼저. play_addr 는 보통 720p 이하
+    for (const b of bestBitRates(o.bit_rate)) add(b);
     add(o.play_addr_h264);
     add(o.play_addr);
     return true;
@@ -379,8 +382,8 @@ export async function resolveDirectVideoUrl(url: string): Promise<{ url: string;
     return urls.length ? { url: urls[0]!, urls, referer: 'https://www.douyin.com/' } : null;
   }
   if (c.platform === 'tiktok') {
-    const u = findPlayUrl(await call(`/api/v1/tiktok/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`));
-    return u ? { url: u, referer: 'https://www.tiktok.com/' } : null;
+    const urls = findPlayUrls(await call(`/api/v1/tiktok/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`));
+    return urls.length ? { url: urls[0]!, urls, referer: 'https://www.tiktok.com/' } : null;
   }
   // 샤오홍슈: app_v2 상세가 400 을 자주 내서, 실패하면 web_v3 상세(검색 결과의 xsec_token 필요)로 한 번 더
   let u: string | undefined;

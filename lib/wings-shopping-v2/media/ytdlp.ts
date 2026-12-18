@@ -166,7 +166,8 @@ async function ytdlpOnce(url: string, outFile: string, proxyUrl: string): Promis
     '-m', 'yt_dlp', '--no-playlist', '--no-progress', '--no-warnings', ...proxy,
     // 클라우드 PC: 최신 yt-dlp 는 유튜브 서명 해석에 JS 런타임이 필요해 설치된 node 를 쓴다
     ...(MULTI_USER ? ['--js-runtimes', 'node'] : []),
-    '-f', 'bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/bv*[height<=720]+ba/b',
+    // 화질: 짧은 변 기준 1080까지(res = 가로·세로 중 짧은 쪽). 예전 height<=720 은 세로 쇼츠를 405×720 으로 받아 흐렸다
+    '-f', 'bv*[vcodec!^=av01]+ba/b[vcodec!^=av01]/bv*+ba/b', '-S', 'res:1080,vcodec:h264,ext:mp4:m4a',
     '--merge-output-format', 'mp4', '--remux-video', 'mp4',
     '--ffmpeg-location', path.dirname(FFMPEG),
     '--print', 'after_move:title',
