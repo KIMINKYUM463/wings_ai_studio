@@ -224,6 +224,29 @@ export function HotReels({
     void loadMeta();
   }, []);
 
+  // 설정에 TikHub 키를 넣어 둔 사용자는 화면을 열 때와 30분마다 알아서 모은다.
+  // 서버가 3시간에 한 번만 실제로 수집하므로(그 사이 요청은 건너뜀) 비용은 늘지 않는다.
+  useEffect(() => {
+    const auto = async () => {
+      const key = localStorage.getItem("shotform_tikhub_api_key")?.trim();
+      if (!key || document.hidden) return;
+      try {
+        const res = await fetch("/api/shotform/travel-shorts/reels", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-wings-tikhub-key": key },
+          body: JSON.stringify({ action: "collect" }),
+        });
+        const s = (await res.json().catch(() => ({}))) as { skipped?: boolean };
+        if (res.ok && !s.skipped) await load();
+      } catch {
+        /* 조용히 다음 차례에 다시 */
+      }
+    };
+    void auto();
+    const timer = window.setInterval(() => void auto(), 30 * 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const collect = async () => {
     setBusy(true);
     setNote("");

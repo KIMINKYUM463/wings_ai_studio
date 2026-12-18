@@ -77,6 +77,8 @@ import { mayHaveWater } from "@/lib/travel-shorts/water";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
 import { SfxPicker } from "./SfxPicker";
 import { TravelLocalizePanel } from "./TravelLocalizePanel";
+import { TravelSaveTab } from "./TravelSaveTab";
+import { ScrollTabs } from "./ScrollTabs";
 import { templateOf } from "@/lib/travel-shorts/templates";
 import { TravelFxPanel } from "./TravelFxPanel";
 import { TravelBgmPanel } from "./TravelBgmPanel";
@@ -84,7 +86,7 @@ import { TravelSfxPanel } from "./TravelSfxPanel";
 import { TravelTimelineBar } from "./TravelTimelineBar";
 
 const PREVIEW_W = 360;
-const EDIT_TABS = ["장면", "배경음악", "효과음", "화면 효과", "자막 스타일", "썸네일", "입체 카메라", "업로드", "해외버전"] as const;
+const EDIT_TABS = ["장면", "배경음악", "효과음", "화면 효과", "자막 스타일", "썸네일", "입체 카메라", "업로드", "개별 저장", "해외버전"] as const;
 type EditTab = (typeof EDIT_TABS)[number];
 const LITE_TABS: readonly EditTab[] = ["배경음악", "효과음", "화면 효과", "썸네일", "입체 카메라", "업로드"];
 /** 첫 자막이 다 떠 있는 시각 — 0초는 자막이 나타나기 전이라 바뀐 글꼴이 안 보임 */
@@ -791,11 +793,7 @@ export function TravelPreviewStep({
         {/* 넓은 화면: 높이는 미리보기에 맞추고 안에서 스크롤. 휴대폰: 타임라인 아래로 */}
         <section className="order-3 min-w-0 overflow-hidden rounded-[20px] border border-[#e3e6ec] bg-white lg:relative lg:order-2">
           <div className="flex min-h-0 flex-col lg:absolute lg:inset-0">
-            <div
-              className="flex shrink-0 gap-1.5 overflow-x-auto border-b border-[#e3e6ec] px-4 py-3 [scrollbar-width:none]"
-              role="tablist"
-              aria-label="편집 메뉴"
-            >
+            <ScrollTabs label="편집 메뉴" active={tab}>
               {(lite ? LITE_TABS : EDIT_TABS).map((x) => (
                 <button
                   key={x}
@@ -808,7 +806,7 @@ export function TravelPreviewStep({
                   {x}
                 </button>
               ))}
-            </div>
+            </ScrollTabs>
             <div
               // 탭을 바꾸면 맨 위부터 보이게
               key={tab}
@@ -1298,6 +1296,22 @@ export function TravelPreviewStep({
           </div>
         </StepCard>
                 </>
+              ) : null}
+              {tab === "개별 저장" ? (
+                <TravelSaveTab
+                  name={project.name}
+                  busy={!frameInput || exporting !== null || cloud !== null}
+                  exporting={exporting}
+                  cloud={cloud}
+                  audioBlob={audio?.blob ?? null}
+                  photos={usedPhotos}
+                  onCloud={() => void exportCloud()}
+                  onQuick={() => void exportVideo()}
+                  onThumbnail={exportThumbnail}
+                  onCarousel={exportCarousel}
+                  srt={() => buildTravelSrt(variant, timeline)}
+                  onError={setError}
+                />
               ) : null}
               {tab === "해외버전" ? (
                 <TravelLocalizePanel project={project} variant={variant} onOpen={onOpenProject} />
