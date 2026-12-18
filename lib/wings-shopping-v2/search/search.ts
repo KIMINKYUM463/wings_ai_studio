@@ -190,7 +190,8 @@ export async function searchVideos(
 
   // 사용자가 고른 검색어: 유료(TikHub)인 TikTok·더우인·샤오홍슈는 고른 것만, 유튜브·인스타그램은 고른 것부터
   const globalPick = pickedOf(queries.picks?.global);
-  const chinaPick = pickedOf(queries.picks?.china);
+  // 중국어 줄은 화면에 더우인·샤오홍슈 검색어를 합쳐 보여 주므로, 안 골랐으면 합친 목록의 앞 2개로 둘 다 찾는다 (표시 = 실제 검색)
+  const chinaPick = pickedOf(queries.picks?.china) ?? pickedOf([...(queries.douyin ?? []), ...(queries.xiaohongshu ?? [])]);
   const ytQueries = pickedFirst(queries.youtube ?? [], globalPick).slice(0, limit);
   const ttQueries = pickedFirst(queries.tiktok ?? [], globalPick).slice(0, limit);
   const igQueries = pickedFirst(queries.instagram ?? [], globalPick).slice(0, limit);

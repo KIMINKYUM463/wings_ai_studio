@@ -74,9 +74,12 @@ export function extractXhsNotes(res: unknown): XhsNote[] {
     if (!id || id.length < 8 || !isXhsVideoNote(o)) return;
     if (out.has(id)) return true;
     const user = isObj(o.user) ? o.user : {};
-    const images = Array.isArray(o.images_list) ? o.images_list : Array.isArray(o.images) ? o.images : [];
+    // 앱 응답은 images_list[].url, 웹 응답(web_v3 상세)은 imageList[].urlDefault 처럼 이름이 다르다
+    const images = Array.isArray(o.images_list) ? o.images_list : Array.isArray(o.images) ? o.images : Array.isArray(o.imageList) ? o.imageList : Array.isArray(o.image_list) ? o.image_list : [];
+    const img0 = isObj(images[0]) ? (images[0] as Obj) : {};
+    const imgUrl = [img0.url, img0.urlDefault, img0.url_default, img0.urlPre, img0.url_pre, img0.original].find((v): v is string => typeof v === 'string' && /^https?:/.test(v));
     const cover =
-      (isObj(images[0]) && typeof (images[0] as Obj).url === 'string' ? String((images[0] as Obj).url) : undefined)
+      imgUrl
       ?? (isObj(o.cover) && typeof o.cover.url === 'string' ? o.cover.url : undefined)
       ?? (isObj(o.cover) && typeof o.cover.url_default === 'string' ? o.cover.url_default : undefined)
       ?? (typeof o.cover === 'string' ? o.cover : undefined)
@@ -417,6 +420,9 @@ export async function resolveDirectVideoUrl(url: string): Promise<{ url: string;
   return u ? { url: u, referer: 'https://www.xiaohongshu.com/' } : null;
 }
 
+/** 링크 정보 가져오기에서 무료 재시도를 이어 가는 최대 시간 */
+const LINK_BUDGET_MS = 20_000;
+
 /**
  * 직접 넣은 더우인·샤오홍슈 링크의 정보 (제목·표지·재생 주소). 요청 1번(유료)으로 다 받아
  * 재생 주소를 저장해 두므로, 나중에 내려받을 때 다시 부르지 않는다. 실패하면 null (링크는 그래도 담는다)
@@ -424,26 +430,42 @@ export async function resolveDirectVideoUrl(url: string): Promise<{ url: string;
 export async function fetchLinkInfo(url: string): Promise<{ title?: string; author?: string; cover?: string; directUrl?: string } | null> {
   const c = parseContentId(url);
   if (!c || c.platform === 'tiktok' || !key()) return null;
+  const deadline = Date.now() + LINK_BUDGET_MS;
   try {
     if (c.platform === 'douyin') {
-      const res = await call(`/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`);
+      const res = await callFree400(deadline, `/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`);
       const a = extractAwemes(res).find((x) => x.id === c.id) ?? extractAwemes(res)[0];
       return { title: a?.desc || undefined, author: a?.author, cover: a?.cover, directUrl: findPlayUrls(res)[0] };
     }
     let res: unknown;
     try {
-      res = await call(`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`);
+      res = await callFree400(deadline, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`);
     } catch (e) {
       const token = xsecTokenOf(url);
-      if (!token) throw e;
-      res = await call(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`);
+      // 400(무료 실패)일 때만 예비 경로로. 키·잔액 오류 등은 다시 요청하지 않는다
+      if (!token || !is400(e)) throw e;
+      res = await callFree400(deadline, `/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`);
     }
     const n = extractXhsNotes(res)[0];
-    return { title: n?.title && n.title !== '샤오홍슈 영상' ? n.title : undefined, author: n?.author, cover: n?.cover, directUrl: findXhsVideoUrl(res) };
+    return { title: n?.title && n.title !== '샤오홍슈 영상' ? n.title : undefined, author: n?.author, cover: n?.cover ?? findXhsImage(res), directUrl: findXhsVideoUrl(res) };
   } catch (e) {
     console.error('[tikhub link]', c.platform, e instanceof Error ? e.message.slice(0, 200) : e);
     return null;
   }
+}
+
+/** 응답 어딘가의 첫 샤오홍슈 그림 주소 (표지 칸 이름을 못 찾았을 때). 영상·프로필 사진은 뺀다 */
+export function findXhsImage(res: unknown): string | undefined {
+  let found: string | undefined;
+  walk(res, (o) => {
+    if (found) return true;
+    for (const v of Object.values(o)) {
+      if (typeof v !== 'string' || !/^https?:\/\/[^/]*(xhscdn\.com|xiaohongshu\.com)\//.test(v)) continue;
+      if (/avatar|\.mp4|sns-video|stream/i.test(v)) continue;
+      if (/sns-webpic|sns-img|ci\.xiaohongshu|picasso|webpic|spectrum|notes_pre_post|!nd_/i.test(v)) { found = v; return true; }
+    }
+  });
+  return found;
 }
 
 /** 샤오홍슈 주소의 ?xsec_token= (검색 결과에서 붙여 둔 열람 토큰) */

@@ -26,7 +26,8 @@ export default function SearchKeywords({ project, setProject, disabled }: { proj
     row === 'global' ? { youtube: list, tiktok: list, instagram: list } : { douyin: list, xiaohongshu: list };
   const row = (key: RowKey, items: string[]) => ({
     items,
-    picked: pickedIn(items, q?.picks?.[key]),
+    // 안 골랐을 때 표시 = 실제로 찾는 것: 이 줄은 TikTok 검색어 앞 2개, 중국어 줄은 합친 목록 앞 2개 (search.ts 와 같음)
+    picked: pickedIn(items, q?.picks?.[key], key === 'global' ? q?.tiktok : undefined),
     onChange: (list: string[], picks: string[]) => save({ ...lists(key, list), picks: { [key]: picks } }),
   });
 
@@ -43,9 +44,11 @@ export default function SearchKeywords({ project, setProject, disabled }: { proj
 }
 
 /** 지금 고른 검색어. 고른 적 없으면(또는 다 지워졌으면) 앞의 2개 = 실제로 찾는 것과 같다 */
-function pickedIn(items: string[], picks?: string[]): string[] {
+function pickedIn(items: string[], picks?: string[], defaults?: string[]): string[] {
   const p = (picks ?? []).filter((k) => items.includes(k)).slice(0, MAX_PICKS);
-  return p.length ? p : items.slice(0, MAX_PICKS);
+  if (p.length) return p;
+  const d = uniq(defaults ?? []).filter((k) => items.includes(k)).slice(0, MAX_PICKS);
+  return d.length ? d : items.slice(0, MAX_PICKS);
 }
 
 function Row({ label, items, picked, onChange, disabled, placeholder }: {
