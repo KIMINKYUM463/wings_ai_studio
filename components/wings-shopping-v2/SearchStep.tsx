@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { patchProject, proxied, startStage } from '@/lib/wings-shopping-v2/client';
+import { patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 import type { StepProps } from './types';
 import SearchRadar from './SearchRadar';
@@ -116,9 +116,12 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
                     <button onClick={() => toggle(r.url)} aria-pressed={on}
                       className={`group relative block w-full overflow-hidden rounded-2xl bg-[#0e1016] text-left transition duration-300 ${on ? '-translate-y-1 ring-[5px] ring-[var(--amber)] shadow-[0_22px_44px_-16px_rgba(47,59,235,0.75)]' : 'hover:-translate-y-1 hover:shadow-xl'}`}>
                       <div className="relative aspect-[9/16]">
-                        {r.thumbnail
-                          ? <img src={proxied(r.thumbnail)} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
-                          : <span className="absolute inset-0 grid place-items-center text-sm text-white/50">미리보기 없음</span>}
+                        {/* 그림을 못 받으면 검은 칸 대신 안내가 보이게 뒤에 깔아 둔다 */}
+                        <span className="absolute inset-0 grid place-items-center text-sm text-white/50">미리보기 없음</span>
+                        {(r.thumbFile || r.thumbnail) && (
+                          <img src={searchThumb(project.id, r)} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            className="relative h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]" />
+                        )}
                         {on && <span aria-hidden className="pointer-events-none absolute inset-0 bg-[var(--amber)]/25" />}
                         <span className="absolute left-2.5 top-2.5 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur">
                           <span className="h-1.5 w-1.5 rounded-full" style={{ background: PLATFORM_COLOR[r.platform] }} />{PLATFORM_LABEL[r.platform]}
@@ -160,7 +163,7 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
               return (
                 <li key={u} className="relative shrink-0">
                   <div className="h-14 w-10 overflow-hidden rounded-lg bg-panel-2 ring-1 ring-line" title={r?.title ?? u}>
-                    {r?.thumbnail ? <img src={proxied(r.thumbnail)} alt="" className="h-full w-full object-cover" />
+                    {r?.thumbnail || r?.thumbFile ? <img src={searchThumb(project.id, r)} alt="" className="h-full w-full object-cover" />
                       : <span className="grid h-full w-full place-items-center"><span className="h-3 w-3 rounded-full" style={{ background: PLATFORM_COLOR[pf] ?? '#8a93b5' }} /></span>}
                   </div>
                   <button type="button" onClick={() => toggle(u)} aria-label="빼기"

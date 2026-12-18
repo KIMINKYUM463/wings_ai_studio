@@ -20,8 +20,14 @@ import {
 } from "./reels"
 import { loadStayMap } from "./stay-map"
 
-// shortcut: 로컬 파일 저장 — Vercel 은 파일이 남지 않으므로 배포판에서 쓰려면 Supabase/GCS 로 옮길 것
-const STORE_FILE = path.join(process.cwd(), "data", "travel-reels.json")
+// 수집 기록 폴더: 영상 서버는 코드 폴더를 통째로 바꿔 배포하므로 코드 밖(쇼핑숏폼 v2 데이터 폴더 옆)에 둔다.
+// TRAVEL_REELS_DATA_DIR → WINGS_SHOPPING_V2_DATA_DIR 옆 travel-reels → 코드 폴더 data (로컬 개발)
+const DATA_DIR =
+  process.env.TRAVEL_REELS_DATA_DIR?.trim() ||
+  (process.env.WINGS_SHOPPING_V2_DATA_DIR?.trim()
+    ? path.join(path.dirname(path.resolve(process.env.WINGS_SHOPPING_V2_DATA_DIR.trim())), "travel-reels")
+    : path.join(process.cwd(), "data"))
+const STORE_FILE = path.join(DATA_DIR, "travel-reels.json")
 const GRAPH = "https://graph.facebook.com"
 const MEDIA_FIELDS = "id,caption,permalink,timestamp,media_product_type,like_count,comments_count,view_count"
 
@@ -102,7 +108,7 @@ async function discoverTikhub(account: string, fetchImpl: Fetch): Promise<Discov
   return tikhubItems(await res.json()).map(mediaFromTikhub).filter((m): m is DiscoveredMedia => m !== null)
 }
 
-const META_FILE = path.join(process.cwd(), "data", "travel-reels-meta.json")
+const META_FILE = path.join(DATA_DIR, "travel-reels-meta.json")
 type MetaCreds = { token: string; igUserId: string; username?: string; savedAt?: string }
 
 /** 메타 연결: 환경변수 → 화면에서 붙여 넣어 저장한 파일 순 */

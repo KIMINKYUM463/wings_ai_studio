@@ -1,23 +1,22 @@
+import { fetchThumbImage, freshThumbUrl } from '@/lib/wings-shopping-v2/search/thumbnails';
+
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
-
-/** 외부 썸네일(틱톡·인스타 CDN 핫링크 차단 회피)을 서버가 대신 받아 전달한다. https 이미지만 허용. */
+/**
+ * 외부 썸네일(틱톡·인스타·더우인·샤오홍슈 CDN 핫링크 차단 회피)을 서버가 대신 받아 전달한다.
+ * url: 썸네일 주소. page: 그 영상 주소 (썸네일 주소가 만료됐을 때 새 썸네일을 다시 구하는 데 쓴다)
+ */
 export async function GET(req: Request) {
-  const target = new URL(req.url).searchParams.get('url');
-  let u: URL;
-  try {
-    u = new URL(target ?? '');
-  } catch {
-    return new Response('bad url', { status: 400 });
+  const params = new URL(req.url).searchParams;
+  const target = params.get('url') ?? '';
+  const page = params.get('page') ?? '';
+  if (!/^https?:\/\//i.test(target)) return new Response('bad url', { status: 400 });
+  let img = await fetchThumbImage(target);
+  if (!img && /^https:\/\//i.test(page)) {
+    const fresh = await freshThumbUrl(page);
+    if (fresh) img = await fetchThumbImage(fresh, 2);
   }
-  if (u.protocol !== 'https:') return new Response('https only', { status: 400 });
-  try {
-    const res = await fetch(u, { headers: { 'user-agent': UA, referer: `${u.protocol}//${u.hostname}/` } });
-    const type = res.headers.get('content-type') ?? '';
-    if (!res.ok || !type.startsWith('image/')) return new Response('not an image', { status: 502 });
-    return new Response(res.body, { headers: { 'content-type': type, 'cache-control': 'public, max-age=86400' } });
-  } catch {
-    return new Response('fetch failed', { status: 502 });
-  }
+  if (!img) return new Response('not an image', { status: 502 });
+  return new Response(new Uint8Array(img.body), { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=86400' } });
 }

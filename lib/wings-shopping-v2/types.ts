@@ -30,8 +30,8 @@ export type Analysis = {
 
 export type Platform = 'youtube' | 'tiktok' | 'instagram' | 'douyin' | 'xiaohongshu';
 
-/** directUrl: 검색 응답에 들어 있던 재생 주소 (샤오홍슈). 있으면 상세 API 없이 바로 받는다 */
-export type SearchResult = { platform: Platform; url: string; title: string; thumbnail?: string; author?: string; directUrl?: string };
+/** directUrl: 검색 응답에 들어 있던 재생 주소 (샤오홍슈). 있으면 상세 API 없이 바로 받는다. thumbFile: 검색 때 저장한 썸네일 (프로젝트 폴더 기준) */
+export type SearchResult = { platform: Platform; url: string; title: string; thumbnail?: string; author?: string; directUrl?: string; thumbFile?: string };
 
 export type Source = {
   id: string;

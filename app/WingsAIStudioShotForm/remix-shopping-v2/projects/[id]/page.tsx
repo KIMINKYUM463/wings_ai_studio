@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import ProjectWorkspace from '@/components/wings-shopping-v2/ProjectWorkspace';
 import { templatePreviewUrl } from '@/components/wings-shopping-v2/SsulPanel';
-import { frameUrl, mediaUrl, proxied } from '@/lib/wings-shopping-v2/client';
+import { frameUrl, mediaUrl, searchThumb } from '@/lib/wings-shopping-v2/client';
 import { projectTemplateId } from '@/lib/wings-shopping-v2/templates/catalog';
 import type { Project, Stage } from '@/lib/wings-shopping-v2/types';
 import '../../remix-studio.css';
@@ -121,7 +121,7 @@ function FrameArt({ index, project: p, name }: { index: number; project: Project
       return ref?.file ? <video src={`${mediaUrl(p.id, ref.file)}#t=0.8`} muted playsInline preload="metadata" className="absolute inset-0 h-full w-full object-cover" /> : <Blank />;
     }
     case 1: {
-      const thumbs = (p.searchResults ?? []).map((r) => proxied(r.thumbnail)).filter(Boolean).slice(0, 3) as string[];
+      const thumbs = (p.searchResults ?? []).map((r) => searchThumb(p.id, r)).filter(Boolean).slice(0, 3) as string[];
       return thumbs.length ? <Mosaic srcs={thumbs} /> : <Blank />;
     }
     case 2: return clips.length ? <Mosaic srcs={clips.slice(0, 3).map((c) => frameUrl(p.id, c.id))} /> : <Blank />;

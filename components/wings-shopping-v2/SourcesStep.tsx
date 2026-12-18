@@ -1,6 +1,6 @@
 'use client';
 import { useRef, useState } from 'react';
-import { frameUrl, mediaUrl, patchProject, proxied, startStage } from '@/lib/wings-shopping-v2/client';
+import { frameUrl, mediaUrl, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
 import type { Clip, Project, Source } from '@/lib/wings-shopping-v2/types';
 import { ClipSaveButton, useClipSaver } from './ClipSaver';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
@@ -86,7 +86,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
           <div className="grid place-items-center rounded-3xl border border-dashed border-line bg-gradient-to-b from-white to-panel-2/50 px-6 py-12 text-center">
             <div className="flex -space-x-3" aria-hidden>
               {project.selected.slice(0, 5).map((u) => {
-                const t = proxied(project.searchResults?.find((r) => r.url === u)?.thumbnail);
+                const t = searchThumb(project.id, project.searchResults?.find((r) => r.url === u));
                 return t ? <img key={u} src={t} alt="" className="h-20 w-12 rounded-xl object-cover ring-4 ring-white" /> : <span key={u} className="h-20 w-12 rounded-xl bg-panel-2 ring-4 ring-white" />;
               })}
             </div>
@@ -152,7 +152,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
 
 function Thumb({ project, source, className }: { project: Project; source: Source; className: string }) {
   const first = project.clips.find((c) => c.sourceId === source.id);
-  const thumb = first ? frameUrl(project.id, first.id) : proxied(project.searchResults?.find((r) => r.url === source.url)?.thumbnail);
+  const thumb = first ? frameUrl(project.id, first.id) : searchThumb(project.id, project.searchResults?.find((r) => r.url === source.url));
   return thumb
     ? <img src={thumb} alt="" className={`object-cover ${className}`} />
     : <span className={`grid place-items-center bg-panel-2 ${className}`}><span className="h-3 w-3 rounded-full" style={{ background: PLATFORM_COLOR[source.platform ?? 'other'] ?? '#8a93b5' }} /></span>;

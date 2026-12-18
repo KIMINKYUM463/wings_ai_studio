@@ -29,7 +29,7 @@ async function withCustomStructure(o: SsulScriptOptions): Promise<SsulScriptOpti
   return custom ? { ...o, custom } : { ...o, structureId: 'auto' };
 }
 import { canonicalUrl, ensureSearchQueries, sameVideo, searchVideos } from './search/search';
-import { resolveThumbnail } from './search/thumbnails';
+import { resolveThumbnail, saveThumbnail } from './search/thumbnails';
 import { defaultVoice, listVoices, synthesize as tts, voiceStyle } from './tts';
 
 import {
@@ -193,7 +193,11 @@ export function runSearch(id: string) {
     const words = (p.item ?? '').split(/\s+/).filter((w) => /^[가-힣]+$/.test(w)); // "완도 전복" → 완도·전복 중 하나라도
     const results = words.length ? found.filter((r) => !/[가-힣]/.test(r.title ?? '') || words.some((w) => (r.title ?? '').includes(w))) : found;
     await progress(`썸네일을 가져오는 중... (${results.length}개)`, 0.7);
-    await pool(results, 6, async (r) => { r.thumbnail = await resolveThumbnail(r); });
+    await pool(results, 6, async (r) => {
+      r.thumbnail = await resolveThumbnail(r);
+      // 틱톡·더우인 썸네일 주소는 몇 시간 뒤 만료돼 검은 칸이 되므로 지금 받아 저장해 둔다
+      r.thumbFile = await saveThumbnail(projectDir(id), r).catch(() => undefined);
+    });
     await updateProject(id, (x) => { x.searchResults = results; x.searchWarnings = warnings; });
   });
 }

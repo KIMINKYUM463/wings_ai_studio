@@ -8,7 +8,11 @@ export const frameUrl = (id: string, clipId: string) => mediaUrl(id, `frames/${c
 /** 좌우반전한 장면이면 미리보기도 뒤집는다 (CSS) */
 export const flipStyle = (clip?: { flip?: boolean } | null): React.CSSProperties | undefined =>
   clip?.flip ? { transform: 'scaleX(-1)' } : undefined;
-export const proxied = (url?: string) => (url ? `/api/wings-shopping-v2/image-proxy?url=${encodeURIComponent(url)}` : undefined);
+export const proxied = (url?: string, page?: string) =>
+  url ? `/api/wings-shopping-v2/image-proxy?url=${encodeURIComponent(url)}${page ? `&page=${encodeURIComponent(page)}` : ''}` : undefined;
+/** 검색 결과 썸네일: 검색 때 저장해 둔 파일 → 없으면 서버가 대신 받아 준다 (만료되면 영상 주소로 새로 구함) */
+export const searchThumb = (projectId: string, r?: { url: string; thumbnail?: string; thumbFile?: string }) =>
+  !r ? undefined : r.thumbFile ? mediaUrl(projectId, r.thumbFile) : proxied(r.thumbnail, r.url);
 
 export async function api<T = unknown>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
