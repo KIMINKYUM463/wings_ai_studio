@@ -176,20 +176,14 @@ function warningFor(platform: keyof typeof LABEL, e: unknown): string {
   return `${LABEL[platform]}: TikHub ${tikhubReason(e)}`;
 }
 
-/** TikHub 오류 본문에서 짧은 이유 한 줄 (다음에 원인을 알 수 있게) */
-function tikhubDetail(message: string): string {
-  const m = message.match(/"(?:message_zh|message|msg)"\s*:\s*"([^"]{1,80})/);
-  return m ? ` (TikHub: ${m[1]})` : '';
-}
-
 /** TikHub 오류를 사용자에게 보여 줄 한국어 이유로 바꾼다 */
 export function tikhubReason(e: unknown): string {
-  const status = e instanceof TikhubError ? e.status : 0;
+  const status = e instanceof TikhubError ? e.status : e instanceof OutOfTime ? 400 : 0;
   const detail = e instanceof Error ? e.message : '';
   return status === 402 ? '잔액이 부족합니다 (유료 충전 필요)'
     : /expired|过期|만료/i.test(detail) ? 'API 키가 만료되었습니다. TikHub에서 새 키를 발급받아 설정에 다시 저장하세요'
     : status === 401 || status === 403 ? 'API 키를 거부했습니다. 설정의 TikHub 키를 다시 확인하고 저장한 뒤 다시 검색하세요'
-    : status === 400 ? `일시 오류(400). TikHub 중국 서버가 잠시 응답하지 못했습니다${tikhubDetail(detail)}. 다른 플랫폼 결과로 진행하거나 잠시 후 「다시 찾기」를 누르세요 (이미 찾은 결과는 다시 돈을 내지 않습니다)`
+    : status === 400 ? `서버가 지금 응답하지 않습니다(400). 여러 번 다시 시도했지만 실패했습니다. 실패한 요청은 요금이 없습니다. 해결: ① 5~10분 뒤 「다시 찾기」를 누르면 실패한 것만 무료로 다시 찾습니다 ② 급하면 지금 나온 YouTube·TikTok 영상으로 진행하세요 ③ 계속 실패하면 검색어를 더 짧은 중국어로 바꿔 보세요`
     : `요청 실패 (${status || (e instanceof Error ? e.message.slice(0, 60) : '알 수 없음')})`;
 }
 
@@ -200,7 +194,67 @@ const TRANSIENT = (e: unknown) => !(e instanceof TikhubError) || e.status === 40
 /** 일시 장애 뒤 다음 요청까지 쉬는 시간 (TikHub 서버가 숨 돌릴 틈) */
 const PAUSE_AFTER_FAIL_MS = 1200;
 
-/** 요청 1번 = 비용 1번. 여기서 다시 시도하지 않는다 (재시도로 요청 수가 늘지 않게). */
+/**
+ * TikHub 400 응답 본문: "Request failed. Please retry … You won't be charged for this request."
+ * 400 은 요금이 없으므로 400 일 때만 잠깐 쉬고 다시 시도한다. 성공한 1번만 돈이 나간다.
+ * 다른 오류(키·잔액·5xx 등)는 요금 여부가 확인되지 않아 다시 시도하지 않는다.
+ */
+const FREE_TRIES = 3;
+/** 한 플랫폼에 쓰는 최대 시간. 무료라도 사용자를 오래 기다리게 하지 않는다 */
+const PLATFORM_BUDGET_MS = 60_000;
+const is400 = (e: unknown) => e instanceof TikhubError && e.status === 400;
+
+class OutOfTime extends Error {}
+
+/** 400 일 때만 무료로 다시 시도 (최대 FREE_TRIES 번, deadline 넘으면 멈춤) */
+async function callFree400(deadline: number, pathAndQuery: string, init?: { body: unknown }): Promise<unknown> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt < FREE_TRIES; attempt++) {
+    if (attempt > 0) {
+      const wait = 1500 * attempt;
+      if (Date.now() + wait > deadline) break;
+      await sleep(wait);
+    }
+    try {
+      return await call(pathAndQuery, init);
+    } catch (e) {
+      if (!is400(e)) throw e;
+      lastErr = e;
+    }
+  }
+  throw lastErr ?? new OutOfTime();
+}
+
+/**
+ * 더우인 검색 창구들. 앞 창구가 400(무료 실패)이면 다음 창구로 넘어간다.
+ * 성공한 창구 1번만 요금이 나가므로 창구를 여러 개 시도해도 비용은 그대로다.
+ * 성공했는데 결과가 비면(요금 나감) 다음 창구로 넘어가지 않는다.
+ */
+const DOUYIN_SEARCHES: Array<{ path: string; body: (keyword: string) => Record<string, unknown> }> = [
+  { path: '/api/v1/douyin/search/fetch_video_search_v2', body: (keyword) => ({ keyword, cursor: 0, sort_type: '0', publish_time: '0', filter_duration: '0-1', content_type: '1', search_id: '', backtrace: '' }) },
+  { path: '/api/v1/douyin/search/fetch_video_search_v1', body: (keyword) => ({ keyword, cursor: 0, sort_type: '0', publish_time: '0', filter_duration: '0-1', content_type: '1', search_id: '', backtrace: '' }) },
+  { path: '/api/v1/douyin/search/fetch_general_search_v3', body: (keyword) => ({ keyword, offset: 0, page: 1, search_id: '', backtrace: '' }) },
+  { path: '/api/v1/douyin/search/fetch_video_search_v4', body: (keyword) => ({ keyword, cursor: 0 }) },
+];
+
+async function searchDouyinOnce(keyword: string, deadline: number): Promise<SearchResult[]> {
+  let lastErr: unknown;
+  for (const s of DOUYIN_SEARCHES) {
+    if (Date.now() > deadline) break;
+    try {
+      const res = await callFree400(deadline, s.path, { body: s.body(keyword) });
+      return extractAwemes(res).map((a) => ({
+        platform: 'douyin' as const, url: `https://www.douyin.com/video/${a.id}`, title: a.desc || '더우인 영상', thumbnail: a.cover, author: a.author,
+      }));
+    } catch (e) {
+      if (!is400(e) && !(e instanceof OutOfTime)) throw e; // 키·잔액 문제: 다른 창구도 똑같이 실패
+      lastErr = is400(e) ? e : lastErr;
+    }
+  }
+  throw lastErr ?? new OutOfTime();
+}
+
+/** 요청 1번. 재시도는 callFree400(400 전용, 무료)만 한다. */
 async function call(pathAndQuery: string, init?: { body: unknown }): Promise<unknown> {
   const res = await fetch(`${BASE}${pathAndQuery}`, {
     method: init ? 'POST' : 'GET',
@@ -221,14 +275,16 @@ async function call(pathAndQuery: string, init?: { body: unknown }): Promise<unk
 async function runKeywordsInTurn(
   platform: keyof typeof LABEL,
   keywords: string[],
-  search: (keyword: string) => Promise<SearchResult[]>,
+  search: (keyword: string, deadline: number) => Promise<SearchResult[]>,
 ): Promise<SearchResult[]> {
   const out: SearchResult[] = [];
   let lastErr: unknown;
   let anyOk = false;
+  const deadline = Date.now() + PLATFORM_BUDGET_MS;
   for (const keyword of keywords) {
+    if (Date.now() > deadline && lastErr) break;
     try {
-      out.push(...(await cachedSearch(`tikhub:${platform}`, keyword, () => search(keyword))));
+      out.push(...(await cachedSearch(`tikhub:${platform}`, keyword, () => search(keyword, deadline))));
       anyOk = true;
     } catch (e) {
       lastErr = e;
@@ -241,10 +297,10 @@ async function runKeywordsInTurn(
 }
 
 /**
- * TikHub 샤오홍슈 검색 (검색어 1개). 결과가 비거나 일시 장애면 다른 조합으로 최대 3번.
- * 예전(조합마다 2번씩, 최대 6번)보다 요청이 적다.
+ * TikHub 샤오홍슈 검색 (검색어 1개). TikHub 에 샤오홍슈 노트 검색 창구는 이것 하나뿐이다.
+ * 400(무료 실패)이면 callFree400 이 다시 시도하고, 그래도 안 되면 다른 조합으로. 결과가 비어도 다른 조합으로.
  */
-async function searchXhsNotesOnce(keyword: string): Promise<SearchResult[]> {
+async function searchXhsNotesOnce(keyword: string, deadline: number): Promise<SearchResult[]> {
   const attempts: Array<Record<string, string | number>> = [
     // 공식 가이드 기본값: source=explore_feed, note_type=不限
     { keyword, page: 1, sort_type: 'general', note_type: '不限', source: 'explore_feed', ai_mode: 0 },
@@ -253,9 +309,10 @@ async function searchXhsNotesOnce(keyword: string): Promise<SearchResult[]> {
   ];
   let lastErr: unknown;
   for (const [i, params] of attempts.entries()) {
+    if (Date.now() > deadline) break;
     if (i > 0 && lastErr) await sleep(PAUSE_AFTER_FAIL_MS);
     try {
-      const res = await call(`/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`);
+      const res = await callFree400(deadline, `/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`);
       const notes = extractXhsNotes(res);
       if (notes.length) {
         return notes.map((n) => ({
@@ -268,6 +325,7 @@ async function searchXhsNotesOnce(keyword: string): Promise<SearchResult[]> {
         }));
       }
     } catch (e) {
+      if (e instanceof OutOfTime) break;
       lastErr = e;
       if (!TRANSIENT(e)) break; // 키·잔액 문제는 다른 조합도 똑같이 실패
     }
@@ -289,14 +347,7 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
   const tag = <T>(platform: keyof typeof LABEL, p: Promise<T>) => p.catch((e) => { throw Object.assign(new Error(), { platform, cause: e }); });
   // 플랫폼끼리는 동시에, 한 플랫폼 안의 검색어는 차례로 (runKeywordsInTurn)
   const jobs: Promise<SearchResult[]>[] = [
-    tag('douyin', runKeywordsInTurn('douyin', q.douyin.slice(0, PER_PLATFORM_QUERIES), async (keyword) => {
-      const res = await call('/api/v1/douyin/search/fetch_video_search_v2', {
-        body: { keyword, cursor: 0, sort_type: '0', publish_time: '0', filter_duration: '0-1', content_type: '1', search_id: '' },
-      });
-      return extractAwemes(res).map((a) => ({
-        platform: 'douyin' as const, url: `https://www.douyin.com/video/${a.id}`, title: a.desc || '더우인 영상', thumbnail: a.cover, author: a.author,
-      }));
-    })),
+    tag('douyin', runKeywordsInTurn('douyin', q.douyin.slice(0, PER_PLATFORM_QUERIES), searchDouyinOnce)),
     tag('xiaohongshu', runKeywordsInTurn('xiaohongshu', q.xiaohongshu.slice(0, PER_PLATFORM_QUERIES), searchXhsNotesOnce)),
     tag('tiktok', runKeywordsInTurn('tiktok', q.tiktok.slice(0, PER_PLATFORM_QUERIES), async (keyword) => {
       const res = await call(`/api/v1/tiktok/app/v3/fetch_video_search_result?${qs({ keyword, offset: 0, count: 20, sort_type: 0, publish_time: 0 })}`);
