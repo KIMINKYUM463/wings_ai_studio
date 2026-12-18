@@ -91,8 +91,8 @@ export type TravelPhoto = {
   clipVersion?: number
   /** AI 영상에서 직접 확인해 볼 곳. 영상은 그대로 씀 */
   clipNote?: string
-  /** AI 로 새로 그린 세로 그림. 사용자가 원본과 비교해 고르기 전 */
-  redraw?: Blob
+  /** 새로 그리는 중인 Replicate 주문 번호. 창을 닫았다 열어도 돈 낸 그림을 이어서 받음 */
+  redrawId?: string
   /** 새로 그린 그림을 쓰는 중이면 원래 사진과 그때의 자리 */
   original?: Pick<TravelPhoto, "blob" | "focusX" | "focusY" | "focusByUser">
 }

@@ -27,12 +27,12 @@ export function redrawPrompt(photo: Pick<TravelPhoto, "note" | "focusX" | "focus
 }
 
 /** 새로 그린 그림을 장면에 씀. 깊이·물 지도는 옛 사진 것이라 버리고 다시 읽게 함 */
-export function acceptRedraw(p: TravelPhoto): Partial<TravelPhoto> {
-  if (!p.redraw) return {}
+export function withRedraw(p: TravelPhoto, blob: Blob): TravelPhoto {
   return {
-    blob: p.redraw,
+    ...p,
+    blob,
     original: p.original ?? { blob: p.blob, focusX: p.focusX, focusY: p.focusY, focusByUser: p.focusByUser },
-    redraw: undefined,
+    redrawId: undefined,
     focusX: 0.5,
     focusY: undefined,
     focusByUser: undefined,
