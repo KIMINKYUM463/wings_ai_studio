@@ -88,6 +88,9 @@ export function TravelRedrawPanel({
               : "흐려질 만큼 작은 사진은 없어요. "}
             사진은 참고만 하고 세로 화면을 새로 그려서 바로 장면에 넣어요. 실제 숙소와 다르면 「새로 만들기」를 누르세요. 자동은 내 Replicate 계정에서 결제돼요.
           </p>
+          <p className="mt-1 text-[13px] leading-relaxed text-[#5c6170]">
+            자동으로 그리는 중에 창을 닫았다면 1시간 안에 이 프로젝트를 다시 열어 주세요. 완성된 그림은 1시간만 보관돼요.
+          </p>
         </div>
         {todo.length ? (
           <Button type="button" className={btnInk} onClick={() => void redraw.auto(todo)}>
