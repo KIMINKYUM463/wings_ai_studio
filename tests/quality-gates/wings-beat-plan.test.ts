@@ -31,7 +31,7 @@ test('장면 채우기: 원본이 짧으면 다음 문장의 장면을 일찍 �
   const clips = [clip('a', 's1', 0, 2), clip('b', 's2', 1, 5), clip('c', 's3', 1, 6)];
   const ps = planBeatParts([{ clipId: 'a' }, { clipId: 'b' }], clips, [3.2, 2], footage({ s1: { end: 2 }, s2: { end: 9 }, s3: { end: 6 } }));
   assert.deepEqual(ps.map((p) => [p.beat, p.clipId]), [[0, 'a'], [0, 'b'], [1, 'b']]);
-  near(ps[1]!.start, 1);
+  near(ps[1]!.start, 1.05); // 컷 경계(1초)에서 0.05초 비켜 씀
   near(ps[2]!.start, ps[1]!.end);
   const [a, b] = lens(ps, 2);
   near(a!, 3.2);
@@ -75,4 +75,42 @@ test('장면 채우기: 검은 화면은 건너뛴다', () => {
 test('장면 채우기: 전부 검은 원본이고 다른 장면도 없으면 길이만 맞춘다', () => {
   const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 0, 4)], [3], footage({ s: { end: 4, black: [[0, 4]] } }));
   near(len(ps) + ps.reduce((a, p) => a + p.freezeAfter, 0), 3);
+});
+
+const inside = (ps: BeatPart[], clips: ReturnType<typeof clip>[]) =>
+  ps.every((p) => { const c = clips.find((x) => x.id === p.clipId)!; return p.start >= c.start - 1e-6 && p.end <= c.end + 1e-6; });
+
+test('깜빡임 방지: 고른 장면 안에서만 쓰고 컷 경계는 0.05초 비켜 쓴다', () => {
+  const ps = planBeatParts([{ clipId: 'a' }], [clip('a', 's', 3, 6)], [2.5], footage({ s: { end: 20 } }));
+  assert.equal(ps.length, 1);
+  near(ps[0]!.start, 3.05);
+  near(ps[0]!.end, 5.55);
+});
+
+test('깜빡임 방지: 장면이 목소리보다 짧아도 옆 컷으로 넘어가지 않는다', () => {
+  const clips = [clip('a', 's', 0, 2), clip('b', 's', 2, 6)];
+  const ps = planBeatParts([{ clipId: 'a' }, { clipId: 'b' }], clips, [2.5, 2], footage({ s: { end: 6 } }));
+  assert.ok(inside(ps, clips), JSON.stringify(ps));
+  const [a, b] = lens(ps, 2);
+  near(a!, 2.5);
+  near(b!, 2);
+  assert.equal(cuts(ps), 1);
+  moving(ps);
+});
+
+test('구간 조정: clipOffset 만큼 뒤에서 시작하고, 넘치면 장면 안쪽으로 당긴다', () => {
+  const clips = [clip('a', 's', 3, 9)];
+  const f = footage({ s: { end: 20 } });
+  near(planBeatParts([{ clipId: 'a', clipOffset: 1 }], clips, [2], f)[0]!.start, 4);
+  near(planBeatParts([{ clipId: 'a', clipOffset: 99 }], clips, [2], f)[0]!.start, 6.95);
+  near(planBeatParts([{ clipId: 'a', clipOffset: -5 }], clips, [2], f)[0]!.start, 3.05);
+});
+
+test('구간 조정: 다음 문장이 일찍 시작해도 그 문장의 clipOffset 구간과 이어진다', () => {
+  const clips = [clip('a', 's1', 0, 2), clip('b', 's2', 0, 10)];
+  const ps = planBeatParts([{ clipId: 'a' }, { clipId: 'b', clipOffset: 4 }], clips, [2.5, 2], footage({ s1: { end: 2 }, s2: { end: 20 } }));
+  const bs = ps.filter((p) => p.clipId === 'b');
+  near(bs[0]!.start, 4);
+  near(bs[1]!.start, bs[0]!.end);
+  assert.equal(cuts(ps), 1);
 });
