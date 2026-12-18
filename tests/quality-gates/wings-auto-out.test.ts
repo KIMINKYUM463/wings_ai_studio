@@ -10,7 +10,7 @@ test('autoOutReason: 다른 상품 > 글자 많음 > 통과', () => {
 });
 
 test('keepMinimum: 자동 제외만 글자 적은 것부터 되살리고 사람이 뺀 건 그대로', () => {
-  const mk = (o: object) => ({ hasBurnedText: false, textBoxes: [] as number[][], ...o });
+  const mk = (o: { excluded?: boolean; autoOut?: 'text' | 'product'; textBoxes?: number[][] }) => ({ hasBurnedText: false, textBoxes: [] as number[][], ...o });
   const clips = [
     mk({ excluded: false }), mk({ excluded: false }), mk({ excluded: false }), mk({ excluded: false }),
     mk({ excluded: true }), // 사람이 뺌
@@ -20,4 +20,10 @@ test('keepMinimum: 자동 제외만 글자 적은 것부터 되살리고 사람�
   ];
   keepMinimum(clips, 6);
   assert.deepEqual(clips.map((c) => !c.excluded), [true, true, true, true, false, false, true, true]);
+});
+
+test('keepMinimum: 다른 상품 장면은 모자라도 되살리지 않는다', () => {
+  const clips = [{ hasBurnedText: false, textBoxes: [] as number[][], excluded: true, autoOut: 'product' as const }];
+  keepMinimum(clips, 6);
+  assert.equal(clips[0].excluded, true);
 });

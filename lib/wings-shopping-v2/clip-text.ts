@@ -33,8 +33,8 @@ export function autoOutReason(c: AutoClip): Clip['autoOut'] {
 export function keepMinimum<T extends AutoClip>(clips: T[], min = 6): void {
   let short = min - clips.filter((c) => !c.excluded).length;
   if (short <= 0) return;
-  const back = clips.filter((c) => c.excluded && c.autoOut)
-    .sort((a, b) => Number(a.autoOut === 'product') - Number(b.autoOut === 'product') || textArea(a) - textArea(b));
+  // 다른 상품 장면은 되살리지 않는다 (엉뚱한 상품이 영상에 섞이는 것보다 '영상 더 담기' 안내가 낫다)
+  const back = clips.filter((c) => c.excluded && c.autoOut === 'text').sort((a, b) => textArea(a) - textArea(b));
   for (const c of back) {
     if (short-- <= 0) break;
     c.excluded = false;

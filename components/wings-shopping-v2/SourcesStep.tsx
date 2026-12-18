@@ -159,6 +159,9 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
         <p className="text-sm text-text">
           쓸 장면 <b className="tabular-nums text-[var(--amber)]">{kept.length}</b><span className="text-muted"> / {project.clips.length}</span>
           {kept.length > 0 && <span className="ml-2 text-muted">· 약 {Math.round(keptSec)}초 분량</span>}
+          {!running && project.clips.length > 0 && kept.length < 6 && (
+            <span className="ml-2 font-semibold text-danger">쓸 장면이 적어요. 같은 상품 영상을 더 담아 주세요</span>
+          )}
         </p>
         <span className="flex-1" />
         {kept.length > 0 && <button type="button" className="btn btn-ghost" disabled={running} onClick={() => save(kept)}>쓸 장면 {kept.length}개 저장</button>}

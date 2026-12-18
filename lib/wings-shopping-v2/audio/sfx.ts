@@ -128,7 +128,7 @@ export function planSfx(
   beats.forEach((b, i) => {
     const text = (b.text ?? '').replace(/\s+/g, ' ').trim();
     const isLast = i === beats.length - 1;
-    const isCta = b.role === 'cta' || (isLast && beats.length >= 2) || CTA_TEXT_RE.test(text);
+    const isCta = (b.role ? b.role === 'cta' : i >= beats.length - 2 && CTA_TEXT_RE.test(text)) || (isLast && beats.length >= 2);
     if (isCta && i > 0) {
       candidates.push({ kind: isLast ? 'ding' : pickViral(ROLE_VIRAL.cta!, i), t: r2(b.start + 0.05), gain: isLast ? 0.95 : ROLE_VIRAL.cta!.gain, priority: 5, tag: isLast ? 'end' : 'role' });
     } else if (i > 0) {

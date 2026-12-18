@@ -43,7 +43,7 @@ export default function FxPanel({ project, setProject }: { project: Project; set
       <div className="flex flex-col gap-4 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={fx.bgm} onChange={(e) => save({ bgm: e.target.checked })} />
-          <span className="font-medium">배경음악</span>
+          <span className="shrink-0 font-medium">배경음악</span>
           <span className="text-muted">나레이션이 나올 땐 자동으로 작아집니다</span>
         </label>
         {fx.bgm && (
@@ -147,7 +147,7 @@ export default function FxPanel({ project, setProject }: { project: Project; set
         )}
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={fx.sfx} onChange={(e) => save({ sfx: e.target.checked })} />
-          <span className="font-medium">효과음 자동 삽입</span>
+          <span className="shrink-0 font-medium">효과음 자동 삽입</span>
           <span className="text-muted">템플릿을 고르면 미리보기에 바로 들려요</span>
         </label>
         {fx.sfx && (
@@ -165,7 +165,7 @@ export default function FxPanel({ project, setProject }: { project: Project; set
         )}
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={fx.motion} onChange={(e) => save({ motion: e.target.checked })} />
-          <span className="font-medium">모션그래픽</span>
+          <span className="shrink-0 font-medium">모션그래픽</span>
           <span className="text-muted">템플릿을 고르면 미리보기에 바로 보여요</span>
         </label>
         {fx.motion && (

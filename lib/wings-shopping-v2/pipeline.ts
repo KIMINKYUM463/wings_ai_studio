@@ -164,7 +164,10 @@ export function runAnalyze(id: string) {
         dl = await download(url, file);
       } catch (e) {
         // 유튜브가 서버 다운로드를 막아도 분석은 Gemini 가 주소로 직접 볼 수 있다
-        if (!youtubeUrl) throw e;
+        if (!youtubeUrl) {
+          console.error('[wings-v2] reference download', e);
+          throw new Error('이 링크에서 영상을 받지 못했어요. 유튜브·틱톡·인스타·샤오홍슈 영상 주소인지 확인해 주세요');
+        }
         downloaded = false;
       }
     }
@@ -217,6 +220,13 @@ export function runSearch(id: string) {
 }
 
 // ③ 소스 다운로드 + 장면 라이브러리
+/** 다른 상품 판별용: 상품 이름 + 참고 영상 속 모습 (이름만 주면 '업소용 대형 분쇄기'도 같은 다지기로 본다) */
+export function productLook(a?: { productName?: string; scenes?: { description?: string }[] }): string | undefined {
+  if (!a?.productName) return undefined;
+  const look = (a.scenes ?? []).map((s) => s.description ?? '').filter(Boolean).slice(0, 3).join(' / ').slice(0, 300);
+  return look ? `${a.productName} — 참고 영상 속 모습: ${look}` : a.productName;
+}
+
 export function runSources(id: string) {
   return job(id, 'sources', async (progress) => {
     // 선택 목록과 소스 목록 동기화
@@ -243,10 +253,11 @@ export function runSources(id: string) {
 
     const p = await getProject(id);
     const refPicked = p.selected.some((u) => sameVideo(u, p.referenceUrl));
+    if (!p.sources.some((s) => s.id !== REF_SOURCE_ID || refPicked)) throw new Error('담은 영상이 없어요. 검색 결과에서 쓸 영상을 먼저 담아 주세요');
     const todo = p.sources.filter((s) => (s.id !== REF_SOURCE_ID || refPicked) && (s.status !== 'ready' || !p.clips.some((c) => c.sourceId === s.id)));
     let done = 0;
     await pool(todo, 3, async (s) => {
-      const res = await processSource(id, s, p.analysis?.productName);
+      const res = await processSource(id, s, productLook(p.analysis));
       await updateProject(id, (x) => {
         const t = x.sources.find((y) => y.id === s.id);
         if (!t) return;
@@ -460,6 +471,8 @@ export function runTts(id: string, extraKeys?: ExtraTtsKeys) {
   return job(id, 'tts', async (progress) => {
     let p = await getProject(id);
     if (!p.script?.beats.length) throw new Error('대본이 없습니다');
+    const empty = p.script.beats.flatMap((b, i) => (b.text.trim() ? [] : [i + 1]));
+    if (empty.length) throw new Error(`${empty.join(', ')}번 장면 대본이 비어 있어요. 글을 넣거나 그 장면을 지워 주세요`);
 
     const customProvider = p.customVoice?.voiceId ? ttsProviderFromVoiceId(p.customVoice.voiceId) : null;
     if (customProvider && p.customVoice) {

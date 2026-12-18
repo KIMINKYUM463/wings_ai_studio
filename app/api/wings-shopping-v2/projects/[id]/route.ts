@@ -79,7 +79,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
   let bad: string | null = null;
   try {
     p = await updateProject(id, (x) => {
-      if (body.selected) x.selected = [...new Set(body.selected)];
+      if (Array.isArray(body.selected)) x.selected = [...new Set(body.selected.filter((u) => typeof u === 'string'))];
       if (typeof body.mosaic === 'boolean') {
         x.mosaic = body.mosaic;
         x.mosaicMode = body.mosaic ? 'v2' : 'vmake';
@@ -242,7 +242,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
       if (body.beats) {
         const old = new Map((x.script?.beats ?? []).map((b) => [b.id, b]));
         const beats: Beat[] = body.beats.map((b) => {
-          const text = b.text.split('\n').flatMap((l) => wrapLine(l, getLang(x.lang)?.maxLine)).join('\n');
+          const text = String(b.text ?? '').split('\n').flatMap((l) => wrapLine(l, getLang(x.lang)?.maxLine)).join('\n');
           const prev = b.id ? old.get(b.id) : undefined;
           // 같은 장면이면 구간 조정을 그대로 둔다 (장면을 바꾸면 처음부터)
           const clipOffset = prev?.clipOffset && prev.clipId === b.clipId ? prev.clipOffset : undefined;
@@ -269,8 +269,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
       // 업로드 문구만 바꿀 때는 완성본을 '다시 만들기 필요'로 만들지 않는다
       if (!body.platformCopy || Object.keys(body).length > 1) markStale(x);
     });
-  } catch {
-    return err('프로젝트를 찾을 수 없습니다', 404);
+  } catch (e) {
+    // 없는 프로젝트만 404, 나머지(잘못된 값)는 400 으로 알린다
+    const missing = (e as NodeJS.ErrnoException)?.code === 'ENOENT' || /찾을 수 없|잘못된 프로젝트/.test(String(e));
+    return missing ? err('프로젝트를 찾을 수 없습니다', 404) : err('저장하지 못했어요. 입력한 값을 확인해 주세요');
   }
   if (bad) return err(bad);
   // 자르거나 나눈 장면의 대표 화면(카드 썸네일)을 다시 뽑는다

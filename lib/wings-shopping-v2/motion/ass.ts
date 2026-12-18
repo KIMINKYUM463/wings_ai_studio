@@ -259,7 +259,7 @@ export function motionCallouts(beats: MotionBeatInfo[], ctaOnly = false, lang = 
     const clean = b.text.replace(/\s+/g, ' ').trim();
     if (b.end <= b.start + 0.18) return;
     const isLast = idx === beats.length - 1;
-    const isCta = b.role === 'cta' || CTA_RE.test(clean) || (isLast && beats.length >= 3);
+    const isCta = (b.role ? b.role === 'cta' : idx >= beats.length - 2 && CTA_RE.test(clean)) || (isLast && beats.length >= 3); // 역할이 없으면 끝 두 문장만 낱말로 본다 ('고정돼서'·'확인해 보세요' 오인 방지)
     if (isCta && idx > 0) {
       const label = ctaLabel(clean, lang);
       out.push({ start: b.start, end: b.end, kind: 'cta', label });
@@ -295,7 +295,7 @@ export function beatCalloutMotionLines(
     if (end <= start + 0.18) return;
 
     const isLast = idx === beats.length - 1;
-    const isCta = b.role === 'cta' || CTA_RE.test(clean) || (isLast && beats.length >= 3);
+    const isCta = (b.role ? b.role === 'cta' : idx >= beats.length - 2 && CTA_RE.test(clean)) || (isLast && beats.length >= 3); // 역할이 없으면 끝 두 문장만 낱말로 본다 ('고정돼서'·'확인해 보세요' 오인 방지)
 
     // A) 마지막 / CTA 문장: 하단 플로팅 행동 유도 캡슐 배지
     if (isCta && idx > 0) {
