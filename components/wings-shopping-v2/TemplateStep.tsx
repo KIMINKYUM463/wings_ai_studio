@@ -4,7 +4,7 @@ import { patchProject } from '@/lib/wings-shopping-v2/client';
 import type { SsulSettings } from '@/lib/wings-shopping-v2/types';
 import { SSUL_FONTS } from '@/lib/wings-shopping-v2/templates/fonts';
 import { Panel } from './ui';
-import { TemplatePicker, TextScaleControls, loadSsulOptions, templatePreviewUrl } from './SsulPanel';
+import { TemplatePicker, TextScaleControls, loadSsulOptions, templatePreviewUrl, warmTemplatePreviews } from './SsulPanel';
 import type { StepProps } from './types';
 
 type TemplateInfo = { id: string; name: string; family: string; description: string };
@@ -32,6 +32,9 @@ export default function TemplateStep({ project, setProject, goNext }: StepProps)
 
   useEffect(() => { loadSsulOptions(mode).then((o) => setTemplates(o.templates)).catch(() => {}); }, [mode]);
   useEffect(() => { setHead(project.script?.headcopy ?? ['', '']); }, [project.script?.headcopy]);
+  // 고르기 창을 열기 전에 미리보기를 미리 받아 둔다 (제목·크기를 바꾸면 그 값으로 다시)
+  const warmKey = templates.length ? templatePreviewUrl(project, '') : '';
+  useEffect(() => (warmKey ? warmTemplatePreviews(project, templates.map((x) => x.id), s?.templateId) : undefined), [warmKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!pickerOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setPickerOpen(false); };
@@ -79,7 +82,7 @@ export default function TemplateStep({ project, setProject, goNext }: StepProps)
 
   return (
     <div className="flex flex-col gap-6">
-      <Panel title="이야기 채널 화면을 먼저 정하세요" actions={<button className="btn btn-primary" onClick={goNext}>AI 자동편집으로</button>}>
+      <Panel title="썰채널 화면을 먼저 정하세요" actions={<button className="btn btn-primary" onClick={goNext}>AI 자동편집으로</button>}>
         <p className="-mt-2 text-sm text-muted">고른 디자인이 모든 장면에 똑같이 들어가요. 미리보기는 실제로 만들어질 영상 화면 그대로예요.</p>
         <div className="mt-4 flex items-center gap-4 rounded-2xl border border-amber/40 bg-amber/10 p-4">
           <img src={templatePreviewUrl(project, s.templateId)} alt="" className="aspect-[9/16] w-12 shrink-0 rounded-lg bg-black object-cover" />
@@ -238,11 +241,11 @@ export default function TemplateStep({ project, setProject, goNext }: StepProps)
       </Panel>
 
       {pickerOpen && (
-        <div role="dialog" aria-modal="true" aria-label="이야기 채널 템플릿 선택" className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" onClick={() => setPickerOpen(false)}>
+        <div role="dialog" aria-modal="true" aria-label="썰채널 템플릿 선택" className="fixed inset-0 z-40 grid place-items-center bg-black/60 p-4" onClick={() => setPickerOpen(false)}>
           <div className="max-h-[88vh] w-[min(96vw,72rem)] overflow-y-auto rounded-2xl bg-panel p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h3 className="text-xl font-bold text-text">이야기 채널 템플릿 선택</h3>
+                <h3 className="text-xl font-bold text-text">썰채널 템플릿 선택</h3>
                 <p className="mt-1 text-sm text-muted">고른 디자인은 모든 장면에 똑같이 들어가요. 돋보기를 누르면 크게 볼 수 있어요.</p>
               </div>
               <button type="button" aria-label="닫기" className="rounded-full px-2 text-2xl leading-none text-muted hover:text-text" onClick={() => setPickerOpen(false)}>×</button>

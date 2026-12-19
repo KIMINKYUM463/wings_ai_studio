@@ -3,7 +3,7 @@ import { projectTemplateId } from '@/lib/wings-shopping-v2/templates/catalog';
 import { useEffect, useState } from 'react';
 import { mediaUrl } from '@/lib/wings-shopping-v2/client';
 import ExportEditor from './ExportEditor';
-import { PhoneFrame } from './StudioBits';
+import { PhoneFrame, PhoneShell } from './StudioBits';
 import { templatePreviewUrl } from './SsulPanel';
 import type { StepProps } from './types';
 
@@ -29,12 +29,18 @@ export default function AutoEditLauncher(props: StepProps) {
   return (
     <>
       <section className="grid gap-8 rounded-2xl border border-line bg-panel p-6 md:grid-cols-[220px_1fr] md:p-8">
-        {projectTemplateId(project) ? (
+        {out && !out.stale ? (
+          // 완성 영상이 있으면 그것을 보여준다 (템플릿 그림은 글자 지우기 전 장면이라 원본 글자가 그대로 보임)
+          <PhoneShell className="max-w-[220px]">
+            <video src={`${mediaUrl(project.id, out.file)}?v=${out.at ?? 0}#t=0.5`} muted playsInline controls preload="metadata" aria-label="완성 영상"
+              className="aspect-[9/16] w-full rounded-[1.6rem] bg-black object-cover" />
+          </PhoneShell>
+        ) : projectTemplateId(project) ? (
           <PhoneFrame src={templatePreviewUrl(project, projectTemplateId(project)!, false)} alt="영상 미리보기" className="max-w-[220px]" />
         ) : <div />}
         <div className="flex min-w-0 flex-col justify-center">
           <p className="text-sm font-medium text-muted">AI 자동편집</p>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-text">{project.name}</h2>
+          <h2 className="mt-1 line-clamp-1 text-2xl font-bold tracking-tight text-text" title={project.name}>{project.name.replace(/\s+\d+\s*(개|세트|팩|매)(?=\s|$).*$/, '')}</h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted">
             AI가 고른 장면·자막·목소리·효과음이 타임라인에 맞춰 놓여 있어요. 편집기에서 장면을 바꾸거나 문장을 고친 뒤 영상을 만들 수 있어요.
           </p>

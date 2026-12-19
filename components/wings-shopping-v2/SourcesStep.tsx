@@ -108,7 +108,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
             <div className="flex -space-x-3" aria-hidden>
               {project.selected.slice(0, 5).map((u) => {
                 const t = searchThumb(project.id, project.searchResults?.find((r) => r.url === u));
-                return t ? <img key={u} src={t} alt="" className="h-20 w-12 rounded-xl object-cover ring-4 ring-white" /> : <span key={u} className="h-20 w-12 rounded-xl bg-panel-2 ring-4 ring-white" />;
+                return t ? <img key={u} src={t} alt="" referrerPolicy="no-referrer" className="h-20 w-12 rounded-xl object-cover ring-4 ring-white" /> : <span key={u} className="h-20 w-12 rounded-xl bg-panel-2 ring-4 ring-white" />;
               })}
             </div>
             <p className="mt-5 text-xl font-bold text-text">담은 영상 {project.selected.length}개를 장면으로 나눌게요</p>
@@ -179,7 +179,7 @@ function Thumb({ project, source, className }: { project: Project; source: Sourc
   const first = project.clips.find((c) => c.sourceId === source.id);
   const thumb = first ? frameUrl(project.id, first.id) : searchThumb(project.id, project.searchResults?.find((r) => r.url === source.url));
   return thumb
-    ? <img src={thumb} alt="" className={`object-cover ${className}`} />
+    ? <img src={thumb} alt="" referrerPolicy="no-referrer" className={`object-cover ${className}`} />
     : <span className={`grid place-items-center bg-panel-2 ${className}`}><span className="h-3 w-3 rounded-full" style={{ background: PLATFORM_COLOR[source.platform ?? 'other'] ?? '#8a93b5' }} /></span>;
 }
 

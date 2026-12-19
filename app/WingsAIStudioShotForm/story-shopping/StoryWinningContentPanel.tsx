@@ -969,12 +969,14 @@ export function StoryWinningContentPanel({
     })
   }, [activeGroup])
 
+  const collectingChannels = !!defaultChannelProgress
+  const frozenOrderRef = useRef<{ key: string; ids: string[] }>({ key: "", ids: [] })
   const filteredVideos = useMemo(() => {
     const viewPreset = VIEW_FILTERS.find((filter) => filter.id === viewFilter)!
     const outlierPreset = OUTLIER_FILTERS.find((filter) => filter.id === outlierFilter)!
     const minimumTakeoff = customMin === "" ? outlierPreset.min : Number(customMin)
     const maximumTakeoff = customMax === "" ? Infinity : Number(customMax)
-    return allVideos
+    const sorted = allVideos
       .filter((video) => selectedChannelIds.has(video.channelId))
       .filter((video) => video.durationSeconds > 0 && video.durationSeconds <= 60)
       .filter(
@@ -989,7 +991,22 @@ export function StoryWinningContentPanel({
         if (sortKey === "views") return b.viewCount - a.viewCount
         return new Date(b.publishedAt).getTime() - new Date(a.publishedAt).getTime()
       })
+    // 채널 수집 중에는 이미 보이는 영상 순서를 그대로 두고 새 영상만 뒤에 붙인다
+    // (사이에 끼워 넣으면 누르려던 카드가 밀려 다른 영상이 눌림). 정렬·필터를 바꾸거나 수집이 끝나면 다시 정렬
+    const orderKey = [sortKey, viewFilter, outlierFilter, customMin, customMax, [...selectedChannelIds].join(",")].join("|")
+    const frozen = frozenOrderRef.current
+    let out = sorted
+    if (collectingChannels && frozen.key === orderKey && frozen.ids.length) {
+      const pos = new Map(frozen.ids.map((id, i) => [id, i]))
+      out = [
+        ...sorted.filter((v) => pos.has(v.videoId)).sort((a, b) => pos.get(a.videoId)! - pos.get(b.videoId)!),
+        ...sorted.filter((v) => !pos.has(v.videoId)),
+      ]
+    }
+    frozenOrderRef.current = { key: orderKey, ids: out.map((v) => v.videoId) }
+    return out
   }, [
+    collectingChannels,
     allVideos,
     customMax,
     customMin,

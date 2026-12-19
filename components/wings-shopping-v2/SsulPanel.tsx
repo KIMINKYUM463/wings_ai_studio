@@ -49,6 +49,24 @@ export function templatePreviewUrl(p: Project, templateId: string, poster?: bool
   return `/api/wings-shopping-v2/projects/${p.id}/template-preview?templateId=${templateId}&v=${v}${posterQuery}`;
 }
 
+/**
+ * 템플릿 미리보기를 미리 만들어 둔다 (서버가 한 장에 약 0.6초, 템플릿 130여 개).
+ * 고르기 창을 열기 전에 4장씩 받아 두면 창을 열 때 바로 보인다. 반환값을 부르면 멈춘다.
+ */
+export function warmTemplatePreviews(p: Project, ids: string[], first?: string): () => void {
+  let stopped = false;
+  const queue = [...new Set([first, ...ids].filter((x): x is string => !!x))];
+  const worker = async () => {
+    while (!stopped && queue.length) {
+      const id = queue.shift()!;
+      await fetch(templatePreviewUrl(p, id, false)).then((r) => r.blob()).catch(() => undefined);
+    }
+  };
+  // 슬라이더를 움직이는 중에는 시작하지 않는다 (값이 바뀔 때마다 새로 만들어야 해서)
+  const timer = setTimeout(() => { for (let i = 0; i < 4; i++) void worker(); }, 800);
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
 export default function SsulPanel({ project, setProject, hideTemplates }: { project: Project; setProject: (p: Project) => void; hideTemplates?: boolean }) {
   const [opts, setOpts] = useState<Options | null>(null);
   const s = project.ssul!;
