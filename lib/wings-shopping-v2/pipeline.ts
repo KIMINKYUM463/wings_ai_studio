@@ -342,6 +342,7 @@ async function processSource(id: string, s: Source, product?: string): Promise<{
     // 글자 범벅·다른 상품 장면은 처음부터 빼 둔다 (장면 목록에서 다시 켤 수 있음)
     for (const c of clips) {
       c.offProduct = byId.get(c.id)?.offProduct;
+      c.lookMatch = byId.get(c.id)?.lookMatch;
       c.autoOut = autoOutReason(c);
       if (c.autoOut) c.excluded = true;
     }
@@ -356,23 +357,30 @@ async function processSource(id: string, s: Source, product?: string): Promise<{
  * 장면마다 정지 화면 2장(30%, 70% 지점)으로 글자 위치를 다시 찾아 textBoxes를 덮어쓴다.
  * 영상 전체를 보고 짐작한 위치보다 정확하다. 실패하면 기존 값을 그대로 둔다.
  */
-async function refineTextBoxes(id: string, file: string, clips: Clip[]) {
+export async function refineTextBoxes(id: string, file: string, clips: Clip[]) {
   try {
     const dir = rel(id, 'frames', 'det');
     await fs.mkdir(dir, { recursive: true });
-    const images: { key: string; file: string }[] = [];
-    for (const c of clips) {
-      for (const [suffix, f] of [['a', 0.3], ['b', 0.7]] as const) {
-        const out = path.join(dir, `${c.id}_${suffix}.jpg`);
-        await extractFrame(file, c.start + (c.end - c.start) * f, out, 720);
-        images.push({ key: `${c.id}_${suffix}`, file: out });
+    const scan = async (list: Clip[], at: readonly number[]) => {
+      const images: { key: string; file: string }[] = [];
+      for (const c of list) {
+        for (const f of at) {
+          const out = path.join(dir, `${c.id}_${Math.round(f * 100)}.jpg`);
+          await extractFrame(file, c.start + (c.end - c.start) * f, out, 720);
+          images.push({ key: `${c.id}_${Math.round(f * 100)}`, file: out });
+        }
       }
-    }
-    const found = await detectTextBoxes(images);
+      const found = await detectTextBoxes(images);
+      return new Map(list.map((c) => [c.id, at.flatMap((f) => found[`${c.id}_${Math.round(f * 100)}`] ?? [])]));
+    };
+    const first = await scan(clips, [0.3, 0.7]);
+    // 글자가 잠깐씩만 뜨는 영상(더우인 자막)은 두 장 모두 빈 화면일 수 있다 → 글자가 있다는 장면은 세 장 더 본다
+    const retry = clips.filter((c) => c.hasBurnedText && !first.get(c.id)?.length);
+    const second = retry.length ? await scan(retry, [0.1, 0.5, 0.9]) : new Map<string, number[][]>();
     for (const c of clips) {
-      const a = found[`${c.id}_a`];
-      const b = found[`${c.id}_b`];
-      if (a || b) c.textBoxes = [...(a ?? []), ...(b ?? [])];
+      const boxes = [...(first.get(c.id) ?? []), ...(second.get(c.id) ?? [])];
+      // 다시 봐도 못 찾으면 영상 전체를 보고 짐작한 위치(c.textBoxes)를 그대로 둔다
+      if (boxes.length || !c.hasBurnedText) c.textBoxes = boxes;
     }
   } catch (e) {
     console.error('refineTextBoxes', e);
@@ -1085,6 +1093,7 @@ export function runRender(id: string, opts?: ExtraRenderOptions) {
           preset: fx.motionPreset,
           lang: p.lang,
           seed: fx.seed,
+          noCta: p.mode === 'ssul' && p.ssul?.ctaType === '없음',
         }
       : undefined;
     const baseAss = template

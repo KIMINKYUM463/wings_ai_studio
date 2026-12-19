@@ -102,7 +102,7 @@ export function ssulScriptPrompt(analysis: Analysis, clips: Clip[], o: SsulScrip
   const auto = o.structureId === 'auto';
   const story = storyFormula(o.structureId);
   const lib = clips.filter((c) => !c.excluded)
-    .map((c) => ({ id: c.id, src: c.sourceId, len: +(c.end - c.start).toFixed(1), desc: c.description, shot: c.shotType, text: c.hasBurnedText, q: c.quality }));
+    .map((c) => ({ id: c.id, src: c.sourceId, len: +(c.end - c.start).toFixed(1), desc: c.description, shot: c.shotType, text: c.hasBurnedText, q: c.quality, ...(c.lookMatch === false ? { otherModel: true } : {}) }));
   const ctas = pb.ctaPatterns.filter((c) => c.type === o.ctaType);
 
   return `너는 한국 "${pb.genre}" 대본 작가다. ${genreLine} 쇼츠 대본을 쓴다.
@@ -159,6 +159,7 @@ ${lines(pick(pb.proofDevices, 6))}
 
 [마무리/CTA: ${o.ctaType}]
 ${ctas.length ? lines(ctas) : '- 별도 CTA 없이 여운 있는 한 문장으로 끝낸다'}
+${o.ctaType === '없음' ? '- 사용자가 마무리를 "없음"으로 골랐다. 댓글·링크·프로필·구매처·구독·팔로우를 말하는 문장을 넣지 마라. 구조나 레퍼런스에 cta 가 있어도 role="closing" 여운 문장으로 바꿔라.' : ''}
 ${o.ctaType === '댓글키워드' && o.ctaKeyword?.trim() ? `- 댓글 키워드는 반드시 "${o.ctaKeyword.trim()}" 이다. 마지막 문장에서 이 단어를 그대로 (따옴표 없이, 바꾸지 말고) 댓글로 남기라고 말해라. comment 에도 이 키워드를 넣어라.\n` : ''}${o.ctaType !== '없음' ? `- 구조에 cta 비트가 없더라도 마지막 비트는 반드시 role="cta"로 "${o.ctaType}" 방식의 한 문장을 넣어라.` : ''}
 
 [페이싱 — 실측]
@@ -189,6 +190,7 @@ ${JSON.stringify(lib)}
 - text는 자막 줄 단위 \\n 구분, 한 줄 ${MAX_LINE}자 이하, 비트당 1~2줄.
 - clipId는 그 문장 내용과 화면이 가장 맞는 클립. 같은 클립 연속 사용 금지, text:true·q 낮은 클립은 피함.
 - 클립 설명의 상품 색·재질·모양이 서로 다르면 같은 모습끼리 골라 한 제품처럼 보이게 하라 (리뷰·비교형은 예외).
+- otherModel: true 인 클립은 같은 종류의 다른 모델이다. 상품을 소개·클로즈업하는 문장에는 쓰지 말고, 다른 클립이 모자랄 때만 사용 장면에 써라.
 - shot이 '인물'인 클립(사람이 말하는 장면)은 영상 전체에서 2번까지만 써라. 상품이 움직이는 장면이 더 잘 팔린다.
 - 화면이 지루하지 않게 가능하면 여러 소스 영상(src)을 섞어 써라. 한 소스에서 전체의 절반 넘게 쓰지 마라 (맞는 장면이 없을 때만 예외).`;
 }

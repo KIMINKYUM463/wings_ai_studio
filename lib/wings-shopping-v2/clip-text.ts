@@ -82,3 +82,11 @@ export function ensureBeatClips(beats: Beat[], usable: Clip[]): Beat[] {
     return { ...beat, clipId: candidate.id };
   });
 }
+
+/** 마무리 '없음'인데 AI가 끝에 댓글·링크 안내를 붙였으면 뺀다 (테스트: 구조의 cta 비트를 그대로 씀) */
+const ASK_RE = /(댓글|링크|프로필|구매처|구독|팔로우|좋아요)/;
+export function dropAskBeats<T extends { text: string }>(beats: T[]): T[] {
+  const out = [...beats];
+  while (out.length > 1 && ASK_RE.test(out[out.length - 1].text)) out.pop();
+  return out;
+}

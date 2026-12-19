@@ -28,6 +28,8 @@ export type MotionOpts = {
   preset?: import('../fx-presets').MotionPreset;
   /** 영상 언어 (해외판). 배지 글자를 그 언어로 */
   lang?: string;
+  /** 마무리 '없음': 끝에 행동 유도 배지를 띄우지 않는다 */
+  noCta?: boolean;
   /** 효과음·모션 조합 번호 (다시 만들기) */
   seed?: number;
 };
@@ -253,7 +255,7 @@ export function calloutGeometry(v: MotionVideoRect) {
 }
 
 /** 편집기 미리보기용: 렌더와 같은 규칙으로 정한 CTA·POINT 배지 구간 */
-export function motionCallouts(beats: MotionBeatInfo[], ctaOnly = false, lang = 'ko'): { start: number; end: number; kind: 'cta' | 'point'; label: string }[] {
+export function motionCallouts(beats: MotionBeatInfo[], ctaOnly = false, lang = 'ko', noCta = false): { start: number; end: number; kind: 'cta' | 'point'; label: string }[] {
   const out: { start: number; end: number; kind: 'cta' | 'point'; label: string }[] = [];
   beats.forEach((b, idx) => {
     const clean = b.text.replace(/\s+/g, ' ').trim();
@@ -261,6 +263,7 @@ export function motionCallouts(beats: MotionBeatInfo[], ctaOnly = false, lang = 
     const isLast = idx === beats.length - 1;
     const isCta = (b.role ? b.role === 'cta' : idx >= beats.length - 2 && CTA_RE.test(clean)) || (isLast && beats.length >= 3); // 역할이 없으면 끝 두 문장만 낱말로 본다 ('고정돼서'·'확인해 보세요' 오인 방지)
     if (isCta && idx > 0) {
+      if (noCta) return;
       const label = ctaLabel(clean, lang);
       out.push({ start: b.start, end: b.end, kind: 'cta', label });
       return;
@@ -280,6 +283,7 @@ export function beatCalloutMotionLines(
   ctaOnly = false,
   video: MotionVideoRect = FULL_FRAME,
   lang = 'ko',
+  noCta = false,
 ): string[] {
   if (!beats?.length) return [];
   const out: string[] = [];
@@ -299,6 +303,7 @@ export function beatCalloutMotionLines(
 
     // A) 마지막 / CTA 문장: 하단 플로팅 행동 유도 캡슐 배지
     if (isCta && idx > 0) {
+      if (noCta) return;
       const badgeW = ctaW;
       const badgeH = 74;
       const label = ctaLabel(clean, lang);
@@ -513,7 +518,7 @@ export function buildMotionGraphicsLines(
   if (!opts.motion) return [];
   return [
     ...(opts.headcopy ? headcopyMotionLines(opts.headcopy, opts.totalDuration) : []),
-    ...beatCalloutMotionLines(opts.motion.beats, opts.totalDuration, 960, opts.motion.preset === 'clean', opts.motion.videoRect, opts.motion.lang),
+    ...beatCalloutMotionLines(opts.motion.beats, opts.totalDuration, 960, opts.motion.preset === 'clean', opts.motion.videoRect, opts.motion.lang, opts.motion.noCta),
     ...((opts.motion.preset ?? 'full') === 'full' ? extraMotionLines(opts.motion.beats, opts.motion.seed, opts.motion.videoRect, opts.motion.streamSwitchTimes) : []),
   ];
 }

@@ -38,9 +38,10 @@ export function describeClipsPrompt(clips: { id: string; start: number; end: num
 구간: ${JSON.stringify(clips.map((c) => ({ id: c.id, start: c.start, end: c.end })))}
 
 각 항목 형식:
-{ "id": "구간 id", "description": "[샷 종류] 무엇이 보이는지 한 문장 (상품이 보이면 색·재질·모양을 짧게, 예: 흰 본체·유리 통)", "shotType": "클로즈업|착용|사용|인물|언박싱|텍스트화면|기타" (설명서·경고/안내 카드·인증 서류·스펙표처럼 글을 읽어야 하는 화면은 상품이 같이 보여도 텍스트화면), "hasBurnedText": 화면에 자막·글자가 크게 박혀 있으면 true, "quality": 1~5 (쇼핑 쇼츠 소재로서 쓸모, 흔들림/저화질/무관한 장면은 낮게), "textBoxes": [[ymin, xmin, ymax, xmax], ...]${product ? ', "offProduct": true 또는 false' : ''} }
+{ "id": "구간 id", "description": "[샷 종류] 무엇이 보이는지 한 문장 (상품이 보이면 색·재질·모양을 짧게, 예: 흰 본체·유리 통)", "shotType": "클로즈업|착용|사용|인물|언박싱|텍스트화면|기타" (설명서·경고/안내 카드·인증 서류·스펙표처럼 글을 읽어야 하는 화면은 상품이 같이 보여도 텍스트화면), "hasBurnedText": 화면에 자막·글자가 크게 박혀 있으면 true, "quality": 1~5 (쇼핑 쇼츠 소재로서 쓸모, 흔들림/저화질/무관한 장면은 낮게), "textBoxes": [[ymin, xmin, ymax, xmax], ...]${product ? ', "offProduct": true 또는 false, "lookMatch": true 또는 false' : ''} }
 ${product ? `
 offProduct 규칙: 상품은 "${product}" 이다. 그 구간에 이 상품(같은 종류)이 안 보이고 다른 상품이 나오거나, 상품 없이 사람이 말만 하거나, 상품을 직접 만드는 과정(재봉·DIY·공장)이면 true. 같은 종류라도 크기·용도·모양이 참고 모습과 확연히 다르면(가정용 소형 ↔ 업소용·사료용 대형 등) true. 이 상품을 쓰거나 보여주는 장면이면 false.
+lookMatch 규칙: 상품이 보이는데 참고 모습과 색·재질·모양이 확연히 다른 다른 모델(예: 참고는 은색 스테인리스 통인데 흰 플라스틱 본체+유리 통)이면 false. 같은 모습이거나 판단이 어렵거나 상품이 안 보이면 true.
 ` : ''}
 textBoxes 규칙:
 - 그 구간에서 화면 위에 덧입힌 자막·문구·워터마크·채널 로고·계정 아이디·QR 코드의 위치. 제품 자체에 인쇄된 글자(포장, 로고)는 넣지 마라.
@@ -58,7 +59,7 @@ export function scriptPrompt(
 ): string {
   const lib = clips
     .filter((c) => !c.excluded)
-    .map((c) => ({ id: c.id, len: +(c.end - c.start).toFixed(1), desc: c.description, shot: c.shotType, text: c.hasBurnedText, q: c.quality }));
+    .map((c) => ({ id: c.id, len: +(c.end - c.start).toFixed(1), desc: c.description, shot: c.shotType, text: c.hasBurnedText, q: c.quality, ...(c.lookMatch === false ? { otherModel: true } : {}) }));
   const beats = Math.max(5, Math.round(targetSeconds / 3.5));
   return `너는 한국 쇼핑 숏폼 대본 작가다. 레퍼런스 영상의 구조와 말투를 참고해서 새 나레이션 대본을 쓰고, 각 문장에 어울리는 영상 클립을 골라라.
 
@@ -88,6 +89,7 @@ ${hookFormulaPromptBlock()}
 - 레퍼런스 문장을 그대로 베끼지 말고 구조와 정보만 살려 새로 써라.
 - 대본은 [제품] 한 가지만 소개한다. 레퍼런스가 여러 제품 비교·순위여도 다른 브랜드·모델 이름은 쓰지 마라.
 - 클립 설명의 상품 색·재질·모양이 서로 다르면 같은 모습끼리 골라 한 제품처럼 보이게 하라.
+- otherModel: true 인 클립은 같은 종류의 다른 모델이다. 상품을 소개·클로즈업하는 문장에는 쓰지 말고, 다른 클립이 모자랄 때만 사용 장면에 써라.
 - 클립 화면 속 제품 브랜드가 [제품]과 다를 수 있으니 브랜드명은 첫 소개 한 번만, 나머지는 '이 다지기'처럼 일반명으로 불러라.
 
 ${CLAIM_RULES}

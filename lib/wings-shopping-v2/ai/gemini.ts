@@ -7,6 +7,7 @@ import {
   AnalysisSchema, CHARS_PER_SEC, ClipDescSchema, ScriptSchema, TextBoxMapSchema, chunk, estimateSeconds, extractJson, isTooShort, sanitizeBeats,
 } from './schemas';
 import { ANALYZE_PROMPT, FARM_SCRIPT_RULES, itemPrompt, TEXT_BOX_PROMPT, describeClipsPrompt, scriptPrompt } from './prompts';
+import { dropAskBeats } from '../clip-text';
 import { SsulScriptSchema, lengthFeedback, ssulScriptPrompt, targetChars, type SsulScriptOptions } from '../ssul/prompt';
 import { probeDuration } from '../media/ffmpeg';
 import { GEMINI_KEY_MISSING, geminiApiKey } from '../gemini-key';
@@ -98,7 +99,7 @@ export async function describeClips(
   file: string,
   clips: { id: string; start: number; end: number }[],
   product?: string,
-): Promise<Pick<Clip, 'id' | 'description' | 'shotType' | 'hasBurnedText' | 'quality' | 'textBoxes' | 'offProduct'>[]> {
+): Promise<Pick<Clip, 'id' | 'description' | 'shotType' | 'hasBurnedText' | 'quality' | 'textBoxes' | 'offProduct' | 'lookMatch'>[]> {
   return generateJson(ClipDescSchema, describeClipsPrompt(clips, product), file);
 }
 
@@ -169,6 +170,7 @@ export async function writeSsulScript(
     if (!fb) break;
     prompt += `\n\n${fb}`;
   }
+  if (opts.ctaType === '없음') best!.beats = dropAskBeats(best!.beats);
   return best!;
 }
 

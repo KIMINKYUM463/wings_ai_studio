@@ -74,6 +74,8 @@ export type Clip = {
   quality: number;
   /** 다른 상품·말만 하는 장면·제작 과정 (장면 분석 AI 판정) */
   offProduct?: boolean;
+  /** 같은 종류지만 색·재질·모양이 참고 상품과 확연히 다르면 false (빼지는 않고 덜 쓴다) */
+  lookMatch?: boolean;
   /** 소스 받을 때 자동으로 뺀 이유: 글자가 너무 많음 / 다른 상품 */
   autoOut?: 'text' | 'product';
   excluded?: boolean;

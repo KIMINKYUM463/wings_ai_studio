@@ -27,3 +27,13 @@ test('without roles, a mid-video "확인해 보세요" is not a CTA', () => {
   const cta = motionCallouts(beats, true).filter((c) => c.kind === 'cta');
   assert.deepEqual(cta.map((c) => c.start), [10]);
 });
+
+test('마무리 없음(noCta): 마지막 문장에도 행동 유도 배지를 띄우지 않는다', () => {
+  const beats = [
+    { start: 0, end: 2, text: '마트 끌고 갔다가', role: 'hook' },
+    { start: 2, end: 4, text: '버튼 한 번에 펼쳐짐', role: 'feature' },
+    { start: 4, end: 6, text: '사람들이 쳐다볼 수밖에', role: 'social_proof' },
+  ];
+  assert.equal(motionCallouts(beats, true, 'ko', true).filter((c) => c.kind === 'cta').length, 0);
+  assert.equal(motionCallouts(beats, true).filter((c) => c.kind === 'cta').length, 1);
+});

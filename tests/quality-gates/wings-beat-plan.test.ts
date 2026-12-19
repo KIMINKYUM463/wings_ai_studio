@@ -131,3 +131,10 @@ test('장면 채우기: 모자란 시간에 끼울 장면은 사람이 말하는
   near(len(ps), 3);
   assert.ok(!ps.some((p) => p.clipId === 'talk'), JSON.stringify(ps.map((p) => p.clipId)));
 });
+
+test('장면 채우기: 다른 모델(lookMatch false) 장면보다 같은 모습 장면 먼저', () => {
+  const clips = [clip('a', 's', 0, 1), clip('other', 't', 0, 6, { lookMatch: false }), clip('same', 'u', 0, 6, { lookMatch: true })];
+  const ps = planBeatParts([{ clipId: 'a' }], clips, [3], footage({ s: { end: 1 }, t: { end: 6 }, u: { end: 6 } }));
+  near(len(ps), 3);
+  assert.ok(!ps.some((p) => p.clipId === 'other'), JSON.stringify(ps.map((p) => p.clipId)));
+});

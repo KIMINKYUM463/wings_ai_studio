@@ -177,7 +177,8 @@ export function planBeatParts(
     const score = (x: { clip: Clip; span: Span }) =>
       (uses.get(x.clip.id) ?? 0) * 4 + (x.clip.hasBurnedText ? 1 : 0) + (x.span[1] - x.span[0] < left ? 2 : 0) +
       // 사람이 말만 하는 장면은 상품 장면을 한 번 더 쓰는 것보다 뒤로
-      (x.clip.shotType === '인물' ? 5 : 0);
+      (x.clip.shotType === '인물' ? 5 : 0) +
+      (x.clip.lookMatch === false ? 4 : 0);
     // 아주 짧은 원본뿐이면 짧은 구간이라도 되풀이한다 (멈추는 것보다 낫다)
     const loop = own.length ? own : spansOf(f, 0, f.end, 0.2);
     while (left > EPS) {
