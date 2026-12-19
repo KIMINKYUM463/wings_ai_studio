@@ -295,6 +295,12 @@ export function StoryProductSearchPanel({
     })
   }
 
+  // 태그를 고르면 위 큰 글씨도 고른 상품으로 (첫 태그가 대표처럼 남아 헷갈림)
+  const pickedTagTitle =
+    brief.selectedShoppingTag?.videoId && brief.selectedShoppingTag.videoId === brief.winningContent?.videoId
+      ? brief.selectedShoppingTag.title
+      : ""
+
   const selectShoppingTag = (
     tag: NonNullable<StoryProductAnalysis["shoppingTags"]>[number]
   ) => {
@@ -451,12 +457,14 @@ export function StoryProductSearchPanel({
                   </span>
                 </div>
                 <p className="mt-4 text-[10px] font-black text-orange-400">
-                  {analysis.source === "youtube-shopping-tag"
-                    ? "쇼핑 태그 대표 상품"
-                    : "AI가 영상에서 찾은 제품"}
+                  {pickedTagTitle
+                    ? "내가 고른 상품"
+                    : analysis.source === "youtube-shopping-tag"
+                      ? "쇼핑 태그 첫 상품 · 아래에서 영상 속 상품을 골라 주세요"
+                      : "AI가 영상에서 찾은 제품"}
                 </p>
                 <p className="mt-1 bg-gradient-to-r from-white to-orange-200 bg-clip-text text-2xl font-black text-transparent">
-                  {analysis.productName}
+                  {pickedTagTitle || analysis.productName}
                 </p>
                 <p className="mt-2 text-xs leading-6 text-zinc-300">
                   {analysis.analysisSummary || analysis.productDescription}

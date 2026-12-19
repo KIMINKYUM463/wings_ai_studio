@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { frameUrl, mediaUrl, patchProject, startStage, useBufferedVideoUrl } from '@/lib/wings-shopping-v2/client';
 import type { Beat, Clip } from '@/lib/wings-shopping-v2/types';
+import ClipModal from './ClipModal';
 import { shotformVmakeApiKey, shotformVmakeSecretAccessKey } from '@/lib/shotform-vmake-subtitle-removal';
 import { JobLine } from './ui';
 import { ROLE_LABEL } from './SsulPanel';
@@ -784,27 +785,3 @@ function Timeline({ sfx, projectId, beats, starts, durs, total, t, onSeek, sel, 
   );
 }
 
-function ClipModal({ projectId, clip, file, onClose }: { projectId: string; clip: Clip; file?: string; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', k);
-    return () => window.removeEventListener('keydown', k);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose} role="dialog" aria-modal aria-label="장면 크게 보기">
-      <div className="w-full max-w-[420px] rounded-2xl bg-panel p-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-start gap-3">
-          <p className="min-w-0 flex-1 text-sm text-text">{clip.description}<span className="ml-2 tabular-nums text-muted">{clip.start.toFixed(1)}–{clip.end.toFixed(1)}초</span></p>
-          <button className="btn btn-ghost !px-2.5 !py-1 text-sm" onClick={onClose}>닫기</button>
-        </div>
-        {file ? (
-          <video src={`${mediaUrl(projectId, file)}#t=${clip.start},${clip.end}`} autoPlay muted playsInline controls
-            className="mx-auto aspect-[9/16] max-h-[75vh] w-full rounded-xl bg-black object-contain"
-            onTimeUpdate={(e) => { if (e.currentTarget.currentTime >= clip.end - 0.04) e.currentTarget.currentTime = clip.start; }} />
-        ) : (
-          <img src={frameUrl(projectId, clip.id)} alt="" className="mx-auto aspect-[9/16] max-h-[75vh] rounded-xl bg-black object-contain" />
-        )}
-      </div>
-    </div>
-  );
-}

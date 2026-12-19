@@ -12,6 +12,7 @@ import { VoiceBars, VoiceGeneratingPanel } from './StudioBits';
 import ScriptWritingStage from './ScriptWritingStage';
 import type { StepProps } from './types';
 import ClipPickerModal from './ClipPickerModal';
+import ClipModal from './ClipModal';
 import { ShortSceneBanner, ShortSceneNotice } from './ShortScene';
 import { markScenePicked } from './useSceneFit';
 import RemixFormulaPicker from './RemixFormulaPicker';
@@ -368,13 +369,18 @@ function ClipPicker({ clips, sources, value, projectId, beatId, sentence, need, 
   clips: Clip[]; sources: Source[]; value?: Clip; projectId: string; beatId?: string; sentence: string; need?: number; onChange: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [zoom, setZoom] = useState(false);
   return (
     <div className="relative">
-      <button onClick={() => setOpen(true)} className="group relative block aspect-[9/16] w-16 overflow-hidden rounded-md bg-panel-2" aria-label="장면 바꾸기" aria-haspopup="dialog">
+      <button onClick={() => (value ? setZoom(true) : setOpen(true))} className="group relative block aspect-[9/16] w-20 overflow-hidden rounded-md bg-panel-2" aria-label={value ? '장면 크게 보기' : '장면 고르기'} aria-haspopup="dialog">
         {value ? <img src={frameUrl(projectId, value.id)} alt="" className="h-full w-full object-cover" style={flipStyle(value)} /> : <span className="text-xs text-muted">장면 선택</span>}
         {value && <span className="absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[10px] tabular-nums text-white">{(value.end - value.start).toFixed(1)}s</span>}
-        <span className="absolute inset-0 grid place-items-center bg-black/45 text-[11px] font-semibold text-white opacity-0 transition group-hover:opacity-100">바꾸기</span>
+        <span className="absolute inset-0 grid place-items-center bg-black/45 text-[11px] font-semibold text-white opacity-0 transition group-hover:opacity-100">{value ? '▶ 크게 보기' : '고르기'}</span>
       </button>
+      {zoom && value && (
+        <ClipModal projectId={projectId} clip={value} file={sources.find((s) => s.id === value.sourceId)?.file}
+          onClose={() => setZoom(false)} onChange={() => { setZoom(false); setOpen(true); }} />
+      )}
       {open && (
         <ClipPickerModal projectId={projectId} beatId={beatId} clips={clips} sources={sources} value={value?.id} sentence={sentence} need={need}
           onPick={onChange} onClose={() => setOpen(false)} />
