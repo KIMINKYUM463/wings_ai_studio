@@ -9,7 +9,7 @@ export const SFX_PRESETS: { id: SfxPreset; name: string; description: string }[]
 ];
 
 export const MOTION_PRESETS: { id: MotionPreset; name: string; description: string }[] = [
-  { id: 'full', name: '풀 모션', description: '장면 전환(줌·빛) · 제품 강조 스냅 줌 · 숫자 스티커 · 핵심 확대샷 · POINT·CTA 배지 (기본)' },
+  { id: 'full', name: '풀 모션', description: '장면 전환 5종(줌·빛·셔터·색 쓸기·빛줄기) · 제품 강조 스냅 줌 · 숫자·핵심어 스티커 3종 · 핵심 확대샷 · POINT·CTA 배지 (기본)' },
   { id: 'clean', name: '깔끔하게', description: '핵심 확대샷과 마지막 CTA 배지만' },
   { id: 'badge', name: '배지만', description: '영상은 그대로 두고 POINT·CTA 배지만' },
 ];

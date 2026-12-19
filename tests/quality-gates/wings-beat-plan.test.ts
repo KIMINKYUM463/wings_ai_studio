@@ -124,3 +124,10 @@ test('coveringPatch: 컷 경계를 0.05초 비켜도 예전에 지운 Vmake 조�
   assert.equal(coveringPatch(saved, 'src_a', 2.9, 1), null); // 조각보다 앞에서 시작하면 새로 지운다
   assert.deepEqual(coveringPatch(saved, 'src_a', 10, 1), { f: 'piece_src_a_10.00_1.00.mp4', at: 0 });
 });
+
+test('장면 채우기: 모자란 시간에 끼울 장면은 사람이 말하는 장면보다 상품 장면 먼저', () => {
+  const clips = [clip('a', 's', 0, 1), clip('talk', 't', 0, 6, { shotType: '인물' }), clip('use', 'u', 0, 6, { shotType: '사용' })];
+  const ps = planBeatParts([{ clipId: 'a' }], clips, [3], footage({ s: { end: 1 }, t: { end: 6 }, u: { end: 6 } }));
+  near(len(ps), 3);
+  assert.ok(!ps.some((p) => p.clipId === 'talk'), JSON.stringify(ps.map((p) => p.clipId)));
+});

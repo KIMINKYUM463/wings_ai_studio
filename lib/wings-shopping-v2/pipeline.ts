@@ -1,4 +1,4 @@
-import { autoOutReason, keepMinimum, lowTextPool, textArea } from './clip-text';
+import { autoOutReason, ensureBeatClips, keepMinimum, lowTextPool, textArea } from './clip-text';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -397,29 +397,6 @@ async function findContentBox(id: string, sourceId: string, file: string, durati
   }
 }
 
-function ensureBeatClips(beats: Beat[], usable: Clip[]): Beat[] {
-  if (!usable.length) return beats;
-  const usableById = new Map(usable.map((c) => [c.id, c]));
-  const useCount = new Map<string, number>();
-  let prevClipId: string | null = null;
-
-  return beats.map((beat) => {
-    const valid = beat.clipId && usableById.has(beat.clipId) ? beat.clipId : null;
-    const repeatedBackToBack = valid !== null && valid === prevClipId && usable.length >= 2;
-    if (valid && !repeatedBackToBack) {
-      useCount.set(valid, (useCount.get(valid) ?? 0) + 1);
-      prevClipId = valid;
-      return beat;
-    }
-    const candidate = [...usable]
-      .filter((c) => c.id !== prevClipId || usable.length === 1)
-      .sort((a, b) => (useCount.get(a.id) ?? 0) - (useCount.get(b.id) ?? 0) || textArea(a) - textArea(b) || b.quality - a.quality)[0] ?? usable[0]!;
-    useCount.set(candidate.id, (useCount.get(candidate.id) ?? 0) + 1);
-    prevClipId = candidate.id;
-    return { ...beat, clipId: candidate.id };
-  });
-}
-
 function proportionalAlignment(text: string, duration: number): CharAlignment {
   const chars = [...text.replace(/\s*\n\s*/g, ' ').trim()];
   if (!chars.length) return { chars: [], starts: [], ends: [] };
@@ -636,7 +613,8 @@ export function cleanKey(p: Project): string {
     beatClips: (p.script?.beats ?? []).map((bt) => (bt.clipOffset ? `${bt.clipId}@${bt.clipOffset}` : bt.clipId ?? '')),
     // 장면 채우기·모자이크 시각을 고치면서 올림. 유료(vmake)는 다시 만들다 과금되지 않게, 원본이 문장보다 짧아 화면이 멈췄던 경우만 다시 만든다
     // per-beat-4: 문장 화면을 고른 장면 안에서만 씀(깜빡임 수정). vmake 는 올리지 않는다 (다시 만들면 과금)
-    v: mode !== 'vmake' ? 'per-beat-4' : shortSource ? 'per-beat-2-fill' : 'per-beat-2',
+    // per-beat-5: 모자란 시간에 끼울 장면으로 '인물'(말하는 장면)을 뒤로 미룸
+    v: mode !== 'vmake' ? 'per-beat-5' : shortSource ? 'per-beat-2-fill' : 'per-beat-2',
   };
   return crypto.createHash('sha1').update(JSON.stringify(data)).digest('hex').slice(0, 16);
 }

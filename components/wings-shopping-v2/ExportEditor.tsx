@@ -21,7 +21,7 @@ import { lookStyle } from '@/lib/wings-shopping-v2/clip-look';
 import CleanModePanel, { cleanButtonLabel, cleanVideoSrc } from './CleanModePanel';
 import { mosaicModeOf } from './SourcesStep';
 import type { StepProps } from './types';
-import { calloutGeometry, motionCallouts, motionExtras, punchZoomWindows, stickerGeometry, transitionZoomWindows, zoomEnvelope, TRANSITION_IN, TRANSITION_OUT } from '@/lib/wings-shopping-v2/motion/ass';
+import { burstPoints, calloutGeometry, motionCallouts, motionExtras, punchZoomWindows, stickerGeometry, transitionZoomWindows, zoomEnvelope, TRANSITION_IN, TRANSITION_OUT } from '@/lib/wings-shopping-v2/motion/ass';
 import { planBeatParts, switchTimesOf } from '@/lib/wings-shopping-v2/beat-plan';
 import { fxSettings, previewBgmVolume } from '@/lib/wings-shopping-v2/audio/settings';
 
@@ -94,17 +94,33 @@ function MotionExtrasLayer({ t, extras }: { t: number; extras: ReturnType<typeof
       trEl = <div className="absolute inset-0 bg-white" style={{ opacity: 0.35 * k }} />;
     } else if (tr.style === 'sweep') {
       trEl = <div className="absolute -inset-y-[6%] w-[10%] rotate-[12deg] bg-white/45 blur-[6px]" style={{ left: `${-18 + 125 * p}%` }} />;
+    } else if (tr.style === 'shutter') {
+      const k = Math.min(1, p / (TRANSITION_IN / (TRANSITION_IN + TRANSITION_OUT)));
+      const o = t < tr.t ? 0.87 : 0.87 * (1 - (t - tr.t) / TRANSITION_OUT);
+      trEl = (<>
+        <div className="absolute inset-x-0 top-0 h-[34%] bg-black" style={{ transform: `translateY(${-100 + 100 * k}%)`, opacity: o }} />
+        <div className="absolute inset-x-0 bottom-0 h-[34%] bg-black" style={{ transform: `translateY(${100 - 100 * k}%)`, opacity: o }} />
+      </>);
+    } else if (tr.style === 'wipe') {
+      trEl = <div className="absolute inset-y-0 w-full bg-[#FFE500]" style={{ left: `${-100 + 200 * p}%`, opacity: 0.69 }} />;
     }
   }
   let stEl: React.ReactNode = null;
   if (st) {
-    const g = stickerGeometry(v);
+    const g = stickerGeometry(v, st.side);
     const e = t - st.start;
     const s = e < 0.16 ? (1.18 * e) / 0.16 : e < 0.26 ? 1.18 - 0.18 * ((e - 0.16) / 0.1) : 1;
     const o = Math.min(1, (st.end - t) / 0.15);
     stEl = (
       <div className="pointer-events-none absolute" style={{ left: pct(g.cx, 1080), top: pct(g.cy, 1920), transform: `translate(-50%,-50%) rotate(${st.rot}deg) scale(${s})`, opacity: o }}>
-        <span className="block whitespace-nowrap rounded-[2.8cqw] border-[0.5cqw] border-black bg-[#FFE500] px-[3cqw] py-[1cqw] text-[6.6cqw] font-black leading-none text-black">{st.label}</span>
+        {st.kind === 'burst' ? (
+          <span className="flex items-center justify-center whitespace-nowrap bg-[#FF2E4D] font-black leading-none text-white"
+            style={{ width: `${(Math.max(120, 40 + st.label.length * 30) * 2 / 1080) * 100}cqw`, aspectRatio: '1', fontSize: `${Math.min(64, (Math.max(120, 40 + st.label.length * 30) * 1.45) / Math.max(2, st.label.length)) / 10.8}cqw`, clipPath: `polygon(${burstPoints(50).map(([x, y]) => `${x}% ${y}%`).join(',')})` }}>{st.label}</span>
+        ) : st.kind === 'tag' ? (
+          <span className="block whitespace-nowrap rounded-full border-[0.4cqw] border-[#FFE500] bg-black px-[3cqw] py-[1cqw] text-[6.1cqw] font-black leading-none text-[#FFE500]">{st.label}</span>
+        ) : (
+          <span className="block whitespace-nowrap rounded-[2.8cqw] border-[0.5cqw] border-black bg-[#FFE500] px-[3cqw] py-[1cqw] text-[6.6cqw] font-black leading-none text-black">{st.label}</span>
+        )}
       </div>
     );
   }

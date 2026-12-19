@@ -51,7 +51,27 @@ export function wrapLine(line: string, max = MAX_LINE): string[] {
     else { flush(); cur = word; }
   }
   flush();
-  return out;
+  return out.length > 1 ? balance(out, max) : out;
+}
+
+/** 같은 줄 수 안에서 가장 긴 줄이 가장 짧아지게 다시 나눈다 ('무조건 / 있음' 처럼 한두 글자만 떨어지는 줄 방지) */
+function balance(lines: string[], max: number): string[] {
+  const words = lines.join(' ').split(' ');
+  if (words.some((w) => [...w].length > max)) return lines; // 강제로 자른 어절이 있으면 그대로
+  const len = (a: number, b: number) => [...words.slice(a, b).join(' ')].length;
+  let best: string[] = lines;
+  let bestMax = Math.max(...lines.map((l) => [...l].length));
+  const go = (from: number, left: number, acc: number[], worst: number) => {
+    if (worst >= bestMax) return;
+    if (left === 1) {
+      const w = Math.max(worst, len(from, words.length));
+      if (w <= max && w < bestMax) { bestMax = w; best = [...acc, from].map((a, i, arr) => words.slice(a, arr[i + 1] ?? words.length).join(' ')); }
+      return;
+    }
+    for (let k = from + 1; k <= words.length - left + 1; k++) go(k, left - 1, [...acc, from], Math.max(worst, len(from, k)));
+  };
+  go(0, lines.length, [], 0);
+  return best;
 }
 
 /** ㄷㄷ, ㅋㅋ 같은 자모만으로 된 토큰은 TTS가 이상하게 읽으므로 뺀다. */

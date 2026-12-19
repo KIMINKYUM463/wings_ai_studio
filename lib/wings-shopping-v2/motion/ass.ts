@@ -337,10 +337,11 @@ export function beatCalloutMotionLines(
   return out;
 }
 
-export type TransitionStyle = 'zoom' | 'glow' | 'sweep';
+export type TransitionStyle = 'zoom' | 'glow' | 'sweep' | 'shutter' | 'wipe';
 export const TRANSITION_IN = 0.14;
 export const TRANSITION_OUT = 0.16;
-const TRANSITION_STYLES: TransitionStyle[] = ['zoom', 'glow', 'zoom', 'sweep'];
+// seed(다시 섞기)마다 시작 위치가 달라져 영상마다 전환 순서가 바뀐다
+const TRANSITION_STYLES: TransitionStyle[] = ['zoom', 'glow', 'shutter', 'zoom', 'sweep', 'wipe', 'zoom'];
 /** 문장 줄마다 시작 시각 (글자 수 비율 — 미리보기 자막과 같은 근사) */
 export function lineStarts(b: MotionBeatInfo): { t: number; text: string }[] {
   const lines = b.text.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -349,6 +350,11 @@ export function lineStarts(b: MotionBeatInfo): { t: number; text: string }[] {
   return lines.map((l) => { const t = b.start + ((b.end - b.start) * acc) / total; acc += l.length; return { t, text: l }; });
 }
 const STICKER_RE = /(\d+(?:[.,]\d+)?\s*(?:초|분|시간|배|%|원|만\s?원|개|가지|위|단계|cm|kg|L))/;
+/** 숫자가 없는 문장에서도 스티커를 띄우는 핵심 단어 */
+const WORD_STICKER_RE = /(무료|특가|반값|품절|역대급|꿀템|필수템|대박|갓성비|가성비|원터치|신박)/;
+/** box 노란 상자 · burst 빨간 별 폭발 · tag 검정 태그 */
+export type StickerKind = 'box' | 'burst' | 'tag';
+const STICKER_KINDS: StickerKind[] = ['box', 'burst', 'tag'];
 /**
  * 추가 모션그래픽 계획 (풀 모션만): 문장(장면)이 바뀔 때마다 화면 전환 + 숫자·수치 줄에 기울어진 스티커 팝.
  * seed 가 바뀌면 전환 모양·색 순서가 달라진다.
@@ -358,23 +364,42 @@ export function motionExtras(beats: MotionBeatInfo[], seed = 0, cuts?: number[])
   const transitions = (cuts ?? beats.slice(1).map((b) => b.start))
     .map((t, i) => ({ t, style: TRANSITION_STYLES[(i + seed) % TRANSITION_STYLES.length]! }))
     .filter((x) => x.t > 0.3);
-  const stickers: { start: number; end: number; label: string; rot: number }[] = [];
+  const stickers: { start: number; end: number; label: string; rot: number; kind: StickerKind; side: 1 | -1 }[] = [];
+  let lastWord = -9;
   beats.forEach((b, i) => {
-    for (const ln of lineStarts(b)) {
-      const m = ln.text.match(STICKER_RE);
-      if (!m) continue;
-      const start = Math.max(b.start + 0.15, ln.t);
-      const end = Math.min(b.end, start + 1.3);
-      if (end - start > 0.5) stickers.push({ start, end, label: m[1]!.replace(/\s+/g, ''), rot: (i + seed) % 2 ? 7 : -7 });
-      break;
+    const lines = lineStarts(b);
+    let ln = lines.find((l) => STICKER_RE.test(l.text));
+    let label = ln?.text.match(STICKER_RE)?.[1];
+    // 단어 스티커는 너무 잦지 않게 3문장에 한 번까지, 첫 문장(훅)은 제외
+    if (!ln && i > 0 && i - lastWord >= 3) {
+      ln = lines.find((l) => WORD_STICKER_RE.test(l.text));
+      label = ln?.text.match(WORD_STICKER_RE)?.[1];
+      if (ln) lastWord = i;
     }
+    if (!ln || !label) return;
+    const start = Math.max(b.start + 0.15, ln.t);
+    const end = Math.min(b.end, start + 1.3);
+    const n = stickers.length + seed;
+    if (end - start > 0.5) stickers.push({ start, end, label: label.replace(/\s+/g, ''), rot: (i + seed) % 2 ? 7 : -7, kind: STICKER_KINDS[n % 3]!, side: n % 2 ? -1 : 1 });
   });
   return { transitions, stickers };
 }
-/** 스티커 자리 (1080×1920): 영상 영역 오른쪽 위 */
-export function stickerGeometry(v: MotionVideoRect) {
-  return { cx: Math.round(v.x + v.w - Math.min(190, v.w * 0.2)), cy: Math.round(v.y + Math.min(300, v.h * 0.24)) };
+/** 스티커 자리 (1080×1920): 영상 영역 위쪽, side 1 = 오른쪽 · -1 = 왼쪽 */
+export function stickerGeometry(v: MotionVideoRect, side: 1 | -1 = 1) {
+  const dx = Math.min(190, v.w * 0.2);
+  // 높이 32%: 꽉 찬 화면에서 위쪽 제목 상자(~20%)와 가운데 자막(~50%) 사이
+  return { cx: Math.round(side === 1 ? v.x + v.w - dx : v.x + dx), cy: Math.round(v.y + v.h * 0.32) };
 }
+
+/** 별 폭발 모양 (중심 r,r · 뾰족 n개) */
+export function burstPoints(r: number, n = 12): [number, number][] {
+  return Array.from({ length: n * 2 }, (_, k) => {
+    const a = (Math.PI * k) / n - Math.PI / 2;
+    const rr = k % 2 ? r * 0.78 : r;
+    return [Math.round(r + rr * Math.cos(a)), Math.round(r + rr * Math.sin(a))] as [number, number];
+  });
+}
+const burstPath = (r: number) => burstPoints(r).map(([x, y], k) => `${k ? 'l' : 'm'} ${x} ${y}`).join(' ');
 
 export type ZoomWindow = { start: number; end: number; amp: number; snap?: boolean };
 /** 확대 정도 (0~1): 기본은 부드러운 사인, snap 은 확 들어갔다 잠깐 머물고 빠진다 — 렌더(ffmpeg)·미리보기 같은 식 */
@@ -420,17 +445,41 @@ export function extraMotionLines(beats: MotionBeatInfo[] | undefined, seed = 0, 
     } else if (tr.style === 'sweep') {
       // 비스듬한 얇은 빛줄기가 스쳐 지나간다
       out.push(`Dialogue: 8,${t2(a)},${t2(tr.t + TRANSITION_OUT)},Default,,0,0,0,,{\\an7\\move(${x - 200},${y - 100},${x + w + 80},${y - 100},0,${ms})${clip}\\frz-12\\bord0\\shad0\\1c&HFFFFFF&\\1a&H90&\\blur16\\p1}${rect(110, h + 200)}{\\p0}`);
+    } else if (tr.style === 'shutter') {
+      // 위아래 검은 띠가 컷 순간 화면 1/3까지 닫혔다 열린다
+      const bh = Math.round(h * 0.34);
+      for (const [y0, y1] of [[y - bh, y], [y + h, y + h - bh]] as const) {
+        out.push(`Dialogue: 8,${t2(a)},${t2(tr.t + TRANSITION_OUT)},Default,,0,0,0,,{\\an7\\move(${x},${y0},${x},${y1},0,${inMs})\\t(${inMs},${ms},\\1a&HFF&)${clip}\\bord0\\shad0\\1c&H000000&\\1a&H20&\\p1}${rect(w, bh)}{\\p0}`);
+      }
+    } else if (tr.style === 'wipe') {
+      // 노란 패널이 왼쪽에서 오른쪽으로 화면을 쓸고 지나간다
+      out.push(`Dialogue: 8,${t2(a)},${t2(tr.t + TRANSITION_OUT)},Default,,0,0,0,,{\\an7\\move(${x - w},${y},${x + w},${y},0,${ms})${clip}\\bord0\\shad0\\1c${bgr('#FFE500')}\\1a&H50&\\p1}${rect(w, h)}{\\p0}`);
     }
     // zoom 은 영상 자체에 걸린다 (transitionZoomWindows)
   }
-  const g = stickerGeometry(video);
   for (const st of stickers) {
+    const g = stickerGeometry(video, st.side);
     const pop = `\\fscx0\\fscy0\\t(0,160,\\fscx118\\fscy118)\\t(160,260,\\fscx100\\fscy100)\\fad(0,150)\\frz${-st.rot}`;
     const bw = Math.max(200, 60 + st.label.length * 46);
-    out.push(
-      `Dialogue: 10,${t2(st.start)},${t2(st.end)},Default,,0,0,0,,{\\an5\\pos(${g.cx},${g.cy})${pop}\\bord5\\3c&H000000&\\shad0\\1c${bgr('#FFE500')}\\p1}${roundRect(bw, 112, 30)}{\\p0}`,
-      `Dialogue: 11,${t2(st.start)},${t2(st.end)},Default,,0,0,0,,{\\an5\\pos(${g.cx},${g.cy})${pop}\\fnPretendard\\fs72\\b1\\bord0\\shad0\\1c&H000000&}${st.label}`,
-    );
+    const at = `${t2(st.start)},${t2(st.end)},Default,,0,0,0,,{\\an5\\pos(${g.cx},${g.cy})${pop}`;
+    if (st.kind === 'burst') {
+      const r = Math.max(120, 40 + st.label.length * 30);
+      const fs = Math.min(64, Math.round((r * 1.45) / Math.max(2, st.label.length)));
+      out.push(
+        `Dialogue: 10,${at}\\bord5\\3c&HFFFFFF&\\shad0\\1c${bgr('#FF2E4D')}\\p1}${burstPath(r)}{\\p0}`,
+        `Dialogue: 11,${at}\\fnPretendard\\fs${fs}\\b1\\bord0\\shad0\\1c&HFFFFFF&}${st.label}`,
+      );
+    } else if (st.kind === 'tag') {
+      out.push(
+        `Dialogue: 10,${at}\\bord4\\3c${bgr('#FFE500')}\\shad0\\1c&H000000&\\p1}${roundRect(bw, 104, 52)}{\\p0}`,
+        `Dialogue: 11,${at}\\fnPretendard\\fs66\\b1\\bord0\\shad0\\1c${bgr('#FFE500')}}${st.label}`,
+      );
+    } else {
+      out.push(
+        `Dialogue: 10,${at}\\bord5\\3c&H000000&\\shad0\\1c${bgr('#FFE500')}\\p1}${roundRect(bw, 112, 30)}{\\p0}`,
+        `Dialogue: 11,${at}\\fnPretendard\\fs72\\b1\\bord0\\shad0\\1c&H000000&}${st.label}`,
+      );
+    }
   }
   return out;
 }
