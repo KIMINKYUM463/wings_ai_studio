@@ -26,7 +26,7 @@ const CAMERA_WORDS = /\b(push-?in|pull-?back|pan|tilt|truck|orbit|rise up|camera
 
 /** 새로 그린 그림용: 빠르거나 많이 움직이면 화면이 뭉개지고 없던 물건이 생김 */
 const CALM = [
-  "The camera glides straight forward extremely slowly at one constant speed, in one single direction; it never turns, shakes, speeds up or stops.",
+  "The camera glides straight forward extremely slowly at one constant speed, in one single direction; it never turns, slides sideways, shakes, speeds up or stops. The view only gets slightly closer, so nothing outside the edges of the first frame ever comes into view.",
   "Only what naturally moves in this picture (water surface, steam, leaves, curtains, flames, clouds) moves, slowly and only a little.",
 ]
 

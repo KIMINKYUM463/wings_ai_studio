@@ -11570,7 +11570,7 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                       <li className="flex items-center gap-2">
                         <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-[#eef0fb] text-[10px] font-bold text-[#2f3beb]">2</span>
                         <span className="flex-1">Flow에서 이미지로 영상 만들기 (9:16)</span>
-                        <a href="https://labs.google/fx/tools/flow" target="_blank" rel="noreferrer"
+                        <a href="https://flow.google.com/" target="_blank" rel="noreferrer"
                           className="rounded-lg bg-[#0e1016] px-2.5 py-1 font-semibold text-[#ffffff] hover:bg-[#23262f]">Flow 열기</a>
                       </li>
                       <li className="flex items-center gap-2">

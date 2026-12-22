@@ -4,7 +4,7 @@ import { checkTravelClip, startTravelClip, type TravelClipOrder } from "@/app/Wi
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
 import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt"
-import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
+import { calmEndCrop, fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
 
@@ -86,14 +86,15 @@ export async function shotFrames(photo: TravelPhoto, plan: ClipPlan, hd = false)
     return [one, one]
   }
   const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
-  const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, to, hd)]
+  const end = isCalmClip(photo) ? calmEndCrop(from) : to
+  const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, end, hd)]
   bmp.close()
   return frames
 }
 
 /** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
 export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
-  // 새로 그린 그림은 통째로 첫 장면. 카메라는 clipPrompt 가 천천히 한 방향으로만 움직임
+  // 새로 그린 그림은 통째로 첫 장면. 카메라는 끝 장면(calmEndCrop)까지 천천히 앞으로만
   if (isCalmClip(photo)) {
     const still: ClipPlan = { shot: "living", life: "" }
     const [whole] = await shotFrames(photo, still)
@@ -120,7 +121,7 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, p
   const url = await makeClip(
     {
       image: first,
-      lastImage: isAnchored(plan.shot) ? last : undefined,
+      lastImage: isAnchored(plan.shot) || isCalmClip(photo) ? last : undefined,
       prompt: clipPrompt(photo, people, extra, plan, isCalmClip(photo)),
       seconds: sec,
       hd,

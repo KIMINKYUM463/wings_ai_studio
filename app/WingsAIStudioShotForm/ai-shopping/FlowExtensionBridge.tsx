@@ -33,7 +33,8 @@ export function FlowExtensionBridge({ sceneIndex, imageUrl, prompt, onVideo }: P
       if (event.source !== window || event.origin !== window.location.origin) return
       const data = event.data
       if (!data || data.source !== "wings-flow-helper") return
-      if (data.type === "hello") setInstalled(true)
+      // 0.2 판까지는 Flow 의 새 주소를 모름
+      if (data.type === "hello") setInstalled(parseFloat(data.version) >= 0.3)
       else if (data.type === "job-accepted") setStatus("Flow 탭을 열었어요. 확장 패널에서 'Flow에 넣기'를 눌러 주세요.")
       else if (data.type === "job-error") setStatus(`확장 오류: ${data.error || "알 수 없음"}`)
       else if (data.type === "video-result") {
@@ -75,7 +76,7 @@ export function FlowExtensionBridge({ sceneIndex, imageUrl, prompt, onVideo }: P
   if (!installed) {
     return (
       <div className="mt-3 rounded-xl border border-dashed border-[#e3e6ec] bg-[#ffffff] p-3 text-[12px] text-[#5c6170]">
-        <p className="font-semibold text-[#0e1016]">확장 프로그램 설치 방법</p>
+        <p className="font-semibold text-[#0e1016]">확장 프로그램 설치 방법 (0.3.0 이상)</p>
         <p className="mt-1">
           chrome://extensions → 개발자 모드 → 압축해제된 확장 프로그램 로드 →{" "}
           <code className="rounded bg-[#f5f6fa] px-1">extensions/wings-flow-helper</code> 폴더 선택 후 이 페이지를 새로고침하세요.

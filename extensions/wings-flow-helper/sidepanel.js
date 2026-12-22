@@ -29,8 +29,7 @@ function renderJob(j) {
 }
 
 async function flowTab() {
-  const tabs = await chrome.tabs.query({ url: "https://labs.google/fx/*" })
-  const flow = tabs.filter((t) => t.url && t.url.includes("/tools/flow"))
+  const flow = await chrome.tabs.query({ url: ["https://flow.google.com/*", "https://labs.google/fx/*/flow*"] })
   return flow.find((t) => t.active) || flow[0] || null
 }
 

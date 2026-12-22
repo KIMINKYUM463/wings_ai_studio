@@ -9,7 +9,7 @@
   const log = (text) => chrome.runtime.sendMessage({ type: "log", text }).catch(() => {})
 
   const PROMPT_RE = /prompt|프롬프트|describe|설명|무엇을|what do you want|create a video|동영상/i
-  const GENERATE_RE = /^(generate|create|만들기|생성|send|보내기|submit)$|generate|만들기|생성하기/i
+  const GENERATE_RE = /^(generate|create|만들기|생성|send|보내기|submit)$|generate|만들기|생성하기|생성 시작/i
   const ADD_IMAGE_RE = /add image|upload|image to video|frames? to video|starting frame|first frame|이미지 추가|업로드|이미지로|프레임|첫 프레임/i
   const CHALLENGE_TEXT_RE = /unusual traffic|verify (that )?you('| a)re (a )?human|i'?m not a robot|로봇이 아닙니다|비정상적인 트래픽|본인 확인/i
 
@@ -68,6 +68,14 @@
     }
   }
 
+  /** 새 Flow 는 파일 입력칸이 없고 프롬프트칸에 붙여넣은 사진을 받음. 받아 갔으면 true */
+  function pasteFile(box, file) {
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    box.focus()
+    return !box.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }))
+  }
+
   function findButtons(re) {
     return [...document.querySelectorAll('button, [role="button"]')].filter(
       (b) => isVisible(b) && !b.disabled && b.getAttribute("aria-disabled") !== "true" && re.test(labelOf(b))
@@ -76,6 +84,11 @@
 
   async function attachImage(job) {
     const file = await jobImageFile(job)
+    const box = findPromptBox()
+    if (box && !/^(TEXTAREA|INPUT)$/.test(box.tagName) && pasteFile(box, file)) {
+      log("이미지 첨부 시도 (붙여넣기)")
+      return true
+    }
     let inputs = imageInputs()
     if (!inputs.length) {
       const opener = findButtons(ADD_IMAGE_RE)[0]
@@ -166,7 +179,9 @@
     baseline = new WeakSet(document.querySelectorAll("video"))
   }
 
-  const fileSrc = (el) => (el.tagName === "IMG" ? el.currentSrc || el.src : videoSrc(el))
+  // 목록의 그림은 작은 미리보기(주소 끝 =s512-rw) → =s0 이면 원본 크기
+  const PREVIEW_RE = /=s\d+[a-z0-9-]*$/
+  const fileSrc = (el) => (el.tagName === "IMG" ? (el.currentSrc || el.src).replace(PREVIEW_RE, "=s0") : videoSrc(el))
 
   /** 영상 또는 그림을 앱으로 */
   async function sendVideo(video, btn) {
@@ -244,7 +259,8 @@
     jobKind = job?.kind || "video"
     scan()
   }
-  const isResultImage = (img) => img.naturalWidth >= 500 && img.naturalHeight >= img.naturalWidth * 1.5
+  const isResultImage = (img) =>
+    img.naturalHeight >= img.naturalWidth * 1.5 && (img.naturalWidth >= 500 || (PREVIEW_RE.test(img.currentSrc || img.src) && img.clientWidth >= 100))
 
   const scan = () => {
     document.querySelectorAll("video").forEach(decorate)
