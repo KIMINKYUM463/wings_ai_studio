@@ -92,6 +92,15 @@ export function parseClipScene(raw: unknown): Pick<ClipPlan, "life" | "keep"> {
 
 export type Crop = { x: number; y: number; w: number; h: number }
 
+/** 새로 그린 그림의 끝 장면 크기. 첫 장면의 한가운데라 카메라가 옆으로 돌아 없는 건물을 지어낼 수 없음 */
+const CALM_CLOSE = 0.88
+/** 첫 장면 한가운데를 조금 좁힌 자리 */
+export function calmEndCrop(first: Crop): Crop {
+  const w = first.w * CALM_CLOSE
+  const h = first.h * CALM_CLOSE
+  return { x: first.x + (first.w - w) / 2, y: first.y + (first.h - h) / 2, w, h }
+}
+
 /** 다가가거나 물러날 때 가까운 쪽 크기. 더 좁히면 확대돼 흐려짐 */
 const CLOSE = 0.72
 /** AI 에 보내는 첫 장면 높이 (720×1280) */

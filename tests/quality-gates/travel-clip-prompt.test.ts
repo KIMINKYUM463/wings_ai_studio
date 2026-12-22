@@ -77,3 +77,12 @@ test("small Coupang photos are sent whole instead of a stretched strip", async (
   assert.equal(isSmallForClip(1000, 1000), false)
   assert.equal(isSmallForClip(1724, 1149), false)
 })
+
+test("a redrawn picture ends on a slightly closer view of its own centre, so the camera cannot turn away", async () => {
+  const { calmEndCrop } = await import("../../lib/travel-shorts/clip-shot.ts")
+  const [first] = shotCrops("living", 1536, 2752)
+  const end = calmEndCrop(first)
+  assert.ok(end.w < first.w && end.w > first.w * 0.8)
+  assert.ok(Math.abs(end.w / end.h - 9 / 16) < 0.001)
+  assert.ok(Math.abs(end.x + end.w / 2 - (first.x + first.w / 2)) < 0.01 && Math.abs(end.y + end.h / 2 - (first.y + first.h / 2)) < 0.01)
+})
