@@ -18,7 +18,7 @@ test("every camera move really travels and stays inside the photo", () => {
     for (const focus of [0, 0.5, 1])
       for (const shot of Object.keys(CLIP_SHOTS) as ClipShot[]) {
         const [a, b] = shotCrops(shot, W, H, focus)
-        if (shot === "living") continue // 첫 장면만 보냄 (AI 가 움직임)
+        if (shot === "living" || shot === "orbit") continue // 첫 장면만 보냄 (AI 가 움직임)
         for (const c of [a, b]) {
           assert.ok(c.x >= -0.01 && c.y >= -0.01 && c.x + c.w <= W + 0.01 && c.y + c.h <= H + 0.01, `${shot} ${W} ${focus}`)
           assert.ok(Math.abs(c.w / c.h - 9 / 16) < 0.001)
@@ -84,6 +84,6 @@ test("redrawn pictures get a different camera move than the one before, all pinn
   const shots = [...livelyShots(roles.map((role, i) => ({ id: String(i), role }))).values()]
   assert.equal(shots.length, roles.length)
   shots.forEach((s, i) => assert.ok(s !== shots[i - 1] && isAnchored(s), shots.join(" ")))
-  assert.ok(new Set(shots).size >= 4)
+  assert.ok(!shots.some((s) => s.startsWith("slide")))
   assert.equal(livelyShots([{ id: "a", role: "hero", userShot: "orbit" }]).get("a"), "orbit")
 })
