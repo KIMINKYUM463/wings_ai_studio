@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { addScene, calmScenes, moveScene, patchScene, removeScene, restoreScenes, sortPhotosByScenes, isAiClip, keepClips, patchTravelPhoto } from "../../lib/travel-shorts/scene-edit.ts"
+import { addScene, calmScenes, moveScene, patchScene, removeScene, restoreScenes, sortPhotosByScenes, PHOTO_ONLY, isAiClip, keepClips, ownClipPatch, patchTravelPhoto } from "../../lib/travel-shorts/scene-edit.ts"
 import { onlyCaptionsChanged, travelScriptKey, withSceneSecs, type TravelScriptVariant } from "../../lib/travel-shorts/types.ts"
 
 const v = {
@@ -74,4 +74,16 @@ test("AI clip survives slow work that returns older photos", () => {
   assert.equal(isAiClip(ph("c", { video: clip })), false)
   const p = patchTravelPhoto({ photos: [ph("a")], sparePhotos: [ph("b")] } as never, "b", { video: clip })
   assert.deepEqual([p.photos[0]!.video, p.sparePhotos![0]!.video], [undefined, clip])
+})
+
+test("내 영상으로 바꾸기: 사진은 남아 되돌릴 수 있고, 처음부터 영상이던 자리는 첫 화면도 바뀜", () => {
+  const [mine, poster, still] = [new Blob(["m"]), new Blob(["p"]), new Blob(["s"])]
+  const base = { id: "a", role: "room", blob: still } as const
+  const own = { ...base, ...ownClipPatch({ ...base, video: new Blob(["ai"]), clipVersion: 2 }, mine, poster) }
+  assert.deepEqual([own.id, own.video, own.blob, own.ownClip, isAiClip(own)], ["a", mine, still, true, false])
+  const back = { ...own, ...PHOTO_ONLY }
+  assert.deepEqual([back.video, back.blob, back.ownClip], [undefined, still, undefined])
+  const uploaded = { ...base, ...ownClipPatch({ ...base, video: new Blob(["v"]) }, mine, poster) }
+  assert.deepEqual([uploaded.video, uploaded.blob, uploaded.ownClip], [mine, poster, undefined])
+  assert.equal(keepClips([base], [own])[0]!.ownClip, true)
 })

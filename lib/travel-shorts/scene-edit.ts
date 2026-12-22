@@ -131,9 +131,27 @@ export function keepClips(next: TravelPhoto[], now: TravelPhoto[]): TravelPhoto[
       cur.blob === p.blob
         ? {}
         : { blob: cur.blob, focusX: cur.focusX, focusY: cur.focusY, focusByUser: cur.focusByUser, depth: cur.depth, water: cur.water }
-    return { ...p, ...swapped, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redrawId: cur.redrawId, original: cur.original }
+    return { ...p, ...swapped, video: cur.video, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, ownClip: cur.ownClip, redrawId: cur.redrawId, original: cur.original }
   })
 }
 
-/** AI 가 만든 영상인지. 직접 올린 영상은 되돌릴 사진이 없음 */
+/**
+ * 이 자리의 화면만 사용자 영상으로 바꿈. id 가 그대로라 순서·대본·음성은 안 바뀜.
+ * 원래 사진은 blob 에 남겨 되돌릴 수 있고, 처음부터 영상이던 자리는 남길 사진이 없어 첫 화면(poster)도 바꿈
+ */
+export function ownClipPatch(photo: TravelPhoto, video: Blob, poster: Blob, clipNote?: string): Partial<TravelPhoto> {
+  const hasPhoto = !photo.video || isAiClip(photo) || photo.ownClip
+  return {
+    video,
+    clipVersion: undefined,
+    review: undefined,
+    clipNote,
+    ...(hasPhoto ? { ownClip: true } : { blob: poster, note: undefined, depth: undefined, water: undefined }),
+  }
+}
+
+/** 영상을 빼고 원래 사진으로 */
+export const PHOTO_ONLY: Partial<TravelPhoto> = { video: undefined, clipVersion: undefined, review: undefined, clipNote: undefined, ownClip: undefined }
+
+/** AI 가 만든 영상인지. 처음부터 영상으로 올린 것은 되돌릴 사진이 없음 */
 export const isAiClip = (p: TravelPhoto) => Boolean(p.video && p.clipVersion)

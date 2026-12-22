@@ -354,8 +354,8 @@ export const askClipShot = (image: string, photo: TravelPhoto) =>
   postTravelApi<ClipPlan>({ action: "clipshot", image, role: photo.role, note: photo.note, ...(photo.focusByUser ? { fixedX: photo.focusX ?? 0.5 } : {}) })
 
 /** 보낼 첫 장면만 보고 그 안에서 벌어질 일 */
-export const askClipScene = (image: string, photo: TravelPhoto, shot: ClipShot) =>
-  postTravelApi<Pick<ClipPlan, "life" | "keep">>({ action: "clipscene", image, note: photo.note, shot })
+export const askClipScene = (image: string, photo: TravelPhoto, shot: ClipShot, fix = "") =>
+  postTravelApi<Pick<ClipPlan, "life" | "keep">>({ action: "clipscene", image, note: photo.note, shot, power: photo.motionPower, fix })
 
 /** 검수 메모(한국어) → 영어 지시 (실패하면 원문 그대로) */
 export async function translateReviewNote(text: string): Promise<string> {

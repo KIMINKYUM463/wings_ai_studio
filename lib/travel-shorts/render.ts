@@ -56,7 +56,6 @@ export function drawSmallPhotoPoster(ctx: PosterCtx, img: CanvasImageSource, iw:
 }
 /** 사진을 눈에 담을 시간 — 짧은 문장이어도 장면을 이만큼은 보여줌 */
 export const TRAVEL_MIN_SCENE_SEC = 2.3
-const FADE_SEC = 0.35
 const CAPTION_POP_SEC = 0.2
 const FONT = "'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif"
 const ACCENT = "#ffe14d"
@@ -159,6 +158,8 @@ function lookOf(style: TravelStyle | undefined): Look {
   }
 }
 
+/** 화면 효과가 '없음'일 때 고른 템플릿이 전환 없이 바로 바뀌는지 */
+export const travelCutsOnly = (style: TravelStyle) => style.fx === "off" && lookOf(style).transition === "cut"
 /** 설정 화면 슬라이더의 시작 위치 */
 export const travelCaptionY = (style: TravelStyle) => lookOf(style).centerY
 /** 지금 자막 테두리 굵기. 상자 자막은 테두리가 없어 null */
@@ -371,6 +372,23 @@ export async function videoPosterBlob(file: Blob): Promise<Blob> {
     return await new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("첫 장면 추출 실패"))), "image/jpeg", 0.9)
     )
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** 영상 길이(초). 알 수 없으면 0 */
+export async function videoSeconds(file: Blob): Promise<number> {
+  const url = URL.createObjectURL(file)
+  try {
+    const video = document.createElement("video")
+    video.preload = "metadata"
+    video.src = url
+    await new Promise<void>((resolve, reject) => {
+      video.onloadedmetadata = () => resolve()
+      video.onerror = () => reject(new Error("영상을 읽지 못했습니다. MP4 파일을 올려 주세요."))
+    })
+    return Number.isFinite(video.duration) ? video.duration : 0
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -1057,16 +1075,17 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     ctx.clip()
   }
   const kind = sceneSwitch(fxMode, i, input.style?.fxTurn)
-  if (i > 0 && (kind ? since < switchSec(fxMode, sceneSec) : look.transition !== "cut" && since < FADE_SEC)) {
+  const turnSec = switchSec(fxMode, sceneSec, input.style?.switchSec)
+  if (i > 0 && (kind || look.transition !== "cut") && since < turnSec) {
     const prev = variant.scenes[i - 1]!
-    const k = easeOut(since / FADE_SEC)
+    const k = easeOut(since / turnSec)
     const prevSec = timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]
     const prevSrc = sceneSource(input, prev.photoId, prevSec)
-    const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, look.camera, fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW, fy(prev.photoId))
+    const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, cam(prev.photoId, prevSrc), fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW, fy(prev.photoId))
     const prevAt = prevSrc && focusOnScreen(...sourceSize(prevSrc), photoW, photoH, fx(prev.photoId), fy(prev.photoId) ?? 0.5)
     ctx.save()
     if (kind) {
-      drawSceneSwitch(ctx, kind, since / switchSec(fxMode, sceneSec), photoW, photoH, look.accent, drawPrev, cur, prevAt && [prevAt[0] * photoW, prevAt[1] * photoH])
+      drawSceneSwitch(ctx, kind, since / turnSec, photoW, photoH, look.accent, drawPrev, cur, prevAt && [prevAt[0] * photoW, prevAt[1] * photoH])
     } else if (look.transition === "slide") {
       ctx.translate(-k * photoW, 0)
       drawPrev()
@@ -1080,7 +1099,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
       cur()
     } else {
       drawPrev()
-      drawPhoto(ctx, curSrc, scene.motion, p, since / FADE_SEC, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH, photoW, fy(scene.photoId))
+      drawPhoto(ctx, curSrc, scene.motion, p, since / turnSec, cam(scene.photoId, curSrc), fx(scene.photoId), depthOf(scene.photoId, curSrc), photoH, photoW, fy(scene.photoId))
     }
     ctx.restore()
   } else if (i === 0 && fxMode === "lively" && since < OPENING_SEC) {

@@ -3,7 +3,7 @@
 import { checkTravelClip, startTravelClip, type TravelClipOrder } from "@/app/WingsAIStudioShotForm/travel-shopping/clip-actions"
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
-import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt"
+import { clipPrompt, isCalmClip, isStillRoom } from "@/lib/travel-shorts/clip-prompt"
 import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
@@ -92,7 +92,7 @@ export async function shotFrames(photo: TravelPhoto, plan: ClipPlan, hd = false)
 }
 
 /** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
-export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
+export async function planTravelClip(photo: TravelPhoto, fix = ""): Promise<ClipPlan> {
   // 새로 그린 그림은 통째로 첫 장면. 카메라는 clipPrompt 가 천천히 한 방향으로만 움직임
   if (isCalmClip(photo)) {
     const still: ClipPlan = { shot: "living", life: "" }
@@ -107,20 +107,20 @@ export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
   bmp.close()
   const plan: ClipPlan = { ...auto, shot: photo.userShot ?? (small ? "living" : auto.shot) }
   const [first] = await shotFrames(photo, plan)
-  return { ...plan, ...(await askClipScene(first, photo, plan.shot).catch(() => ({ life: "" }))) }
+  return { ...plan, ...(await askClipScene(first, photo, plan.shot, fix).catch(() => ({ life: "" }))) }
 }
 
-/** @param extra 검수에서 고른 고칠 점(영어) — 프롬프트 끝에 붙임 */
+/** @param extra 검수에서 고른 고칠 점(영어) — 장면을 새로 쓸 때 반영하고 프롬프트 끝에도 붙임 */
 export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false, extra = "", hd = false): Promise<Blob> {
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
   const sec = clipSecondsFor(sceneSec)
-  const plan = await planTravelClip(photo)
+  const plan = await planTravelClip(photo, extra)
   const [first, last] = await shotFrames(photo, plan, hd)
   const url = await makeClip(
     {
       image: first,
-      lastImage: isAnchored(plan.shot) ? last : undefined,
+      lastImage: !isCalmClip(photo) && isAnchored(plan.shot, isStillRoom(photo)) ? last : undefined,
       prompt: clipPrompt(photo, people, extra, plan, isCalmClip(photo)),
       seconds: sec,
       hd,

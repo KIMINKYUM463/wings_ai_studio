@@ -19,9 +19,9 @@ import {
   hasTravelAiKey,
   pickTravelPhotos,
 } from "@/lib/travel-shorts/ai-client";
-import { alignScenesToPhotos, isAiClip, patchTravelPhoto, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
-import { videoPosterBlob } from "@/lib/travel-shorts/render";
-import { SHOT_LABELS, type ClipShot } from "@/lib/travel-shorts/clip-shot";
+import { PHOTO_ONLY, alignScenesToPhotos, isAiClip, ownClipPatch, patchTravelPhoto, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
+import { videoPosterBlob, videoSeconds } from "@/lib/travel-shorts/render";
+import { CLIP_POWERS, SHOT_LABELS, type ClipPower, type ClipShot } from "@/lib/travel-shorts/clip-shot";
 import {
   TRAVEL_MAX_PHOTOS,
   TRAVEL_PHOTO_ROLES,
@@ -50,11 +50,12 @@ import {
 } from "./travel-ui";
 import { TravelClipReview } from "./TravelClipReview";
 import { TravelRedrawPanel } from "./TravelRedrawPanel";
-import type { TravelClips } from "./use-travel-clips";
+import { photoSceneSecs, type TravelClips } from "./use-travel-clips";
 import type { TravelRedraw } from "./use-travel-redraw";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
+const VIDEO_ACCEPT = "video/mp4,video/quicktime,video/webm";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -106,6 +107,11 @@ export function TravelPhotosStep({
   redraw,
 }: TravelStepProps & { clips: TravelClips; redraw?: TravelRedraw }) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const swapRef = useRef<HTMLInputElement>(null);
+  /** 내 영상으로 바꿀 자리의 사진 id */
+  const swapId = useRef("");
+  /** 내 영상을 읽는 중인 사진 id */
+  const [swapping, setSwapping] = useState("");
   const [scene, setScene] = useState<ArrangeState | null>(null);
   const busy = scene !== null;
   const making = clips.working.length;
@@ -251,8 +257,38 @@ export function TravelPhotosStep({
     void clips.make(picked);
   };
   const backToPhoto = (id: string) => {
-    if (window.confirm("이 AI 영상을 지우고 사진으로 되돌릴까요? 다시 쓰려면 새로 만들어야 해요."))
-      update((p) => patchTravelPhoto(p, id, { video: undefined, clipVersion: undefined, review: undefined, clipNote: undefined }));
+    const own = photos.find((p) => p.id === id)?.ownClip;
+    if (window.confirm(own ? "넣은 영상을 빼고 원래 사진으로 되돌릴까요?" : "이 AI 영상을 지우고 사진으로 되돌릴까요? 다시 쓰려면 새로 만들어야 해요."))
+      update((p) => patchTravelPhoto(p, id, PHOTO_ONLY));
+  };
+  const pickOwnClip = (photo: TravelPhoto) => {
+    if (isAiClip(photo) && !window.confirm("지금 AI 영상을 지우고 내 영상으로 바꿀까요? AI 영상을 다시 쓰려면 새로 만들어야 해요.")) return;
+    swapId.current = photo.id;
+    swapRef.current?.click();
+  };
+  /** 순서·대본·음성은 그대로 두고 이 자리의 화면만 내 영상으로 */
+  const swapClip = async (file: File | undefined) => {
+    const id = swapId.current;
+    if (!file || !id) return;
+    if (!file.type.startsWith("video/")) return setError("영상 파일(MP4, MOV, WebM)을 골라 주세요.");
+    if (file.size > MAX_VIDEO_BYTES)
+      return setError(`영상은 ${MAX_VIDEO_BYTES / 1024 / 1024}MB 이하로 올려 주세요. (${file.name})`);
+    setError("");
+    setSwapping(id);
+    try {
+      const [poster, sec] = await Promise.all([videoPosterBlob(file), videoSeconds(file)]);
+      const need = photoSceneSecs(project).get(id) ?? 0;
+      const short = sec && need - sec > 0.2 ? `영상(${sec.toFixed(1)}초)이 장면(${need.toFixed(1)}초)보다 짧아 끝에서 멈춰 보여요.` : undefined;
+      update((p) => {
+        const now = p.photos.find((x) => x.id === id);
+        return now ? patchTravelPhoto(p, id, ownClipPatch(now, file, poster, short)) : p;
+      });
+      setChosen((now) => now.filter((x) => x !== id));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "영상을 읽지 못했습니다.");
+    } finally {
+      setSwapping("");
+    }
   };
   const askRedo = (photo: TravelPhoto) => {
     update((p) => patchTravelPhoto(p, photo.id, { review: { ...photo.review, redo: true } }));
@@ -295,7 +331,7 @@ export function TravelPhotosStep({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*,video/mp4,video/quicktime,video/webm"
+        accept={`image/*,${VIDEO_ACCEPT}`}
         multiple
         className="hidden"
         onChange={(e) => {
@@ -303,6 +339,19 @@ export function TravelPhotosStep({
           void addFiles(files).finally(() => {
             e.target.value = "";
           });
+        }}
+      />
+
+      <input
+        ref={swapRef}
+        type="file"
+        accept={VIDEO_ACCEPT}
+        className="hidden"
+        aria-label="바꿔 넣을 내 영상"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          void swapClip(file);
         }}
       />
 
@@ -378,7 +427,7 @@ export function TravelPhotosStep({
                 ) : null}
                 <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#0e1016]/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
                   {index + 1}
-                  {photo.video ? (isAiClip(photo) ? " AI 영상" : " 영상") : ""}
+                  {photo.video ? (isAiClip(photo) ? " AI 영상" : photo.ownClip ? " 내 영상" : " 영상") : ""}
                 </span>
                 <div className="absolute right-2 top-2 flex flex-col gap-1.5">
                   {[
@@ -434,7 +483,7 @@ export function TravelPhotosStep({
                 ) : null}
               </div>
               <div className="flex divide-x divide-[#e3e6ec]">
-                {project.lite ? null : !photo.video ? (
+                {project.lite && !photo.video ? null : !photo.video ? (
                   <label
                     className={`flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 text-[14px] font-bold has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[#0a7c86]/40 ${
                       chosen.includes(photo.id) ? "bg-[#0a7c86] text-white" : "text-[#0a7c86] hover:bg-[#eef7f8]"
@@ -452,18 +501,20 @@ export function TravelPhotosStep({
                     />
                     영상으로
                   </label>
-                ) : isAiClip(photo) ? (
+                ) : isAiClip(photo) || photo.ownClip ? (
                   <>
-                    <button
-                      type="button"
-                      className={cardBtn}
-                      disabled={clips.working.includes(photo.id)}
-                      aria-label={`${index + 1}번 영상 다시 만들기`}
-                      onClick={() => askRedo(photo)}
-                    >
-                      <RefreshCw className="h-4 w-4" aria-hidden />
-                      다시
-                    </button>
+                    {isAiClip(photo) ? (
+                      <button
+                        type="button"
+                        className={cardBtn}
+                        disabled={clips.working.includes(photo.id)}
+                        aria-label={`${index + 1}번 영상 다시 만들기`}
+                        onClick={() => askRedo(photo)}
+                      >
+                        <RefreshCw className="h-4 w-4" aria-hidden />
+                        다시
+                      </button>
+                    ) : null}
                     <button
                       type="button"
                       className={cardBtn}
@@ -479,6 +530,20 @@ export function TravelPhotosStep({
                   <span className="flex h-11 flex-1 items-center justify-center text-[13px] text-[#5c6170]">직접 올린 영상</span>
                 )}
               </div>
+              <button
+                type="button"
+                className={`${cardBtn} w-full border-t border-[#e3e6ec]`}
+                disabled={clips.working.includes(photo.id) || Boolean(swapping)}
+                aria-label={`${index + 1}번 화면을 내 영상으로 바꾸기`}
+                onClick={() => pickOwnClip(photo)}
+              >
+                {swapping === photo.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden />
+                ) : (
+                  <Video className="h-4 w-4" aria-hidden />
+                )}
+                {photo.video && !isAiClip(photo) ? "다른 영상으로 바꾸기" : "내 영상으로 바꾸기"}
+              </button>
               {!project.lite && (!photo.video || isAiClip(photo)) ? (
                 <>
                 <div className="border-t border-[#e3e6ec] px-2.5 py-2">
@@ -519,6 +584,20 @@ export function TravelPhotosStep({
                     <option value="">AI가 사진 보고 고르기</option>
                     {(Object.keys(SHOT_LABELS) as ClipShot[]).map((k) => (
                       <option key={k} value={k}>{SHOT_LABELS[k]}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block px-2.5 pb-2">
+                  <span className="text-[12px] font-bold text-[#5c6170]">움직임 세기</span>
+                  <select
+                    value={photo.motionPower ?? "normal"}
+                    disabled={clips.working.includes(photo.id)}
+                    onChange={(e) => patchPhoto(photo.id, { motionPower: e.target.value === "normal" ? undefined : (e.target.value as ClipPower) })}
+                    aria-label={`${index + 1}번 사진 움직임 세기`}
+                    className="mt-1 h-9 w-full rounded-lg border border-[#e3e6ec] bg-white px-2 text-[13px] text-[#0e1016] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/30 disabled:opacity-50"
+                  >
+                    {CLIP_POWERS.map((k) => (
+                      <option key={k.id} value={k.id}>{k.label}</option>
                     ))}
                   </select>
                 </label>

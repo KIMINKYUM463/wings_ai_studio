@@ -80,6 +80,7 @@ import { TravelLocalizePanel } from "./TravelLocalizePanel";
 import { TravelSaveTab } from "./TravelSaveTab";
 import { ScrollTabs } from "./ScrollTabs";
 import { templateOf } from "@/lib/travel-shorts/templates";
+import { switchSec } from "@/lib/travel-shorts/fx";
 import { TravelFxPanel } from "./TravelFxPanel";
 import { TravelBgmPanel } from "./TravelBgmPanel";
 import { TravelSfxPanel } from "./TravelSfxPanel";
@@ -500,7 +501,8 @@ export function TravelPreviewStep({
       zip.file("01-cover.jpg", await shot());
       for (const [i, [start, end]] of timeline.scenes.entries()) {
         // 자막이 다 뜨고 전환이 끝난 시점
-        drawTravelFrame(ctx, stills, start + Math.min(1, (end - start) * 0.6));
+        const turned = switchSec(style.fx ?? "lively", end - start, style.switchSec);
+        drawTravelFrame(ctx, stills, start + Math.max(turned + 0.05, Math.min(1, (end - start) * 0.6)));
         zip.file(`${String(i + 2).padStart(2, "0")}-scene.jpg`, await shot());
       }
       downloadBlob(

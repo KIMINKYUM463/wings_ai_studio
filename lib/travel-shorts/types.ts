@@ -4,9 +4,9 @@ import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import type { TravelDepth } from "./depth-camera.ts"
 import type { TravelWater } from "./water.ts"
-import type { ClipShot } from "./clip-shot.ts"
+import type { ClipPower, ClipShot } from "./clip-shot.ts"
 import { isTravelFrame, type TravelFrameId } from "./frames.ts"
-import { TRAVEL_FX_MODES, type TravelFxMode } from "./fx.ts"
+import { TRAVEL_FX_MODES, TRAVEL_SWITCH_SEC, type TravelFxMode } from "./fx.ts"
 import { subtitleChunks } from "./may/script.ts"
 export type TravelStep = "info" | "photos" | "script" | "template" | "voice" | "preview"
 
@@ -80,6 +80,8 @@ export type TravelPhoto = {
   userPrompt?: string
   /** 사용자가 고른 촬영. 없으면 AI가 사진을 보고 고름 */
   userShot?: ClipShot
+  /** 사용자가 고른 움직임 세기. 없으면 normal(기본) */
+  motionPower?: ClipPower
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
   /** 물 자리 지도. '고급스럽게'에서 일렁임 */
@@ -94,6 +96,8 @@ export type TravelPhoto = {
   review?: { redo?: boolean; fixes?: string[]; note?: string }
   /** AI 영상을 몇 번째로 만들었는지 (다시 만들면 2, 3…) */
   clipVersion?: number
+  /** true = 사진 자리에 사용자가 자기 영상을 넣음. blob 은 원래 사진이라 되돌릴 수 있음 */
+  ownClip?: boolean
   /** AI 영상에서 직접 확인해 볼 곳. 영상은 그대로 씀 */
   clipNote?: string
   /** 새로 그리는 중인 Replicate 주문 번호. 창을 닫았다 열어도 돈 낸 그림을 이어서 받음 */
@@ -407,6 +411,8 @@ export type TravelStyle = {
   fx?: TravelFxMode
   /** 전환 조합 번호 */
   fxTurn?: number
+  /** 화면이 바뀌는 데 걸리는 시간(초). 없으면 효과마다 정해진 값 */
+  switchSec?: number
   /** true = 입체 카메라를 끄고 사진을 평평하게 움직임 */
   flat?: boolean
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */
@@ -414,7 +420,7 @@ export type TravelStyle = {
 }
 
 /** 서버 렌더가 받은 글꼴·자막 값 검증 — 모르는 값은 버리고 숫자는 범위 안으로 */
-export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionStroke" | "captionColor" | "plainCaption" | "band" | "frame" | "fx" | "fxTurn"> {
+export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionStroke" | "captionColor" | "plainCaption" | "band" | "frame" | "fx" | "fxTurn" | "switchSec"> {
   const within = (v: unknown, r: { min: number; max: number }) =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : undefined
   return {
@@ -428,6 +434,7 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
     ...(isTravelFrame(raw?.frame) ? { frame: raw.frame } : {}),
     ...(TRAVEL_FX_MODES.some((m) => m.id === raw?.fx) ? { fx: raw.fx } : {}),
     ...(Number.isInteger(raw?.fxTurn) && raw.fxTurn > 0 && raw.fxTurn < 1000 ? { fxTurn: raw.fxTurn } : {}),
+    ...(typeof raw?.switchSec === "number" && Number.isFinite(raw.switchSec) ? { switchSec: within(raw.switchSec, TRAVEL_SWITCH_SEC) } : {}),
   }
 }
 

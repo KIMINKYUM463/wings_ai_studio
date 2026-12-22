@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { captionStarts, speechText } from "../../lib/travel-shorts/caption-sync.ts"
-import { motifOf, sceneSwitch } from "../../lib/travel-shorts/fx.ts"
+import { DEFAULT_SWITCH_SEC, motifOf, sceneSwitch, switchSec } from "../../lib/travel-shorts/fx.ts"
 import { timeAfterTrim } from "../../lib/travel-shorts/may/audio-trim.ts"
 import { readCaptionStyle } from "../../lib/travel-shorts/types.ts"
 
@@ -36,4 +36,13 @@ test("화면 효과: 이웃한 전환은 서로 다르고, 말에 맞는 그림�
   assert.equal(motifOf("로비랑 조식 뷔페도")?.icon, "meal")
   assert.equal(motifOf("특별한 하루"), undefined)
   assert.deepEqual([readCaptionStyle({ fx: "soft", fxTurn: 2 }).fx, readCaptionStyle({ fx: "x", fxTurn: -1 }).fxTurn], ["soft", undefined])
+})
+
+test("전환 시간: 고른 값이 먼저, 짧은 장면은 절반까지, 서버는 범위 밖 값을 자름", () => {
+  assert.equal(switchSec("soft", 4), DEFAULT_SWITCH_SEC.soft)
+  assert.equal(switchSec("cinema", 4, 1.2), 1.2)
+  assert.equal(switchSec("lively", 2, 1.5), 1)
+  assert.equal(readCaptionStyle({ switchSec: 9 }).switchSec, 1.5)
+  assert.equal("switchSec" in readCaptionStyle({ switchSec: "1" }), false)
+  for (let i = 1; i < 6; i += 1) assert.equal(sceneSwitch("soft", i), "fade")
 })

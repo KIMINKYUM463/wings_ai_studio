@@ -4,7 +4,7 @@ export type TravelFxMode = "lively" | "cinema" | "soft" | "off"
 export const TRAVEL_FX_MODES: Array<{ id: TravelFxMode; label: string; description: string }> = [
   { id: "lively", label: "신나게", description: "장면마다 다른 전환, 말에 맞춰 튀어나오는 아이콘, 김과 별빛 같은 움직임" },
   { id: "cinema", label: "고급스럽게", description: "영상처럼 깊게 다가가는 카메라, 일렁이는 물결, 사진 속으로 들어가면 다음 장면이 나오는 전환" },
-  { id: "soft", label: "잔잔하게", description: "부드러운 전환과 은은한 움직임만" },
+  { id: "soft", label: "잔잔하게", description: "앞뒤 사진이 천천히 겹치며 바뀌고, 은은한 움직임만" },
   { id: "off", label: "없음", description: "고른 템플릿의 기본 전환만" },
 ]
 
@@ -23,7 +23,7 @@ const rand = (n: number) => {
 const SWITCHES = {
   lively: ["whip", "zoom", "push", "iris", "flash", "strips", "whipBack", "bar"],
   cinema: ["dive", "glide", "dive", "dive", "rise"],
-  soft: ["fade", "drift", "fade", "reveal"],
+  soft: ["fade"],
 } as const
 export type SceneSwitch = (typeof SWITCHES)[keyof typeof SWITCHES][number]
 
@@ -34,8 +34,12 @@ export function sceneSwitch(mode: TravelFxMode, i: number, turn = 0): SceneSwitc
   return list[(i - 1 + turn * 3) % list.length]!
 }
 
-/** 전환이 걸리는 시간. 짧은 장면에서는 장면의 1/3 까지만 */
-export const switchSec = (mode: TravelFxMode, sceneSec: number) => Math.min(mode === "soft" || mode === "cinema" ? 0.55 : 0.42, sceneSec / 3)
+/** 전환 속도 슬라이더 범위(초) — 화면과 서버 검증이 같이 씀 */
+export const TRAVEL_SWITCH_SEC = { min: 0.2, max: 1.5 }
+/** 사용자가 고르지 않았을 때 효과마다의 전환 시간. off 는 템플릿 기본 전환 */
+export const DEFAULT_SWITCH_SEC: Record<TravelFxMode, number> = { lively: 0.42, cinema: 0.55, soft: 0.8, off: 0.35 }
+/** 전환이 걸리는 시간. 고른 값이 길어도 짧은 장면에서는 장면의 절반까지만 */
+export const switchSec = (mode: TravelFxMode, sceneSec: number, chosen?: number) => Math.min(chosen ?? DEFAULT_SWITCH_SEC[mode], sceneSec / 2)
 
 /** 전환 한 순간 (k 0→1). prev·cur 는 사진 자리 왼쪽 위를 원점으로 그리는 함수 */
 export function drawSceneSwitch(
@@ -142,9 +146,9 @@ export function drawSceneSwitch(
       at(0, y, () => cur(1))
       ctx.restore()
     }
-  } else if (kind === "bar" || kind === "reveal") {
+  } else if (kind === "bar") {
     prev(1)
-    const slant = kind === "bar" ? W * 0.28 : 0
+    const slant = W * 0.28
     const w = W * 0.07
     const x = easeInOut(k) * (W + slant * 2 + w) - slant - w
     const edge = (dx: number, from: number) => {
@@ -160,14 +164,9 @@ export function drawSceneSwitch(
     ctx.clip()
     cur(1)
     ctx.restore()
-    if (kind === "bar") {
-      ctx.fillStyle = accent
-      edge(w, x)
-      ctx.fill()
-    }
-  } else if (kind === "drift") {
-    prev(1)
-    at((1 - easeOut(k)) * W * 0.12, 0, () => cur(easeOut(k)))
+    ctx.fillStyle = accent
+    edge(w, x)
+    ctx.fill()
   } else {
     prev(1)
     zoomed(1 + 0.06 * (1 - easeOut(k)), () => cur(clamp(k)))

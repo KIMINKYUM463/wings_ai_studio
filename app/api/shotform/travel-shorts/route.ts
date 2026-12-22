@@ -39,7 +39,7 @@ import { LOCALIZE_PROMPT, getTravelLang, parseLocalized } from "@/lib/travel-sho
 import { callGemini, type ChatMessage, type ChatPart } from "@/lib/travel-shorts/gemini"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
-import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, type ClipShot } from "@/lib/travel-shorts/clip-shot"
+import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, readClipPower, type ClipShot } from "@/lib/travel-shorts/clip-shot"
 import { CLIP_CHECK_FRAMES, CLIP_CHECK_PROMPT, parseClipCheck } from "@/lib/travel-shorts/clip-check"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
@@ -59,7 +59,7 @@ type MediaBody = {
   scenes?: TravelScene[]
 }
 
-type ClipPlanBody = { action: "clipshot" | "clipscene"; openaiApiKey?: string; geminiApiKey?: string; image?: string; role?: TravelPhotoRole; note?: string; fixedX?: number; shot?: ClipShot }
+type ClipPlanBody = { action: "clipshot" | "clipscene"; openaiApiKey?: string; geminiApiKey?: string; image?: string; role?: TravelPhotoRole; note?: string; fixedX?: number; shot?: ClipShot; power?: string; fix?: string }
 type ClipCheckBody = { action: "clipcheck"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; frames?: string[] }
 type WaterPointsBody = { action: "waterpoints"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; note?: string }
 /** 번호 붙인 사진 모음 한 장 → 쓸 사진 번호(1부터) */
@@ -604,7 +604,7 @@ async function clipPlan(body: ClipPlanBody, keys: AiKeys) {
   if (!body.image) return NextResponse.json({ error: "사진이 없습니다." }, { status: 400 })
   const note = str(body.note, 60)
   const whole = body.action === "clipshot"
-  const prompt = whole ? CLIP_SHOT_PROMPT(note, body.fixedX) : CLIP_SCENE_PROMPT(note, body.shot ?? "living")
+  const prompt = whole ? CLIP_SHOT_PROMPT(note, body.fixedX) : CLIP_SCENE_PROMPT(note, body.shot ?? "living", readClipPower(body.power), str(body.fix, 600))
   const raw = await callAi(keys, [{ role: "user", content: [{ type: "text", text: prompt }, ...visionParts([{ dataUrl: body.image }])] }], 2000, { pro: true })
   return NextResponse.json(whole ? parseClipShot(raw, body.role ?? "hero") : parseClipScene(raw))
 }

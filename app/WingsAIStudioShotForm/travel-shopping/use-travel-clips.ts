@@ -12,6 +12,19 @@ import { selectedTravelScript, type TravelPhoto, type TravelProject } from "@/li
 /** 대본이 아직 없어 장면 길이를 모를 때. 장면보다 짧으면 끝에서 멈춰 보이므로 넉넉하게 */
 const UNKNOWN_SCENE_SEC = 5;
 
+/** 대본이 있으면 사진마다 화면에 나오는 시간(초) */
+export function photoSceneSecs(project: TravelProject): Map<string, number> {
+  const secs = new Map<string, number>();
+  const variant = selectedTravelScript(project);
+  if (!variant) return secs;
+  const { scenes } = estimateTravelTimeline(variant);
+  variant.scenes.forEach((s, i) => {
+    const [start, end] = project.audio?.sceneTimes[i] ?? scenes[i]!;
+    secs.set(s.photoId, end - start);
+  });
+  return secs;
+}
+
 export type TravelClips = {
   /** 지금 영상으로 만드는 중인 사진 id */
   working: string[];
@@ -54,15 +67,8 @@ export function useTravelClips(
     };
 
     try {
-      const variant = selectedTravelScript(project);
-      const sceneSec = new Map(ids.map((photoId) => [photoId, UNKNOWN_SCENE_SEC]));
-      if (variant) {
-        const { scenes } = estimateTravelTimeline(variant);
-        variant.scenes.forEach((s, i) => {
-          const [start, end] = project.audio?.sceneTimes[i] ?? scenes[i]!;
-          if (sceneSec.has(s.photoId)) sceneSec.set(s.photoId, end - start);
-        });
-      }
+      const known = photoSceneSecs(project);
+      const sceneSec = new Map(ids.map((photoId) => [photoId, known.get(photoId) ?? UNKNOWN_SCENE_SEC]));
       const extraById = new Map<string, string>();
       // 사용자가 한국어로 쓴 프롬프트는 영상 AI용 영어로 바꿔 보냄
       let targets = await Promise.all(
@@ -73,7 +79,12 @@ export function useTravelClips(
           const note = await translateReviewNote(p.review?.note ?? "");
           extraById.set(p.id, [travelFixText(p.review?.fixes), note].filter(Boolean).join(" "));
         }
-        targets = targets.map((p) => ({ ...p, video: undefined }));
+        targets = targets.map((p) => ({
+          ...p,
+          video: undefined,
+          // '바람 약하게'를 고르면 세기 '크게'보다 먼저
+          ...(p.review?.fixes?.includes("less-wind") ? { motionPower: "calm" as const } : {}),
+        }));
       }
       const { failed } = await animateTravelPhotos(
         targets,

@@ -31,11 +31,28 @@ export const SHOT_LABELS: Record<ClipShot, string> = {
   "tilt-down": "위에서 아래로 훑기",
 }
 export type ClipShot = keyof typeof CLIP_SHOTS
+
+/** 장면 속 움직임의 세기. 안 고르면 normal */
+export const CLIP_POWERS = [
+  { id: "calm", label: "잔잔하게" },
+  { id: "normal", label: "기본" },
+  { id: "strong", label: "크게" },
+] as const
+export type ClipPower = (typeof CLIP_POWERS)[number]["id"]
+export const readClipPower = (v: unknown): ClipPower => CLIP_POWERS.find((p) => p.id === v)?.id ?? "normal"
+
+/** 장면을 쓰는 AI 에게: 바람과 말투 */
+const POWER_RULE: Record<ClipPower, string> = {
+  calm: "Strength: a calm, almost windless day. Water, steam and fire move at their normal real-life strength and are clearly visible; leaves only stir a little. Use plain, calm verbs. Never write strong, gust, billow, whip, race, thrash, blast or huge.",
+  normal: "Strength: an ordinary day with a light breeze. Water, steam and fire are lively; leaves and thin branches sway. Never write storm, gust, whip or thrash.",
+  strong: "Strength: big and obvious outdoors. Water, steam and fire are powerful and a fresh breeze moves trees and grass, but it is never a storm. Use strong, concrete verbs for these.",
+}
 /** focus = 벌어지는 일의 가로 위치(0~1). 화면 밖의 일을 쓰면 AI 가 카메라를 돌려 건물과 간판을 지어냄 (12-14 모닥불) */
 export type ClipPlan = { shot: ClipShot; life: string; focus?: number; keep?: string }
 
 /** 끝 장면까지 사진으로 묶는 촬영. 묶으면 김·물이 사진 상태로 되돌아가야 해서 살아 있는 장면에는 쓰지 않음 */
-export const isAnchored = (shot: ClipShot) => shot === "slide-left" || shot === "slide-right" || shot === "pull-back" || shot === "drone-rise" || shot === "tilt-down"
+/** @param room 가만히 있는 방이면 다가가기·고정도 묶음: 끝까지 사진 그대로라 커튼이 날리지 않고 카메라도 확실히 움직임 */
+export const isAnchored = (shot: ClipShot, room = false) => (room && (shot === "push-in" || shot === "living")) || shot === "drone-forward" || shot === "slide-left" || shot === "slide-right" || shot === "pull-back" || shot === "drone-rise" || shot === "tilt-down"
 
 const BY_ROLE: Record<TravelPhoto["role"], ClipShot> = {
   water: "living",
@@ -51,26 +68,29 @@ export const fallbackPlan = (photo: Pick<TravelPhoto, "role">): ClipPlan => ({ s
 export const CLIP_SHOT_PROMPT = (note: string, fixedX?: number) => `You direct hotel reels. This one photo (${note || "a hotel"}) becomes a 5 second vertical video. A video that only zooms or pans over a still photo is worthless: the viewer must SEE something happening that a photo cannot show.
 Study the photo carefully from left to right before you decide. In "seen" list everything that matters with its horizontal position (0 = left edge, 1 = right edge): water, steam, fire, plants, fabric, hanging lights, sky, buildings, signs, furniture.
 The video shows only a vertical 9:16 slice, about one third of a wide photo.
-"focus": ${fixedX === undefined ? "the horizontal centre of the slice, so that the thing that can move most strongly (fire, hot water, jets, waves, fabric, trees) is completely inside it" : `always ${fixedX.toFixed(2)}, the user chose it`}.
+"focus": ${fixedX === undefined ? "the horizontal centre of the slice, so that the thing that can move most strongly (fire, hot water, jets, waves, trees) is completely inside it" : `always ${fixedX.toFixed(2)}, the user chose it`}.
 "shot":
-- living: the camera stays still and the scene does everything. Choose this whenever water, steam, fire, plants or fabric fill a good part of the slice.
+- living: the camera stays still and the scene does everything. Choose this whenever water, steam, fire or plants fill a good part of the slice. Curtains and bedding do not count: they stay still.
 - drone-forward: only wide views taken from above or far away, outdoors.
 - drone-rise: outdoor places without much movement of their own.
-- slide-left / slide-right / push-in / pull-back: only for places where almost nothing can move (a restaurant, a lobby, a bar). Then the camera has to do the work.
+- slide-left / slide-right / push-in / pull-back: only for places where almost nothing can move (a guest room, a restaurant, a lobby, a bar). Then the camera has to do the work.
 Output JSON only: {"seen":"...","focus":0.5,"shot":"living"}`
 
 /** 2) 실제로 보낼 첫 장면만 보고: 그 안에서 벌어질 일과 변하면 안 되는 것 */
-export const CLIP_SCENE_PROMPT = (note: string, shot: ClipShot) => `This is the exact first frame of a 5 second hotel video (${note || "a hotel"}). Camera: ${shot}. Look at this frame very carefully. Only what you can see inside it exists.
-"life": what happens here, as two or three short English sentences (30 to 55 words). Pick the one strongest thing that really happens at this kind of place, say where it is in the frame, make it big and obvious and say how it moves from beginning to end. Then add one or two smaller things.
-- hot spring or bath: thick white steam keeps billowing up from the hot water and rolls across the surface, hot water wells up and churns, ripples spread and reflections break apart
-- jacuzzi: jets blast, white foam boils up, water splashes and spills over the edge
-- pool or sea: waves roll and slap the edge, sunlight flashes on the water
-- garden, trees, outdoor view: a strong breeze blows through, branches and grass bend and spring back in waves, canopies and flags billow and flap, clouds race, cloud shadows slide over the ground
-- fire pit, grill, oven: flames leap and lick, sparks rise, smoke curls up
+/** @param fix 앞서 만든 영상을 보고 사용자가 고쳐 달라고 한 것(영어) */
+export const CLIP_SCENE_PROMPT = (note: string, shot: ClipShot, power: ClipPower = "normal", fix = "") => `This is the exact first frame of a 5 second hotel video (${note || "a hotel"}). Camera: ${shot}. Look at this frame very carefully. Only what you can see inside it exists.
+"life": what happens here, as two or three short English sentences (30 to 55 words). Pick the one thing that really moves most at this kind of place, say where it is in the frame and how it moves from beginning to end. Then add one or two smaller things.
+${POWER_RULE[power]}
+- hot spring or bath: white steam keeps rising from the hot water and drifts across the surface, ripples spread and reflections break apart
+- jacuzzi: jets bubble, white foam wells up, water laps at the edge
+- pool or sea: waves roll in and lap at the edge, sunlight glitters on the water
+- garden, trees, outdoor view: a breeze moves the leaves and grass, thin branches sway, clouds drift, cloud shadows slide over the ground
+- fire pit, grill, oven: flames flicker and lick, a few sparks rise, smoke curls up
 - food: steam curls up, sauce bubbles, meat sizzles
-- room: curtains billow in the wind from the window, sunlight and leaf shadows sweep over the bed
-- bar or night terrace: string lights sway in the wind, candle flames flicker, curtains and plants move
-Only use things whose source is visible in this frame (steam needs hot water or hot food, flames need a fire place, wind needs plants, fabric or hanging lights). If something is not in this frame, do not mention it at all. Lamps fixed to a wall or ceiling, frames, bottles and furniture never move. Never add people, animals, rain, snow or new objects. Use strong, concrete verbs, never gentle, soft, subtle, slight, faint or delicate.
+- room: write only about the daylight on the floor, walls and bed, and about what can be seen outside the window. The room keeps the same brightness all the time. Indoor plants and everything else in the room stay still
+- bar or night terrace: candle flames flicker, reflections of the lights shimmer, leaves stir
+Only use things whose source is visible in this frame (steam needs hot water or hot food, flames need a fire place, a breeze needs outdoor plants). If something is not in this frame, do not mention it at all. Never mention curtains, drapes, canopies or other fabric in "life" or "keep", not even to say that they stay still. Lamps, frames, bottles and furniture never move. Never add people, animals, rain, snow or new objects.${fix ? `
+The user watched an earlier version of this video and asked for this: "${fix}". It outranks everything above: leave out whatever they complained about.` : ""}
 "keep": one English sentence (max 40 words) describing the solid things in this frame that must stay exactly as they are: the shape, colour and windows of each building, signs, pillars, furniture and where they stand.
 Output JSON only: {"life":"...","keep":"..."}`
 
