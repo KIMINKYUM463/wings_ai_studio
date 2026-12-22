@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { clipPrompt } from "../../lib/travel-shorts/clip-prompt.ts"
+import { clipPrompt, isCalmClip } from "../../lib/travel-shorts/clip-prompt.ts"
 import { needsRedraw, redrawPrompt, undoRedraw, withRedraw } from "../../lib/travel-shorts/redraw.ts"
 import { keepClips } from "../../lib/travel-shorts/scene-edit.ts"
 import type { TravelPhoto } from "../../lib/travel-shorts/types.ts"
@@ -47,4 +47,13 @@ test("redrawn pictures keep the real place and move slowly in one direction", ()
   const calm = clipPrompt({ note: "수영장", role: "water" }, false, "", { shot: "living", life: "", keep: "The white tower." }, true)
   assert.match(calm, /extremely slowly[\s\S]*The white tower\./)
   assert.doesNotMatch(calm, /large, continuous|locked tripod|Waves roll/)
+})
+
+test("what the user wrote or picked wins over the slow default for redrawn pictures", () => {
+  const drawn = photo({ note: "수영장", original: { blob: new Blob(["old"]) }, userPrompt: "Big waves crash on the rocks." })
+  assert.equal(isCalmClip(drawn), true)
+  assert.match(clipPrompt(drawn, false, "", { shot: "living", life: "" }, true), /extremely slowly[\s\S]*Big waves crash/)
+  const picked = { ...drawn, userShot: "orbit" as const }
+  assert.equal(isCalmClip(picked), false)
+  assert.match(clipPrompt(picked, false, "", { shot: "orbit", life: "" }, isCalmClip(picked)), /slowly orbits/)
 })

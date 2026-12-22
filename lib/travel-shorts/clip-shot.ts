@@ -121,7 +121,7 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
   const close = Math.min(0.79, Math.max(CLOSE, least))
   const wide = at(1, cx, H / 2)
   if (shot === "living" || shot === "orbit") return [wide, wide]
-  if (shot === "tilt-down") return [at(CLOSE, cx, 0), at(CLOSE, cx, H)]
+  if (shot === "tilt-down") return [at(close, cx, 0), at(close, cx, H)]
   if (shot === "slide-left" || shot === "slide-right") {
     // 세로 사진처럼 옆 여유가 없으면 조금 좁혀서라도 옆으로 움직임
     const scale = W - wide.w >= wide.w * 0.4 ? 1 : Math.min(0.9, Math.max(0.78, least))

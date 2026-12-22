@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { REPLICATE_KEY_MISSING, shotformReplicateKey } from "@/lib/travel-shorts/animate";
-import { clipPrompt } from "@/lib/travel-shorts/clip-prompt";
+import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt";
 import { redrawPrompt, withRedraw } from "@/lib/travel-shorts/redraw";
 import { photoToSmallDataUrl } from "@/lib/travel-shorts/render";
 import { loadTravelProject, saveTravelProject } from "@/lib/travel-shorts/store";
@@ -208,7 +208,7 @@ export function useTravelRedraw(
       const prompt =
         kind === "image"
           ? redrawPrompt(source)
-          : clipPrompt(photo, Boolean(project.animatePeople), "", { shot: "living", life: "" }, true);
+          : clipPrompt(photo, Boolean(project.animatePeople), "", { shot: photo.userShot ?? "living", life: "" }, isCalmClip(photo));
       const imageDataUrl = await photoToSmallDataUrl(source.blob, 1920, 0.92);
       if (hasExtension.current) {
         const jobId = `travel_${Date.now()}_${index}`;
