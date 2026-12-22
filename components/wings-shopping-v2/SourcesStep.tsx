@@ -47,7 +47,9 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
     refresh();
   };
   const toggleClip = async (c: Clip) => setProject(await patchProject(project.id, { clipExcluded: { clipId: c.id, excluded: !c.excluded } }));
-  const nothingYet = !project.clips.length && !running;
+  // 모두 실패했을 때도 이유와 「다시 받기」가 보이도록 처음 화면으로 되돌리지 않는다
+  const failed = visible.some((s) => s.status === 'error' || s.status === 'needsUpload');
+  const nothingYet = !project.clips.length && !running && !failed;
   // 큰 글자(제목·자막 띠 등)가 박힌 장면: 지우기·모자이크로도 티가 나기 쉬워서 한 번에 뺄 수 있게
   const bigText = kept.filter((c) => textLevel(c) === 'big');
   const [dropping, setDropping] = useState(false);
