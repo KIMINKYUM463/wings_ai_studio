@@ -24,6 +24,16 @@ import {
 import { Volume2, RotateCcw, ZoomIn, Film, Loader2, Download, Music2 } from "lucide-react"
 import { VOICE_PREVIEW_BGM_OPTIONS } from "@/lib/shotform-factory-voice-preview-bgm"
 import { PhoneShell } from "@/components/wings-shopping-v2/StudioBits"
+import {
+  AD_BANNER_SECONDS,
+  CAPTION_FONT,
+  CAPTION_FONT_FACE,
+  NOTICE_TEXT,
+  previewPxToPercent,
+  subtitleSizePercent,
+  THUMBNAIL_SECONDS,
+  type RenderOptions,
+} from "@/lib/ai-shopping-render/overlay"
 
 export type ShoppingSubtitleStyle = {
   fontSize: number
@@ -130,6 +140,7 @@ const VALUE_TEXT = "font-mono text-[12px] tabular-nums text-[#0e1016]"
 const TABS = [
   ["subtitle", "자막"],
   ["screen", "화면"],
+  ["notice", "안내 문구"],
   ["bgm", "배경음악"],
   ["thumbnail", "썸네일"],
   ["export", "내보내기"],
@@ -155,7 +166,8 @@ function shadowCss(style: ShoppingSubtitleStyle) {
   const x = Math.cos(angle) * dist
   const y = Math.sin(angle) * dist
   const color = style.shadowColor || "#000000"
-  return `${x.toFixed(1)}px ${y.toFixed(1)}px 4px ${color}`
+  const cqw = (px: number) => `${previewPxToPercent(px).toFixed(2)}cqw`
+  return `${cqw(x)} ${cqw(y)} ${cqw(4)} ${color}`
 }
 
 export type CaptionCue = { text: string; start: number; end: number }
@@ -181,6 +193,9 @@ type Props = {
   onResetTransform: () => void
   originalClipSound: boolean
   onOriginalClipSoundChange: (v: boolean) => void
+  /** 안내 문구·자동 효과 켜고 끄기 */
+  renderOptions: RenderOptions
+  onRenderOptionsChange: (v: RenderOptions) => void
   /** VOICE_PREVIEW_BGM_OPTIONS id · "" = 없음 · "custom" = 업로드한 파일 */
   bgmTrackId: string
   onBgmTrackChange: (id: string) => void
@@ -234,6 +249,8 @@ export function AiShoppingEditWorkspace({
   onResetTransform,
   originalClipSound,
   onOriginalClipSoundChange,
+  renderOptions,
+  onRenderOptionsChange,
   bgmTrackId,
   onBgmTrackChange,
   bgmVolume,
@@ -665,6 +682,38 @@ export function AiShoppingEditWorkspace({
       </div>
     ),
 
+    notice: (
+      <div className="space-y-3">
+        <div>
+          <p className={SECTION_TITLE}>화면에 넣을 안내 문구</p>
+          <p className="mt-1 text-[12px] leading-snug text-[#5c6170]">
+            끄면 미리보기와 완성 영상에서 모두 빠집니다. 제휴 링크로 수수료를 받는 영상은 광고 표시를 켜 두세요.
+          </p>
+        </div>
+        {(
+          [
+            ["adTag", "[광고] 표시", "오른쪽 위 · 영상 내내"],
+            ["adBanner", "쿠팡 파트너스 안내", "아래쪽 · 처음 3초"],
+            ["aiTag", "AI 생성 영상 포함", "왼쪽 아래 · 영상 내내"],
+            ["autoEffects", "자동 효과", "확대·그래픽·효과음 · 고품질 렌더링에만 적용, 미리보기에는 안 보임"],
+          ] as const
+        ).map(([key, label, hint]) => (
+          <label
+            key={key}
+            className="flex cursor-pointer items-center gap-2.5 rounded-[16px] border border-[#e8eaf0] bg-[#fafbfc] p-4 text-[13px] font-semibold text-[#0e1016]"
+          >
+            <Checkbox
+              checked={renderOptions[key]}
+              onCheckedChange={(c) => onRenderOptionsChange({ ...renderOptions, [key]: c === true })}
+              className="h-5 w-5 border-[#9aa0ad]"
+            />
+            <span className="shrink-0">{label}</span>
+            <span className="ml-auto text-right text-[12px] font-normal text-[#5c6170]">{hint}</span>
+          </label>
+        ))}
+      </div>
+    ),
+
     bgm: (
       <div className="space-y-4">
         <div className="space-y-3 rounded-[16px] border border-[#e8eaf0] bg-[#fafbfc] p-4">
@@ -725,7 +774,7 @@ export function AiShoppingEditWorkspace({
         />
         <div className="min-w-0 space-y-2">
           <p className="text-[14px] font-bold text-[#0e1016]">선택된 썸네일 · {selectedThumbnail.index + 1}번</p>
-          <p className="text-[12px] text-[#5c6170]">영상 맨 앞 프레임으로 들어갑니다. 썸네일 단계에서 교체할 수 있어요.</p>
+          <p className="text-[12px] text-[#5c6170]">영상 맨 앞에 0.2초만 나오고, 그 뒤에는 나오지 않습니다. 썸네일 단계에서 교체할 수 있어요.</p>
           {onGoThumbnail ? (
             <Button type="button" size="sm" variant="outline" className={GHOST_BTN} onClick={onGoThumbnail}>
               썸네일 단계로
@@ -771,6 +820,8 @@ export function AiShoppingEditWorkspace({
 
   return (
     <div className="light-keep flex min-w-0 flex-col gap-4 text-[#0e1016]">
+      {/* 완성 영상과 같은 글꼴 파일로 자막을 보여준다 (없으면 PC 기본 글꼴로 보여 크기가 달라진다) */}
+      <style dangerouslySetInnerHTML={{ __html: CAPTION_FONT_FACE }} />
       {/* 상단 바 */}
       <header className={`${CARD} flex flex-wrap items-center gap-4 px-6 py-5`}>
         <div className="min-w-0 flex-1">
@@ -859,9 +910,30 @@ export function AiShoppingEditWorkspace({
                         transformOrigin: "center center",
                       }}
                     />
-                    {previewThumbnailSrc && currentTime < 0.01 ? (
-                      <img src={previewThumbnailSrc} alt="썸네일" className="absolute inset-0 h-full w-full object-cover" />
+                    {previewThumbnailSrc && currentTime < THUMBNAIL_SECONDS ? (
+                      <img src={previewThumbnailSrc} alt="썸네일" className="absolute inset-0 z-20 h-full w-full object-cover" />
                     ) : null}
+                    {/* 완성 영상의 안내 문구와 같은 자리·크기 (1080 폭 기준 → cqw) */}
+                    <div
+                      className="pointer-events-none absolute inset-0 z-[11] font-bold leading-none text-[#ffffff]"
+                      style={{ fontFamily: CAPTION_FONT, paintOrder: "stroke fill" }}
+                    >
+                      {renderOptions.adTag ? (
+                        <span className="absolute right-[3%] top-[2.4%] text-[3.1cqw]" style={{ WebkitTextStroke: "0.56cqw #000000" }}>
+                          {NOTICE_TEXT.adTag}
+                        </span>
+                      ) : null}
+                      {renderOptions.adBanner && currentTime < AD_BANNER_SECONDS ? (
+                        <span className="absolute left-[3.7%] top-[88.54%] flex h-[4.8%] w-[92.6%] items-center justify-center whitespace-nowrap bg-[#000000]/70 text-[2.64cqw]">
+                          {NOTICE_TEXT.adBanner}
+                        </span>
+                      ) : null}
+                      {renderOptions.aiTag ? (
+                        <span className="absolute bottom-[1.9%] left-[2.6%] text-[2.17cqw]" style={{ WebkitTextStroke: "0.56cqw #000000" }}>
+                          {NOTICE_TEXT.aiTag}
+                        </span>
+                      ) : null}
+                    </div>
                     {displaySubtitle ? (
                       <div className="absolute inset-0 z-10">
                         <div
@@ -872,11 +944,9 @@ export function AiShoppingEditWorkspace({
                             left: `${horizontalPercent}%`,
                             top: `${verticalPercent}%`,
                             transform: "translate(-50%, -50%)",
-                            fontFamily: `'${subtitleStyle.fontFamily}', sans-serif`,
+                            fontFamily: CAPTION_FONT,
                             // 화면 폭 기준(cqw)이라 크게 보기에서도 비율이 같다 (예전 280px 화면에서 fontSize*0.45px)
-                            fontSize: `max(12px, min(${(subtitleStyle.fontSize * 0.16).toFixed(2)}cqw, ${(
-                              78 / Math.max(1, displaySubtitle.replace(/\s/g, "").length)
-                            ).toFixed(2)}cqw))`,
+                            fontSize: `${subtitleSizePercent(subtitleStyle.fontSize, displaySubtitle).toFixed(2)}cqw`,
                             fontWeight: subtitleStyle.fontWeight,
                             textAlign: subtitleStyle.textAlign,
                             color: subtitleStyle.color,
@@ -886,7 +956,7 @@ export function AiShoppingEditWorkspace({
                             textShadow: shadowCss(subtitleStyle),
                             WebkitTextStroke:
                               subtitleStyle.outlineEnabled !== false
-                                ? `${(subtitleStyle.outlineWidth ?? 4) * 0.35}px ${subtitleStyle.outlineColor || "#000"}`
+                                ? `${previewPxToPercent((subtitleStyle.outlineWidth ?? 4) * 0.35).toFixed(2)}cqw ${subtitleStyle.outlineColor || "#000"}`
                                 : undefined,
                             paintOrder: "stroke fill",
                           }}

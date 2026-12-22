@@ -66,6 +66,7 @@ import { generateShoppingScript, generateVideoWithSora2, generateImagesWith3Scen
 import { voiceLedTargetSeconds } from "@/lib/shorts-master-quality"
 import { AiShoppingThumbnailStep } from "./AiShoppingThumbnailStep"
 import type { MvpThumbnailDesign } from "@/lib/mvp-thumbnail-design"
+import { AD_BANNER_SECONDS, CAPTION_FONT, DEFAULT_RENDER_OPTIONS, normalizeRenderOptions, NOTICE_TEXT, subtitleSizePercent, THUMBNAIL_SECONDS, type RenderOptions } from "@/lib/ai-shopping-render/overlay"
 import {
   AiShoppingImagesStep,
   type ImageModelId,
@@ -383,6 +384,32 @@ const getSceneBlinkOpacity = (
   const blinkAtStart = sceneIndex > 0 && elapsed - startTime < blinkDuration
   const blinkAtEnd = sceneIndex < sceneCount - 1 && endTime - elapsed < blinkDuration
   return blinkAtStart || blinkAtEnd ? 0.12 : 1
+}
+
+/** 기존 방식 다운로드(1080x1920 캔버스)에 안내 문구를 그린다 — 자리·크기는 고품질 렌더링과 같다 */
+const drawNotices = (ctx: CanvasRenderingContext2D, options: RenderOptions, elapsed: number) => {
+  const draw = (text: string, x: number, y: number, size: number, align: CanvasTextAlign, stroke: boolean) => {
+    ctx.font = `bold ${size}px ${CAPTION_FONT}`
+    ctx.textAlign = align
+    ctx.textBaseline = "middle"
+    if (stroke) {
+      ctx.strokeStyle = "#000000"
+      ctx.lineWidth = 6
+      ctx.lineJoin = "round"
+      ctx.strokeText(text, x, y)
+    }
+    ctx.fillStyle = "#ffffff"
+    ctx.fillText(text, x, y)
+  }
+  ctx.save()
+  if (options.adTag) draw(NOTICE_TEXT.adTag, 1048, 60, 33, "right", true)
+  if (options.adBanner && elapsed < AD_BANNER_SECONDS) {
+    ctx.fillStyle = "rgba(0,0,0,0.69)"
+    ctx.fillRect(40, 1700, 1000, 92)
+    draw(NOTICE_TEXT.adBanner, 540, 1746, 28.5, "center", false)
+  }
+  if (options.aiTag) draw(NOTICE_TEXT.aiTag, 28, 1874, 23.5, "left", true)
+  ctx.restore()
 }
 
 const buildTimedScriptLines = (sceneNarrations: string[], audioDurationSeconds: number): ScriptLine[] => {
@@ -1013,6 +1040,7 @@ export default function AiShoppingVer2Page() {
   const [editVideoOffsetX, setEditVideoOffsetX] = useState(0)
   const [editVideoOffsetY, setEditVideoOffsetY] = useState(0)
   const [originalClipSound, setOriginalClipSound] = useState(false)
+  const [renderOptions, setRenderOptions] = useState<RenderOptions>(DEFAULT_RENDER_OPTIONS) // 안내 문구·자동 효과 켜고 끄기
   const [editWorkspaceTab, setEditWorkspaceTab] = useState<"subtitle" | "autoedit">("subtitle")
   const [editSettingsTab, setEditSettingsTab] = useState<"settings" | "templates">("settings")
   
@@ -1910,6 +1938,7 @@ export default function AiShoppingVer2Page() {
     setEditVideoOffsetX(0)
     setEditVideoOffsetY(0)
     setOriginalClipSound(false)
+    setRenderOptions(DEFAULT_RENDER_OPTIONS)
     setSelectedImageSlots(new Set())
     setSelectedVideoSlots(new Set())
     setSelectedImageSceneIndex(0)
@@ -2019,6 +2048,7 @@ export default function AiShoppingVer2Page() {
       editVideoOffsetX,
       editVideoOffsetY,
       originalClipSound,
+      renderOptions,
       videoPrompts: Array.from(videoPrompts, ([index, prompt]) => ({ index, prompt })),
       bgmUrl,
       bgmVolume,
@@ -2169,6 +2199,7 @@ export default function AiShoppingVer2Page() {
     editVideoOffsetX,
     editVideoOffsetY,
     originalClipSound,
+    renderOptions,
     videoPrompts,
     bgmUrl,
     bgmVolume,
@@ -2540,6 +2571,7 @@ export default function AiShoppingVer2Page() {
       if (data.editVideoOffsetX !== undefined) setEditVideoOffsetX(data.editVideoOffsetX)
       if (data.editVideoOffsetY !== undefined) setEditVideoOffsetY(data.editVideoOffsetY)
       if (data.originalClipSound !== undefined) setOriginalClipSound(data.originalClipSound)
+      setRenderOptions(normalizeRenderOptions(data.renderOptions))
       if (data.videoUrl) setVideoUrl(data.videoUrl)
       if (data.subtitleStyle) setSubtitleStyle(normalizeShoppingSubtitleStyle(data.subtitleStyle))
       if (data.bgmUrl) setBgmUrl(data.bgmUrl)
@@ -7101,7 +7133,7 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
     }
   }
 
-  // 고품질 렌더링: 리믹스 쇼핑숏폼 v2 마감(모션·강조 자막·효과음·BGM 덕킹·광고 표기)을 쓰는 서버 엔진
+  // 고품질 렌더링: 미리보기와 같은 자막·화면·소리로 서버에서 만든다 (안내 문구·자동 효과는 renderOptions)
   const handleProRender = async () => {
     const videoMap = collectExistingSceneVideos()
     const sceneIndices =
@@ -7184,14 +7216,39 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
         scenes,
         narration: perSceneNarration ? { perScene: perSceneNarration } : { url: await toServerUrl(narrationUrl, "pro_tts") },
         cues,
-        headcopy: thumb ? [thumb.text.line1 || "", thumb.text.line2 || ""] : [productName || "", ""],
-        bgm: bgmUrl ? { url: await toServerUrl(bgmUrl, "pro_bgm").catch(() => ""), volume: Math.min(0.5, bgmVolume) } : undefined,
-        sfx: { enabled: true, preset: "viral" },
-        motion: { enabled: true, preset: "full" },
+        subtitle: {
+          fontSize: subtitleStyle.fontSize,
+          color: subtitleStyle.color,
+          backgroundColor: subtitleStyle.backgroundColor,
+          xPercent: subtitleStyle.horizontalPercent ?? 50,
+          yPercent:
+            subtitleStyle.verticalPercent ??
+            (subtitleStyle.position === "top" ? 15 : subtitleStyle.position === "center" ? 50 : SHOPPING_SUBTITLE_BOTTOM_PERCENT),
+          outlineWidth: subtitleStyle.outlineEnabled !== false ? subtitleStyle.outlineWidth ?? 4 : 0,
+          outlineColor: subtitleStyle.outlineColor || "#000000",
+          shadow:
+            subtitleStyle.shadowEnabled !== false
+              ? {
+                  color: subtitleStyle.shadowColor || "#000000",
+                  distance: subtitleStyle.shadowDistance ?? 3,
+                  angle: subtitleStyle.shadowAngle ?? -46,
+                }
+              : null,
+        },
+        options: renderOptions,
+        view: { zoom: editVideoZoom, x: editVideoOffsetX, y: editVideoOffsetY },
+        pushIn: !useImageZoomInsteadOfAiVideo,
+        clipSound: originalClipSound,
+        bgm:
+          bgmUrl && bgmEndTime > bgmStartTime
+            ? { url: await toServerUrl(bgmUrl, "배경음악"), volume: bgmVolume, start: bgmStartTime, end: bgmEndTime }
+            : undefined,
+        userSfx:
+          sfxUrl && sfxEndTime > sfxStartTime
+            ? { url: await toServerUrl(sfxUrl, "효과음"), volume: sfxVolume, start: sfxStartTime, end: sfxEndTime }
+            : undefined,
         seed: Math.floor(Math.random() * 1000),
-        affiliate: "coupang",
-        aiUsed: true,
-        thumbnailUrl: thumbSrc ? await toServerUrl(thumbSrc, "pro_thumb").catch(() => undefined) : undefined,
+        thumbnailUrl: thumbSrc ? await toServerUrl(thumbSrc, "썸네일") : undefined,
       }
       setProRenderStatus("rendering")
       const res = await fetch("/api/ai-shopping/render-pro", {
@@ -7749,6 +7806,18 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                   videoDurations.length,
                   transitionDuration
                 )
+                // 편집 화면의 확대·이동 (화면 가운데 기준)
+                const viewZoom = editVideoZoom / 100
+                ctx.save()
+                ctx.translate(
+                  canvasWidth / 2 + (canvasWidth * editVideoOffsetX) / 100,
+                  canvasHeight / 2 + (canvasHeight * editVideoOffsetY) / 100
+                )
+                ctx.scale(viewZoom, viewZoom)
+                ctx.translate(-canvasWidth / 2, -canvasHeight / 2)
+                ctx.beginPath()
+                ctx.rect(0, 0, canvasWidth, canvasHeight)
+                ctx.clip()
                 ctx.drawImage(
                   currentVideo,
                   0,
@@ -7760,6 +7829,7 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                   drawWidth * pushIn,
                   drawHeight * pushIn
                 )
+                ctx.restore()
                 ctx.globalAlpha = 1
               }
             } catch (e) {
@@ -7782,8 +7852,8 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
             const timeInLine = elapsedMs - currentLine.startTime
             const phraseIndex = getSubtitlePhraseIndex(phrases, timeInLine, lineDuration)
             const textToShow = phrases[phraseIndex] || currentLine.text
-            // 편집 미리보기(최대 너비 280px)와 같은 좌표·크기 공식을 사용한다.
-            const previewStageWidth = 280
+            // 편집 미리보기(폭 240px 기준)와 같은 좌표·크기 공식을 사용한다.
+            const previewStageWidth = 240
             const scaleFactor = canvas.width / previewStageWidth
             const horizontalPercent = subtitleStyle.horizontalPercent ?? 50
             const verticalPercent =
@@ -7795,15 +7865,8 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                   : SHOPPING_SUBTITLE_BOTTOM_PERCENT)
             const subtitleX = canvas.width * (horizontalPercent / 100)
             const subtitleY = canvas.height * (verticalPercent / 100)
-            const previewFontSize = Math.max(
-              12,
-              Math.min(
-                subtitleStyle.fontSize * 0.45,
-                220 / Math.max(1, textToShow.replace(/\s/g, "").length)
-              )
-            )
-            let fontSize = previewFontSize * scaleFactor
-            ctx.font = `${subtitleStyle.fontWeight} ${fontSize}px '${subtitleStyle.fontFamily}', sans-serif`
+            let fontSize = (subtitleSizePercent(subtitleStyle.fontSize, textToShow) / 100) * canvas.width
+            ctx.font = `${subtitleStyle.fontWeight} ${fontSize}px ${CAPTION_FONT}`
             ctx.textAlign = "center"
             ctx.textBaseline = "middle"
             
@@ -7812,7 +7875,7 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
             const maxSubtitleWidth = canvas.width * 0.88
             if (textMetrics.width > maxSubtitleWidth) {
               fontSize *= maxSubtitleWidth / textMetrics.width
-              ctx.font = `${subtitleStyle.fontWeight} ${fontSize}px '${subtitleStyle.fontFamily}', sans-serif`
+              ctx.font = `${subtitleStyle.fontWeight} ${fontSize}px ${CAPTION_FONT}`
               textMetrics = ctx.measureText(textToShow)
             }
             const textWidth = textMetrics.width
@@ -7862,6 +7925,15 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
             ctx.shadowOffsetX = 0
             ctx.shadowOffsetY = 0
           }
+        }
+
+        drawNotices(ctx, renderOptions, elapsed)
+        // 썸네일은 맨 앞 0.2초만 덮는다
+        if (thumbnailImage && elapsed < THUMBNAIL_SECONDS) {
+          const scale = Math.max(canvas.width / thumbnailImage.naturalWidth, canvas.height / thumbnailImage.naturalHeight)
+          const w = thumbnailImage.naturalWidth * scale
+          const h = thumbnailImage.naturalHeight * scale
+          ctx.drawImage(thumbnailImage, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h)
         }
 
         if (audio.paused || elapsed >= actualAudioDuration) finishRender()
@@ -10852,6 +10924,8 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                 setEditVideoOffsetY(0)
               }}
               originalClipSound={originalClipSound}
+              renderOptions={renderOptions}
+              onRenderOptionsChange={setRenderOptions}
               onOriginalClipSoundChange={(v) => {
                 setOriginalClipSound(v)
                 if (previewVideoRef.current) previewVideoRef.current.muted = !v

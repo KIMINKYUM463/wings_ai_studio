@@ -10,6 +10,10 @@ export type MixInput = {
   bgm?: string;
   /** 0~1, 나레이션이 없을 때 BGM 크기 (기본 0.18) */
   bgmVolume?: number;
+  /** BGM 이 나오는 구간(초). 없으면 처음부터 끝까지 */
+  bgmRange?: { start: number; end: number };
+  /** 그대로 얹을 소리 (사용자 효과음·원본 클립 소리) */
+  extras?: { file: string; start: number; end: number; volume: number }[];
   sfx: SfxEvent[];
   sfxFiles: SfxFiles;
   sfxVolume?: number;
@@ -32,14 +36,26 @@ export async function mixAudio(m: MixInput, out: string): Promise<void> {
   if (m.bgm) {
     inputs.push('-stream_loop', '-1', '-i', path.resolve(m.bgm));
     parts.push(`[0:a]${narNorm},asplit=2[nar][sc]`);
-    const fadeOut = Math.max(0, D - 1.5);
-    parts.push(`[${idx}:a]${norm},atrim=0:${D.toFixed(3)},volume=${(m.bgmVolume ?? 0.18).toFixed(3)},afade=t=in:d=0.6,afade=t=out:st=${fadeOut.toFixed(3)}:d=1.5[bgr]`);
+    const from = Math.min(D, Math.max(0, m.bgmRange?.start ?? 0));
+    const len = Math.max(0.05, Math.min(D, m.bgmRange?.end ?? D) - from);
+    const fadeOut = Math.max(0, len - 1.5);
+    const place = len < D - 0.01 ? `,adelay=${Math.round(from * 1000)}:all=1,apad,atrim=0:${D.toFixed(3)}` : '';
+    parts.push(`[${idx}:a]${norm},atrim=0:${len.toFixed(3)},volume=${(m.bgmVolume ?? 0.18).toFixed(3)},afade=t=in:d=0.6,afade=t=out:st=${fadeOut.toFixed(3)}:d=1.5${place}[bgr]`);
     parts.push('[bgr][sc]sidechaincompress=threshold=0.035:ratio=7:attack=15:release=380:makeup=1[bgd]');
     mixIn.push('[nar]', '[bgd]');
     idx++;
   } else {
     parts.push(`[0:a]${narNorm}[nar]`);
     mixIn.push('[nar]');
+  }
+
+  for (const e of m.extras ?? []) {
+    const len = Math.min(D, e.end) - e.start;
+    if (len <= 0.02) continue;
+    inputs.push('-i', path.resolve(e.file));
+    parts.push(`[${idx}:a]${norm},atrim=0:${len.toFixed(3)},adelay=${Math.max(0, Math.round(e.start * 1000))}:all=1,volume=${e.volume.toFixed(3)}[x${idx}]`);
+    mixIn.push(`[x${idx}]`);
+    idx++;
   }
 
   for (const e of m.sfx) {

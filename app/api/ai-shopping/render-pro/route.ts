@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { NextResponse } from 'next/server';
 import { RENDER_ROOT, renderAiShopping, type AiShoppingRenderInput } from '@/lib/ai-shopping-render/engine';
+import { DEFAULT_RENDER_SUBTITLE, normalizeRenderOptions, type RenderSubtitleStyle } from '@/lib/ai-shopping-render/overlay';
 
 export const runtime = 'nodejs';
 // 배포판은 next.config rewrite 로 클라우드 PC(상시 켜진 Node 서버)에서 돈다. 렌더는 뒤에서 돌리고 바로 id 를 돌려준다 → 화면은 ?status 로 확인
@@ -12,6 +13,33 @@ const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const str = (v: unknown) => typeof v === 'string' && v.length > 0;
 // 요청으로는 서버 로컬 파일 경로를 받지 않는다 (http(s)·data:·같은 서버 / 경로만)
 const okUrl = (v: unknown) => str(v) && /^(https?:\/\/|data:|\/(?!\/))/i.test(v as string);
+
+const clamp = (v: unknown, min: number, max: number, fallback: number) => (num(v) ? Math.min(max, Math.max(min, v as number)) : fallback);
+const color = (v: unknown, fallback: string) => (typeof v === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim()) ? v.trim() : fallback);
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function subtitleOf(s: any): RenderSubtitleStyle {
+  const d = DEFAULT_RENDER_SUBTITLE;
+  if (!s) return d;
+  return {
+    fontSize: clamp(s.fontSize, 10, 200, d.fontSize),
+    color: color(s.color, d.color),
+    backgroundColor: color(s.backgroundColor, '') || undefined,
+    xPercent: clamp(s.xPercent, 0, 100, d.xPercent),
+    yPercent: clamp(s.yPercent, 0, 100, d.yPercent),
+    outlineWidth: clamp(s.outlineWidth, 0, 40, d.outlineWidth),
+    outlineColor: color(s.outlineColor, d.outlineColor),
+    shadow: s.shadow ? { color: color(s.shadow.color, '#000000'), distance: clamp(s.shadow.distance, 0, 60, 3), angle: clamp(s.shadow.angle, -360, 360, -46) } : null,
+  };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function trackOf(t: any, volume: number) {
+  if (!okUrl(t?.url)) return undefined;
+  const start = clamp(t.start, 0, 3600, 0);
+  const end = clamp(t.end, 0, 3600, 3600);
+  return end > start ? { url: t.url as string, volume: clamp(t.volume, 0, 1, volume), start, end } : undefined;
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function validate(b: any): AiShoppingRenderInput {
@@ -26,19 +54,18 @@ function validate(b: any): AiShoppingRenderInput {
   if (!Array.isArray(b.cues) || b.cues.length > 500 || !b.cues.every((c: any) => typeof c?.text === 'string' && num(c.start) && num(c.end))) {
     throw new Error('자막(cues) 형식이 올바르지 않습니다');
   }
-  const sfxPreset = ['viral', 'soft', 'minimal'].includes(b.sfx?.preset) ? b.sfx.preset : 'viral';
-  const motionPreset = ['full', 'clean', 'badge'].includes(b.motion?.preset) ? b.motion.preset : 'full';
   return {
     scenes: b.scenes.map((s: any) => ({ url: s.url, duration: s.duration, kind: s.kind })),
     narration: str(n.url) ? { url: n.url } : { perScene: n.perScene },
     cues: b.cues.map((c: any) => ({ text: String(c.text).slice(0, 200), start: c.start, end: Math.max(c.start, c.end) })),
-    headcopy: Array.isArray(b.headcopy) ? [String(b.headcopy[0] ?? '').slice(0, 40), String(b.headcopy[1] ?? '').slice(0, 40)] : undefined,
-    bgm: okUrl(b.bgm?.url) ? { url: b.bgm.url, volume: num(b.bgm.volume) ? b.bgm.volume : 0.18 } : undefined,
-    sfx: { enabled: b.sfx?.enabled !== false, preset: sfxPreset },
-    motion: { enabled: b.motion?.enabled !== false, preset: motionPreset },
+    subtitle: subtitleOf(b.subtitle),
+    options: normalizeRenderOptions(b.options),
+    view: { zoom: clamp(b.view?.zoom, 50, 200, 100), x: clamp(b.view?.x, -100, 100, 0), y: clamp(b.view?.y, -100, 100, 0) },
+    pushIn: b.pushIn !== false,
+    clipSound: b.clipSound === true,
+    bgm: trackOf(b.bgm, 0.18),
+    userSfx: trackOf(b.userSfx, 0.5),
     seed: num(b.seed) ? Math.abs(Math.floor(b.seed)) % 100000 : 0,
-    affiliate: b.affiliate === 'none' ? 'none' : 'coupang',
-    aiUsed: b.aiUsed !== false,
     thumbnailUrl: okUrl(b.thumbnailUrl) ? b.thumbnailUrl : undefined,
   };
 }

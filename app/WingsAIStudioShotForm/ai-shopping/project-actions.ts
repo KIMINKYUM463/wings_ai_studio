@@ -15,6 +15,7 @@ import type {
   SelectedKeywordProduct,
 } from "@/lib/shotform-keyword-analysis-types"
 import type { MvpThumbnailDesign } from "@/lib/mvp-thumbnail-design"
+import type { RenderOptions } from "@/lib/ai-shopping-render/overlay"
 import type { CoupangDetailInsights } from "@/lib/shotform-coupang-detail-insights"
 import type { ShotformVisualFocus } from "@/lib/shotform-script-templates"
 
@@ -214,6 +215,7 @@ export interface ShoppingProjectData {
   editVideoOffsetX?: number
   editVideoOffsetY?: number
   originalClipSound?: boolean
+  renderOptions?: RenderOptions
   /** 장면별 영상 프롬프트 */
   videoPrompts?: Array<{ index: number; prompt: string }>
 
