@@ -105,7 +105,6 @@ import {
 import AiShoppingHome from "./AiShoppingHome"
 import { getVeoAvailability } from "./actions"
 import { Ver2StepShell } from "./Ver2StepShell"
-import { FlowExtensionBridge } from "./FlowExtensionBridge"
 import { P, PhoneFrame, StatusDot } from "./premium-ui"
 import { BilingualPromptPanel } from "./BilingualPromptPanel"
 import {
@@ -11583,12 +11582,6 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                         </label>
                       </li>
                     </ol>
-                    <FlowExtensionBridge
-                      sceneIndex={sceneIdx}
-                      imageUrl={imageUrls[sceneIdx] || undefined}
-                      prompt={videoPrompts.get(sceneIdx) || storyboardScenes[sceneIdx]?.motionPrompt || ""}
-                      onVideo={handleSceneVideoUpload}
-                    />
                   </details>
 
                   <Button

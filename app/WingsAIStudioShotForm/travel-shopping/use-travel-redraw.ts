@@ -22,7 +22,7 @@ export type TravelRedraw = {
   /** Flow 작업 안내 */
   status: string;
   auto: (photos: TravelPhoto[]) => Promise<void>;
-  /** 확장이 있으면 Flow 로 보내고, 없으면 지시문 복사 + 사진 저장 + Flow 열기 */
+  /** 지시문 복사 + 사진 저장 + Flow 열기 */
   toFlow: (photo: TravelPhoto, index: number, kind: FlowKind) => Promise<void>;
   /** Flow 에서 내려받은 그림·영상 */
   receive: (photoId: string, file: File) => Promise<void>;
@@ -51,8 +51,6 @@ export function useTravelRedraw(
   const [working, setWorking] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const hasExtension = useRef(false);
-  const jobs = useRef(new Map<string, { projectId: string; photoId: string; kind: FlowKind }>());
   const openId = useRef<string>();
   /** 지금 이 창에서 기다리는 사진 (이어받기가 겹치지 않게) */
   const waiting = useRef(new Set<string>());
@@ -93,53 +91,6 @@ export function useTravelRedraw(
     return save(projectId, photoId, (p) => withRedraw(p, file));
   };
   const fail = (e: unknown, text: string) => setError(e instanceof Error ? e.message : text);
-
-  const storeRef = useRef(store);
-  storeRef.current = store;
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.source !== window || event.origin !== window.location.origin) return;
-      const data = event.data;
-      if (data?.source !== "wings-flow-helper") return;
-      if (data.type === "hello") {
-        // 0.2 판까지는 Flow 의 새 주소를 모름 → 직접 넣는 방법으로
-        hasExtension.current = parseFloat(data.version) >= 0.3;
-        return;
-      }
-      const job = jobs.current.get(data.jobId);
-      if (!job) return;
-      if (data.type === "job-accepted")
-        setStatus("Flow를 열었어요. 확장 패널에서 「Flow에 넣기」를 누르고, 완성되면 「윙즈로 보내기」를 누르세요.");
-      else if (data.type === "job-error") setStatus(`확장 오류: ${data.error || "알 수 없음"}`);
-      else if (
-        (data.type === "image-result" || data.type === "video-result") &&
-        data.videoBuffer instanceof ArrayBuffer
-      ) {
-        const kind: FlowKind = data.type === "image-result" ? "image" : "video";
-        if (kind !== job.kind) return;
-        const mime =
-          typeof data.mime === "string" && data.mime.startsWith(`${kind}/`)
-            ? data.mime
-            : kind === "image"
-              ? "image/png"
-              : "video/mp4";
-        const file = new File([data.videoBuffer], `flow.${mime.split("/")[1]}`, { type: mime });
-        storeRef
-          .current(job.projectId, job.photoId, file)
-          .then(() =>
-            setStatus(
-              kind === "image"
-                ? "Flow에서 그린 그림을 장면에 넣었어요."
-                : "Flow에서 만든 영상을 장면에 넣었어요.",
-            ),
-          )
-          .catch((e) => fail(e, "Flow 결과를 저장하지 못했어요."));
-      }
-    };
-    window.addEventListener("message", onMessage);
-    window.postMessage({ source: "wings-app", type: "ping" }, window.location.origin);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
 
   const auto = async (photos: TravelPhoto[]) => {
     if (!project) return;
@@ -210,19 +161,6 @@ export function useTravelRedraw(
           ? redrawPrompt(source)
           : clipPrompt(photo, Boolean(project.animatePeople), "", { shot: photo.userShot ?? "living", life: "" }, isCalmClip(photo));
       const imageDataUrl = await photoToSmallDataUrl(source.blob, 1920, 0.92);
-      if (hasExtension.current) {
-        const jobId = `travel_${Date.now()}_${index}`;
-        jobs.current.set(jobId, { projectId: project.id, photoId: photo.id, kind });
-        window.postMessage(
-          {
-            source: "wings-app",
-            type: "flow-job",
-            job: { jobId, sceneIndex: index, kind, imageDataUrl, prompt, aspect: "9:16" },
-          },
-          window.location.origin,
-        );
-        return setStatus("확장으로 보냈어요…");
-      }
       await navigator.clipboard.writeText(prompt);
       const name = kind === "image" ? "참고사진" : "첫장면";
       Object.assign(document.createElement("a"), { href: imageDataUrl, download: `${index + 1}-${name}.jpg` }).click();
