@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchGemini } from "@/lib/gemini-fetch"
 import { getEnvApiKey } from "@/lib/api-keys"
 
 /**
@@ -11,13 +12,12 @@ async function generatePromptsWithGemini(
   geminiApiKey: string
 ): Promise<string> {
   try {
-    const response = await fetch("/api/gemini/generate-content", {
+    const response = await fetchGemini(geminiApiKey, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gemini-2.5-flash", // Gemini 2.5 Flash 사용 (사용 불가 시 gemini-2.0-flash-exp로 변경 가능)
         contents: [
           {
             role: "user",
@@ -32,7 +32,6 @@ async function generatePromptsWithGemini(
           temperature: 0.7,
           maxOutputTokens: 4000,
         },
-        apiKey: geminiApiKey,
       }),
     })
 

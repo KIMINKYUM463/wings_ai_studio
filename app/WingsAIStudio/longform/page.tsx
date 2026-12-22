@@ -311,7 +311,6 @@ Output only the English prompt, no explanations or additional text.`
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "gemini-2.5-flash",
       contents: [
         {
           parts: [
@@ -7731,7 +7730,6 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "gemini-2.0-flash-exp",
           contents: [{
             parts: [{
               text: `다음 텍스트를 의미 단위로 분할해주세요. 각 의미 단위는 독립적인 문장이나 구절이어야 합니다. 결과는 JSON 배열 형식으로 반환해주세요.\n\n텍스트: ${text}\n\n결과 형식: ["의미 단위 1", "의미 단위 2", ...]`

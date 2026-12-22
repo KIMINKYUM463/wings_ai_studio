@@ -36,6 +36,7 @@ import {
 } from "@/lib/travel-shorts/may/script"
 import { PHOTO_PICK_PROMPT } from "@/lib/travel-shorts/photo-pick"
 import { LOCALIZE_PROMPT, getTravelLang, parseLocalized } from "@/lib/travel-shorts/langs"
+import { callGemini, type ChatMessage, type ChatPart } from "@/lib/travel-shorts/gemini"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, type ClipShot } from "@/lib/travel-shorts/clip-shot"
@@ -193,15 +194,12 @@ const PUBLISH_SYSTEM = `너는 한국 인스타그램 릴스·유튜브 쇼츠 �
 사용자 메모에 없는 사실은 지어내지 않는다.
 JSON만 출력: {"titles":[],"caption":"","hashtags":[],"commentKeyword":""}`
 
-type ChatPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string; detail?: string } }
-type ChatMessage = { role: "system" | "user" | "assistant"; content: string | ChatPart[] }
-
 /** OpenAI 를 먼저 쓰고, 키가 없거나 실패(만료 키 등)하면 Gemini 로 같은 요청을 보냄 */
 async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number, opts: { pro?: boolean } = {}) {
   // 대본은 상위 모델 먼저 (maystudio 방식), 안 되면 평소 모델
   if (opts.pro && keys.gemini) {
     try {
-      return await callGemini(keys.gemini, messages, maxTokens + 2048, "gemini-2.5-pro")
+      return await callGemini(keys.gemini, messages, maxTokens, "pro")
     } catch {
       // 아래 평소 경로로
     }
@@ -218,51 +216,6 @@ async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number, 
     return await callGemini(keys.gemini!, messages, maxTokens)
   } catch {
     return callGemini(keys.gemini!, messages, maxTokens)
-  }
-}
-
-async function callGemini(apiKey: string, messages: ChatMessage[], maxTokens: number, model = "gemini-2.5-flash") {
-  const system = messages.filter((m) => m.role === "system").map((m) => m.content as string).join("\n\n")
-  const parts = messages
-    .filter((m) => m.role !== "system")
-    // Gemini 는 한 번에 user 하나로 보냄 — 앞선 답은 글로 붙여 재요청이 이어지게
-    .flatMap((m) =>
-      typeof m.content === "string"
-        ? [{ type: "text", text: m.role === "assistant" ? `(앞서 쓴 답) ${m.content}` : m.content } as ChatPart]
-        : m.content
-    )
-    .map((p) => {
-      if (p.type === "text") return { text: p.text }
-      const [, mimeType = "image/jpeg", data = ""] = p.image_url.url.match(/^data:([^;]+);base64,(.*)$/) ?? []
-      return { inlineData: { mimeType, data } }
-    })
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "x-goog-api-key": apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: maxTokens,
-        responseMimeType: "application/json",
-        // pro 는 생각을 끌 수 없음
-        thinkingConfig: { thinkingBudget: model.includes("pro") ? 2048 : 0 },
-      },
-    }),
-  })
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "")
-    throw Object.assign(new Error(`Gemini 오류 (${res.status}): ${errText.slice(0, 200)}`), { status: 502 })
-  }
-  const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-  const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("") ?? ""
-  if (!text) return {}
-  try {
-    return JSON.parse(text) as Record<string, unknown>
-  } catch {
-    // 4자리 16진수가 아닌 \u 를 글자 그대로로 바꿔 다시 읽음
-    return JSON.parse(text.replace(/\\u(?![0-9a-fA-F]{4})/g, "\\\\u")) as Record<string, unknown>
   }
 }
 
@@ -674,7 +627,7 @@ async function waterPoints(body: WaterPointsBody, keys: AiKeys) {
   const prompt = `Photo description: ${str(body.note, 200)}\n` +
     'Point to each separate body of water in this photo (water inside a pool, hot spring bath, tub or jacuzzi, or sea, lake, river), biggest first, at most 2. The first point must be on the water surface that covers the largest area of the picture. Ignore small or distant tubs. Put each point in the middle of the open water surface, away from edges, rims, rails, seats, people and bright reflections. Answer as JSON {"points":[[y,x]]} with y and x normalized to 0-1000. Look carefully: dark, still or steaming water also counts. Only if no water surface is visible at all, answer {"points":[]}.'
   const messages: ChatMessage[] = [{ role: "user", content: [{ type: "text", text: prompt }, ...visionParts([{ dataUrl: body.photo }])] }]
-  const ask = () => callGemini(keys.gemini!, messages, 3000, "gemini-2.5-pro")
+  const ask = () => callGemini(keys.gemini!, messages, 3000, "pro")
   // 가끔 깨진 JSON 을 줘서 한 번 더
   const raw = await ask().catch(ask)
   // 목록만 바로 주기도 함

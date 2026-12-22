@@ -68,7 +68,7 @@ async function generateWithNanobanana(
   try {
     // Gemini로 프롬프트 생성
     const genAI = new GoogleGenerativeAI(geminiApiKey)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" })
+    const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" })
     
     const promptGenerationPrompt = `Create a YouTube thumbnail image (16:9 aspect ratio) based on the following information:
 

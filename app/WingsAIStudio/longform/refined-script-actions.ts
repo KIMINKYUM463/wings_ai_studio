@@ -1,5 +1,7 @@
 "use server"
 
+import { fetchGemini } from "@/lib/gemini-fetch"
+
 /**
  * 두 텍스트 간의 유사도를 계산하는 함수
  * 단어 기반 Jaccard similarity를 사용하여 0과 1 사이의 값을 반환합니다.
@@ -49,7 +51,7 @@ function calculateTextSimilarity(text1: string, text2: string): number {
 /**
  * 정교한 대본 생성 함수 (Gemini 2.5 Flash 사용)
  * 초안을 바탕으로 매우 정교하고 완성도 높은 최종 대본을 생성합니다.
- * Gemini API를 사용하여 gemini-2.5-flash 모델로 생성합니다. (속도 최적화)
+ * Gemini API를 사용하여 Flash 모델로 생성합니다. (속도 최적화)
  */
 export async function generateRefinedScript(
   scriptPlan: string,
@@ -854,8 +856,8 @@ ${currentScriptPlan}
             await new Promise((resolve) => setTimeout(resolve, delay))
           }
       
-      const fullResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      const fullResponse = await fetchGemini(
+        geminiKey,
         {
           method: "POST",
           headers: {
@@ -1457,8 +1459,8 @@ ${scriptPlan}
             await new Promise((resolve) => setTimeout(resolve, delay))
           }
       
-      const baseResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      const baseResponse = await fetchGemini(
+        geminiKey,
         {
           method: "POST",
           headers: {
@@ -1989,8 +1991,8 @@ ${scriptPlan}
             await new Promise((resolve) => setTimeout(resolve, delay))
           }
       
-      const climaxResponse = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+      const climaxResponse = await fetchGemini(
+            geminiKey,
         {
           method: "POST",
           headers: {
@@ -2214,8 +2216,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const thirdPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const thirdPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -2428,8 +2430,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const thirdPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const thirdPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -2631,8 +2633,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const fourthPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const fourthPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -2853,8 +2855,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const thirdPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const thirdPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -3055,8 +3057,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const fourthPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const fourthPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -3258,8 +3260,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const fifthPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const fifthPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -3486,8 +3488,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const thirdPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const thirdPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -3688,8 +3690,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const fourthPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const fourthPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -3890,8 +3892,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const fifthPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const fifthPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -4093,8 +4095,8 @@ ${scriptPlan}
               await new Promise((resolve) => setTimeout(resolve, delay))
             }
 
-            const sixthPartResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const sixthPartResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -4314,8 +4316,8 @@ ${scriptPlan}
         
         console.log(`[v0] 3회차 대본 생성 시작 (3/${totalParts} 진행 중, 9:00~13:30, 목표: 2,000~2,300자)`)
         
-        const thirdPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const thirdPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4406,8 +4408,8 @@ ${scriptPlan}
         
         console.log(`[v0] 4회차 대본 생성 시작 (4/${totalParts} 진행 중, 13:30~18:00, 목표: 2,000~2,300자)`)
         
-        const fourthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const fourthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4498,8 +4500,8 @@ ${scriptPlan}
         
         console.log(`[v0] 5회차 대본 생성 시작 (5/${totalParts} 진행 중, 18:00~22:30, 목표: 2,000~2,300자)`)
         
-        const fifthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const fifthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4590,8 +4592,8 @@ ${scriptPlan}
         
         console.log(`[v0] 6회차 대본 생성 시작 (6/${totalParts} 진행 중, 22:30~27:00, 목표: 2,000~2,300자)`)
         
-        const sixthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const sixthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4683,8 +4685,8 @@ ${scriptPlan}
         
         console.log(`[v0] 7회차 대본 생성 시작 (7/${totalParts} 진행 중, 27:00~35:00, 목표: 2,200~2,500자)`)
         
-        const seventhPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const seventhPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4815,8 +4817,8 @@ ${scriptPlan}
         
         console.log(`[v0] 3회차 대본 생성 시작 (3/${totalParts} 진행 중, 9:00~13:30, 목표: 2,000~2,300자)`)
         
-        const thirdPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const thirdPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4907,8 +4909,8 @@ ${scriptPlan}
         
         console.log(`[v0] 4회차 대본 생성 시작 (4/${totalParts} 진행 중, 13:30~18:00, 목표: 2,000~2,300자)`)
         
-        const fourthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const fourthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -4999,8 +5001,8 @@ ${scriptPlan}
         
         console.log(`[v0] 5회차 대본 생성 시작 (5/${totalParts} 진행 중, 18:00~22:30, 목표: 2,000~2,300자)`)
         
-        const fifthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const fifthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -5091,8 +5093,8 @@ ${scriptPlan}
         
         console.log(`[v0] 6회차 대본 생성 시작 (6/${totalParts} 진행 중, 22:30~27:00, 목표: 2,000~2,300자)`)
         
-        const sixthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const sixthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -5183,8 +5185,8 @@ ${scriptPlan}
         
         console.log(`[v0] 7회차 대본 생성 시작 (7/${totalParts} 진행 중, 27:00~31:30, 목표: 2,000~2,300자)`)
         
-        const seventhPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const seventhPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -5276,8 +5278,8 @@ ${scriptPlan}
         
         console.log(`[v0] 8회차 대본 생성 시작 (8/${totalParts} 진행 중, 31:30~40:00, 목표: 2,300~2,600자)`)
         
-        const eighthPartResponse = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+        const eighthPartResponse = await fetchGemini(
+          geminiKey,
           {
             method: "POST",
             headers: {
@@ -5541,8 +5543,8 @@ ${lastContentSentences}
 [추가 작성할 내용]:
 (위 대본의 마지막 문장 이후에 자연스럽게 이어지는 완전히 새로운 내용을 ${additionalTarget}자 이상 작성하세요. 기존 내용을 반복하거나 중복하지 마세요.)`
             
-            const retryResponse = await fetch(
-              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+            const retryResponse = await fetchGemini(
+              geminiKey,
               {
                 method: "POST",
                 headers: {
@@ -5887,8 +5889,8 @@ ${partInfo.startTime}~${partInfo.endTime} 구간 대본 작성. ${partInfo.minCh
         await new Promise((resolve) => setTimeout(resolve, delay))
       }
 
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+      const response = await fetchGemini(
+        GEMINI_API_KEY,
         {
           method: "POST",
           headers: {
@@ -6899,8 +6901,8 @@ ${script}`
       const timeoutId = setTimeout(() => controller.abort(), 60000)
       
       try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent?key=${GEMINI_API_KEY}`,
+        const response = await fetchGemini(
+          GEMINI_API_KEY,
           {
             method: "POST",
             headers: {

@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from "next/server"
+import { fetchGemini } from "@/lib/gemini-fetch"
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json()
-    const { model, contents, generationConfig, apiKey } = body
+    // 모델은 fetchGemini 가 고름
+    const { contents, generationConfig, apiKey } = body
 
-    if (!model || !contents) {
+    if (!contents) {
       return NextResponse.json(
-        { error: "model과 contents는 필수입니다." },
+        { error: "contents는 필수입니다." },
         { status: 400 }
       )
     }
@@ -22,8 +24,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${GEMINI_API_KEY}`,
+    const response = await fetchGemini(
+      GEMINI_API_KEY,
       {
         method: "POST",
         headers: {

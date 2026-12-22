@@ -1,5 +1,7 @@
 "use server"
 
+import { fetchGemini } from "@/lib/gemini-fetch"
+
 const thumbnailCache = new Map<string, string>()
 
 /**
@@ -1526,8 +1528,8 @@ ${customContentTypeDescription}
           }
 
           // Gemini API 호출
-          const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+          const response = await fetchGemini(
+            geminiKey,
             {
               method: "POST",
               headers: {
@@ -5700,8 +5702,8 @@ ${scriptToUse}
 ✅ 같은 의미라도 완전히 다른 단어, 다른 문장 구조로 작성
 ✅ 대본 내용만 작성하세요. 제목이나 구조적 단어는 사용하지 마세요.`
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+    const response = await fetchGemini(
+      GEMINI_API_KEY,
       {
         method: "POST",
         headers: {
@@ -5831,8 +5833,8 @@ ${scriptToUse}
 - 원본의 문장 구조, 어순을 절대 모방하지 마세요
 - 모든 문장을 완전히 새로운 표현으로 작성하세요`
 
-          const retryResponse = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`,
+          const retryResponse = await fetchGemini(
+            GEMINI_API_KEY,
             {
               method: "POST",
               headers: {

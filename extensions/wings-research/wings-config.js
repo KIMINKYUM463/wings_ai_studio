@@ -13,7 +13,7 @@ const WINGS_DEFAULT_SETTINGS = {
   openaiBaseUrl: "https://api.openai.com/v1",
   openaiModel: "gpt-4o-mini",
   geminiApiKey: "",
-  geminiModel: "gemini-2.5-flash",
+  geminiModel: "gemini-3.6-flash",
   replicateApiToken: "",
   coupangAccessKey: "",
   coupangSecretKey: "",
@@ -23,7 +23,10 @@ const WINGS_DEFAULT_SETTINGS = {
 
 async function wingsGetSettings() {
   const bag = await chrome.storage.local.get(WINGS_SETTINGS_KEY);
-  return { ...WINGS_DEFAULT_SETTINGS, ...(bag[WINGS_SETTINGS_KEY] || {}) };
+  const settings = { ...WINGS_DEFAULT_SETTINGS, ...(bag[WINGS_SETTINGS_KEY] || {}) };
+  // 예전에 저장된 2.5 이하 모델은 구글이 새 계정에서 막음
+  if (/^gemini-[12]\./.test(settings.geminiModel)) settings.geminiModel = WINGS_DEFAULT_SETTINGS.geminiModel;
+  return settings;
 }
 
 async function wingsSetSettings(partial) {

@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
 
     // Gemini AI 초기화
     const genAI = new GoogleGenerativeAI(geminiApiKey)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" })
+    const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" })
 
     // 동영상 데이터를 JSON 형태로 정리
     const videosData = videos.map((video: any) => ({

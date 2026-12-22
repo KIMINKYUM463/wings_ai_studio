@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 
 export const dynamic = 'force-dynamic'
+/** Gemini 를 차례로 다섯 번 부름 */
+export const maxDuration = 300
 
 /**
  * 대본 각색 API
@@ -35,7 +37,7 @@ export async function POST(request: NextRequest) {
 
     // Gemini AI 초기화
     const genAI = new GoogleGenerativeAI(geminiApiKey)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" })
+    const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" })
 
     // Step 1: 원본 대본 정리 및 교정
     console.log("[Script Adaptation] Step 1: 원본 대본 정리 및 교정 시작")

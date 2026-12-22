@@ -93,7 +93,7 @@ async function wingsOpenAIChat({ system, user, temperature = 0.7 }) {
 async function wingsGeminiChat({ system, user, temperature = 0.3 }) {
   const settings = await wingsGetSettings();
   const apiKey = wingsRequireGemini(settings);
-  const model = String(settings.geminiModel || "gemini-2.5-flash").trim() || "gemini-2.5-flash";
+  const model = String(settings.geminiModel || "gemini-3.6-flash").trim() || "gemini-3.6-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -156,7 +156,7 @@ const WingsServices = {
       hasCoupang: Boolean(String(s.coupangAccessKey || "").trim() && String(s.coupangSecretKey || "").trim()),
       hasReplicate: Boolean(String(s.replicateApiToken || "").trim()),
       model: s.openaiModel || "gpt-4o-mini",
-      geminiModel: s.geminiModel || "gemini-2.5-flash",
+      geminiModel: s.geminiModel || "gemini-3.6-flash",
     };
   },
 
@@ -362,7 +362,7 @@ const WingsServices = {
       return {
         success: true,
         analysis,
-        model: (await wingsGetSettings()).geminiModel || "gemini-2.5-flash",
+        model: (await wingsGetSettings()).geminiModel || "gemini-3.6-flash",
         mode: "wings_local_gemini",
       };
     } catch (e) {

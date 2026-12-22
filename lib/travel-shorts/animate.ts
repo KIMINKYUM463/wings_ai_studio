@@ -1,6 +1,6 @@
 /** 여행 사진 → 몇 초짜리 움직이는 클립 (Replicate P-Video 2, 브라우저 전용) */
 
-import { generateVideoWithSeedance } from "@/app/WingsAIStudioShotForm/ai-shopping/actions"
+import { checkTravelClip, startTravelClip, type TravelClipOrder } from "@/app/WingsAIStudioShotForm/travel-shopping/clip-actions"
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
 import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt"
@@ -14,6 +14,31 @@ export const REPLICATE_KEY_MISSING = "Replicate API 키가 없습니다. 숏폼 
 const MIN_CLIP_SEC = 5
 const MAX_CLIP_SEC = 10
 const CONCURRENCY = 3
+const MAX_WAIT_MS = 10 * 60_000
+/** 결제 수단이 없는 Replicate 계정은 1분에 6번까지만 받음 */
+const BUSY_WAIT_MS = 12_000
+const BUSY_TRIES = 6
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+/** 주문하고 완성될 때까지 기다려 영상 주소를 돌려줌 */
+async function makeClip(order: TravelClipOrder, key: string): Promise<string> {
+  let started = await startTravelClip(order, key)
+  for (let i = 1; started.busy && i < BUSY_TRIES; i++) {
+    await sleep(BUSY_WAIT_MS)
+    started = await startTravelClip(order, key)
+  }
+  if (!started.id) throw new Error(started.error || "영상을 만들지 못했어요.")
+  const until = Date.now() + MAX_WAIT_MS
+  while (Date.now() < until) {
+    await sleep(3000)
+    // 잠깐 끊긴 것이면 이미 주문한 영상이라 계속 기다림
+    const { url, error } = await checkTravelClip(started.id, key).catch(() => ({ url: undefined, error: undefined }))
+    if (error) throw new Error(error)
+    if (url) return url
+  }
+  throw new Error("영상이 너무 오래 걸려요. Replicate 기록을 확인한 뒤 다시 눌러 주세요.")
+}
 
 export function shotformReplicateKey(): string {
   if (typeof window === "undefined") return ""
@@ -92,11 +117,28 @@ export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, p
   const sec = clipSecondsFor(sceneSec)
   const plan = await planTravelClip(photo)
   const [first, last] = await shotFrames(photo, plan, hd)
-  const url = await generateVideoWithSeedance(first, clipPrompt(photo, people, extra, plan, isCalmClip(photo)), sec, key, "p-video-2", "", isAnchored(plan.shot) ? last : undefined, hd ? "1080p" : "720p")
+  const url = await makeClip(
+    {
+      image: first,
+      lastImage: isAnchored(plan.shot) ? last : undefined,
+      prompt: clipPrompt(photo, people, extra, plan, isCalmClip(photo)),
+      seconds: sec,
+      hd,
+    },
+    key
+  )
   // Replicate 결과 URL은 1시간 뒤 만료 → 받아서 프로젝트(IndexedDB)에 보관
-  const res = await fetch(url)
-  if (!res.ok) throw new Error(`생성된 영상을 받지 못했습니다. (${res.status})`)
-  return res.blob()
+  // 이미 결제한 영상이라 잠깐 끊겨도 버리지 않고 다시 받음
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`생성된 영상을 받지 못했습니다. (${res.status})`)
+      return await res.blob()
+    } catch (e) {
+      if (i === 3) throw e
+      await sleep(2000)
+    }
+  }
 }
 
 /** 어색하면 이유, 괜찮으면 빈 문자열. 영상은 그대로 쓰고 이유만 사진 칸에 알려 줌 */

@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
 
     // Gemini AI 초기화
     const genAI = new GoogleGenerativeAI(geminiApiKey)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" })
+    const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" })
 
     // 채널별로 그룹화
     const channelMap = new Map<string, any[]>()

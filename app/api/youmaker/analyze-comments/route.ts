@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
 
     // 2. Gemini AI로 댓글 감정 분석
     const genAI = new GoogleGenerativeAI(geminiApiKey)
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" })
+    const model = genAI.getGenerativeModel({ model: "gemini-3.6-flash" })
 
     const commentsText = allComments.slice(0, 50).join("\n---\n") // 최대 50개 댓글만 분석
 

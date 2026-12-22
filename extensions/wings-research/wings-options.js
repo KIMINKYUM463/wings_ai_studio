@@ -16,7 +16,7 @@ const DEFAULTS = {
   openaiBaseUrl: "https://api.openai.com/v1",
   openaiModel: "gpt-4o-mini",
   geminiApiKey: "",
-  geminiModel: "gemini-2.5-flash",
+  geminiModel: "gemini-3.6-flash",
   replicateApiToken: "",
   coupangAccessKey: "",
   coupangSecretKey: "",
