@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { frameUrl, mediaUrl, patchProject, startStage, useBufferedVideoUrl } from '@/lib/wings-shopping-v2/client';
 import type { Beat, Clip } from '@/lib/wings-shopping-v2/types';
 import ClipModal from './ClipModal';
+import ClipPickerModal from './ClipPickerModal';
 import { shotformVmakeApiKey, shotformVmakeSecretAccessKey } from '@/lib/shotform-vmake-subtitle-removal';
 import { JobLine } from './ui';
 import { ROLE_LABEL } from './SsulPanel';
@@ -388,7 +389,11 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
   const [changed, setChanged] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [zoomClip, setZoomClip] = useState<Clip | null>(null);
+  // 크게 보기·장면 바꾸기 창을 연 문장
+  const [sceneModal, setSceneModal] = useState<{ beatId: string; view: 'zoom' | 'pick' } | null>(null);
+  const modalIndex = sceneModal ? beats.findIndex((b) => b.id === sceneModal.beatId) : -1;
+  const modalBeat = beats[modalIndex];
+  const modalClip = modalBeat?.clipId ? clipById.get(modalBeat.clipId) : undefined;
   const clips = useMemo(() => project.clips.filter((c) => !c.excluded), [project.clips]);
   const listen = useRef<HTMLAudioElement | null>(null);
 
@@ -400,7 +405,8 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
       setProject(await patchProject(project.id, { beats: toPatch(beats.map((x, j) => (j === i ? { ...x, ...patch } : x))) }));
       // 장면만 바꾼 문장은 음성을 다시 만들 필요가 없다
       if (patch.text !== undefined) setChanged((s) => new Set(s).add(b.id));
-      setDrafts(({ [b.id]: _, ...rest }) => rest);
+      // 장면만 바꿀 때는 아직 저장하지 않은 문장 수정을 그대로 둔다
+      if (patch.text !== undefined) setDrafts(({ [b.id]: _, ...rest }) => rest);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -410,6 +416,10 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
   function pickScene(i: number, clipId: string | null) {
     if (clipId) markScenePicked(project.id, beats[i].id);
     void saveBeat(i, { clipId });
+  }
+  function openScene(i: number, view: 'zoom' | 'pick') {
+    setPlaying(false);
+    setSceneModal({ beatId: beats[i].id, view });
   }
   async function remakeVoice() {
     await startStage(project.id, 'tts').catch(() => undefined);
@@ -585,8 +595,13 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
                             {clip && <img src={frameUrl(project.id, clip.id)} alt="" className="h-full w-full object-cover" />}
                           </div>
                           {clip && (
-                            <button className="text-[11px] text-amber hover:underline" onClick={(e) => { e.stopPropagation(); setZoomClip(clip); }}>크게 보기</button>
+                            <button className="text-[11px] text-amber hover:underline" onClick={(e) => { e.stopPropagation(); openScene(i, 'zoom'); }}>크게 보기</button>
                           )}
+                          <button type="button" className="rounded-lg border border-amber bg-white py-1 text-[11px] font-bold text-amber transition hover:bg-amber/10 disabled:opacity-50"
+                            aria-label={`${i + 1}번 ${clip ? '장면 바꾸기' : '장면 고르기'}`} aria-haspopup="dialog" disabled={saving !== null || sceneFit?.running || !clips.length}
+                            onClick={(e) => { e.stopPropagation(); openScene(i, 'pick'); }}>
+                            {saving === b.id ? '저장 중...' : clip ? '장면 바꾸기' : '장면 고르기'}
+                          </button>
                         </div>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -669,7 +684,14 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
         )}
       </Timeline>
 
-      {zoomClip && <ClipModal projectId={project.id} clip={zoomClip} file={fileOf(zoomClip)} onClose={() => setZoomClip(null)} />}
+      {sceneModal?.view === 'zoom' && modalClip && (
+        <ClipModal projectId={project.id} clip={modalClip} file={fileOf(modalClip)} onClose={() => setSceneModal(null)}
+          onChange={saving !== null || sceneFit?.running || !clips.length ? undefined : () => setSceneModal({ ...sceneModal, view: 'pick' })} />
+      )}
+      {sceneModal?.view === 'pick' && modalBeat && (
+        <ClipPickerModal projectId={project.id} beatId={modalBeat.id} clips={clips} sources={project.sources} value={modalClip?.id} sentence={modalBeat.text} need={modalBeat.tts?.duration}
+          onPick={(id) => { if (id !== modalBeat.clipId) pickScene(modalIndex, id); }} onClose={() => setSceneModal(null)} />
+      )}
     </div>
   );
 }
