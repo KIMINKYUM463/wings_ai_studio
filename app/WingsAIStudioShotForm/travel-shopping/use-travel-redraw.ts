@@ -10,7 +10,7 @@ import type { TravelPhoto, TravelProject } from "@/lib/travel-shorts/types";
 import { checkTravelRedraw, startTravelRedraw } from "./redraw-actions";
 import { assertPhotoOpens, isPhotoFile } from "./travel-ui";
 
-const FLOW_URL = "https://labs.google/fx/tools/flow";
+const FLOW_URL = "https://flow.google.com/";
 const MAX_WAIT_MS = 5 * 60_000;
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
 
@@ -102,8 +102,8 @@ export function useTravelRedraw(
       const data = event.data;
       if (data?.source !== "wings-flow-helper") return;
       if (data.type === "hello") {
-        // 0.1 판은 그림을 돌려보내지 못함
-        hasExtension.current = parseFloat(data.version) >= 0.2;
+        // 0.2 판까지는 Flow 의 새 주소를 모름 → 직접 넣는 방법으로
+        hasExtension.current = parseFloat(data.version) >= 0.3;
         return;
       }
       const job = jobs.current.get(data.jobId);

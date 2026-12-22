@@ -5,7 +5,7 @@ import type { Project } from '@/lib/wings-shopping-v2/types';
 import { Panel } from './ui';
 import { ROLE_LABEL } from './SsulPanel';
 
-const FLOW_URL = 'https://labs.google/fx/tools/flow';
+const FLOW_URL = 'https://flow.google.com/';
 
 export default function FlowPanel({ project, setProject }: { project: Project; setProject: (p: Project) => void }) {
   const [style, setStyle] = useState(project.flow?.style ?? '');

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "윙즈 Flow 도우미",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "윙즈 숏폼 사진·장면을 Google Flow에 넣고, 완성된 그림과 영상을 다시 윙즈로 보내는 사용자 보조 도구입니다.",
   "icons": {
     "16": "icons/icon16.png",
@@ -21,6 +21,7 @@
   },
   "permissions": ["sidePanel", "storage", "tabs", "unlimitedStorage"],
   "host_permissions": [
+    "https://flow.google.com/*",
     "https://labs.google/*",
     "http://localhost:3000/*",
     "https://wingsaistudio.com/*",
@@ -32,7 +33,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://labs.google/fx/*"],
+      "matches": ["https://flow.google.com/*", "https://labs.google/fx/*"],
       "js": ["content-flow.js"],
       "run_at": "document_idle"
     },

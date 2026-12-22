@@ -1,8 +1,9 @@
 // 윙즈 Flow 도우미 — 서비스 워커
 // 앱 탭 ↔ Flow 탭 사이 중계만 한다. 작업은 한 번에 하나(activeJob), 모두 사용자 클릭으로 시작된다.
 
-const FLOW_URL = "https://labs.google/fx/tools/flow"
-const FLOW_MATCH = "https://labs.google/fx/*"
+// 2026-12 에 Flow 가 flow.google.com 으로 옮겨짐. 예전 주소도 열려 있으면 그대로 씀 (sidepanel.js 와 같게)
+const FLOW_URL = "https://flow.google.com/"
+const FLOW_MATCH = ["https://flow.google.com/*", "https://labs.google/fx/*/flow*"]
 const MAX_LOGS = 60
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {})
@@ -16,7 +17,7 @@ async function log(text) {
 
 async function findFlowTab() {
   const tabs = await chrome.tabs.query({ url: FLOW_MATCH })
-  return tabs.find((t) => t.url && t.url.includes("/tools/flow")) || null
+  return tabs[0] || null
 }
 
 async function openOrFocusFlow() {
