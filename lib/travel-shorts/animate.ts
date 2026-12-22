@@ -3,8 +3,8 @@
 import { checkTravelClip, startTravelClip, type TravelClipOrder } from "@/app/WingsAIStudioShotForm/travel-shopping/clip-actions"
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
-import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt"
-import { calmEndCrop, fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type Crop } from "@/lib/travel-shorts/clip-shot"
+import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
+import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type ClipShot, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
 
@@ -86,22 +86,17 @@ export async function shotFrames(photo: TravelPhoto, plan: ClipPlan, hd = false)
     return [one, one]
   }
   const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
-  const end = isCalmClip(photo) ? calmEndCrop(from) : to
-  const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, end, hd)]
+  const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, to, hd)]
   bmp.close()
   return frames
 }
 
 /** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
-export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
-  // 새로 그린 그림은 통째로 첫 장면. 카메라는 끝 장면(calmEndCrop)까지 천천히 앞으로만
-  if (isCalmClip(photo)) {
-    const still: ClipPlan = { shot: "living", life: "" }
-    const [whole] = await shotFrames(photo, still)
-    const { keep } = await askClipScene(whole, photo, still.shot).catch(() => ({ keep: undefined }))
-    return { ...still, keep }
-  }
-  const auto = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
+/** @param lively 새로 그린 그림에 쓸 촬영 (livelyShots) */
+export async function planTravelClip(photo: TravelPhoto, lively?: ClipShot): Promise<ClipPlan> {
+  // 새로 그린 그림은 크고 선명해서 카메라를 크게 움직여도 됨. 촬영은 장면마다 다르게 정해 둔 것
+  const drawn = photo.original ? lively : undefined
+  const auto = drawn ? { shot: drawn, life: "" } : await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
   // 작은 사진은 자르지 않고 통째로 보내므로 카메라를 옮기지 않고 장면 안만 살아 움직이게. 사용자가 고른 촬영이 있으면 그대로 따름
   const bmp = await loadPhotoBitmap(photo.blob)
   const small = isSmallForClip(bmp.width, bmp.height)
@@ -112,17 +107,17 @@ export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
 }
 
 /** @param extra 검수에서 고른 고칠 점(영어) — 프롬프트 끝에 붙임 */
-export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false, extra = "", hd = false): Promise<Blob> {
+export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people = false, extra = "", hd = false, lively?: ClipShot): Promise<Blob> {
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
   const sec = clipSecondsFor(sceneSec)
-  const plan = await planTravelClip(photo)
+  const plan = await planTravelClip(photo, lively)
   const [first, last] = await shotFrames(photo, plan, hd)
   const url = await makeClip(
     {
       image: first,
-      lastImage: isAnchored(plan.shot) || isCalmClip(photo) ? last : undefined,
-      prompt: clipPrompt(photo, people, extra, plan, isCalmClip(photo)),
+      lastImage: isAnchored(plan.shot) ? last : undefined,
+      prompt: clipPrompt(photo, people, extra, plan),
       seconds: sec,
       hd,
     },
@@ -207,7 +202,9 @@ export async function animateTravelPhotos(
   onDone: (photoId: string, video: Blob, why: string) => void,
   people = false,
   extraById?: Map<string, string>,
-  hd = false
+  hd = false,
+  /** 새로 그린 그림마다 쓸 촬영 */
+  lively?: Map<string, ClipShot>
 ): Promise<{ done: number; failed: string[] }> {
   const queue = photos.filter((p) => !p.video)
   const failed: string[] = []
@@ -215,7 +212,7 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        const clip = await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id), hd)
+        const clip = await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById?.get(photo.id), hd, lively?.get(photo.id))
         onDone(photo.id, clip, await clipProblem(photo, clip))
         done += 1
       } catch (e) {

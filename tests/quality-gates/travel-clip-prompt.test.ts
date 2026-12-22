@@ -18,7 +18,7 @@ test("every camera move really travels and stays inside the photo", () => {
     for (const focus of [0, 0.5, 1])
       for (const shot of Object.keys(CLIP_SHOTS) as ClipShot[]) {
         const [a, b] = shotCrops(shot, W, H, focus)
-        if (shot === "living" || shot === "orbit") continue // 첫 장면만 보냄 (AI 가 움직임)
+        if (shot === "living") continue // 첫 장면만 보냄 (AI 가 움직임)
         for (const c of [a, b]) {
           assert.ok(c.x >= -0.01 && c.y >= -0.01 && c.x + c.w <= W + 0.01 && c.y + c.h <= H + 0.01, `${shot} ${W} ${focus}`)
           assert.ok(Math.abs(c.w / c.h - 9 / 16) < 0.001)
@@ -78,11 +78,12 @@ test("small Coupang photos are sent whole instead of a stretched strip", async (
   assert.equal(isSmallForClip(1724, 1149), false)
 })
 
-test("a redrawn picture ends on a slightly closer view of its own centre, so the camera cannot turn away", async () => {
-  const { calmEndCrop } = await import("../../lib/travel-shorts/clip-shot.ts")
-  const [first] = shotCrops("living", 1536, 2752)
-  const end = calmEndCrop(first)
-  assert.ok(end.w < first.w && end.w > first.w * 0.8)
-  assert.ok(Math.abs(end.w / end.h - 9 / 16) < 0.001)
-  assert.ok(Math.abs(end.x + end.w / 2 - (first.x + first.w / 2)) < 0.01 && Math.abs(end.y + end.h / 2 - (first.y + first.h / 2)) < 0.01)
+test("redrawn pictures get a different camera move than the one before, all pinned to an end frame", async () => {
+  const { isAnchored, livelyShots } = await import("../../lib/travel-shorts/clip-shot.ts")
+  const roles = ["hero", "hero", "water", "water", "room", "room", "food"] as const
+  const shots = [...livelyShots(roles.map((role, i) => ({ id: String(i), role }))).values()]
+  assert.equal(shots.length, roles.length)
+  shots.forEach((s, i) => assert.ok(s !== shots[i - 1] && isAnchored(s), shots.join(" ")))
+  assert.ok(new Set(shots).size >= 4)
+  assert.equal(livelyShots([{ id: "a", role: "hero", userShot: "orbit" }]).get("a"), "orbit")
 })

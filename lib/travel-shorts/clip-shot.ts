@@ -34,8 +34,32 @@ export type ClipShot = keyof typeof CLIP_SHOTS
 /** focus = 벌어지는 일의 가로 위치(0~1). 화면 밖의 일을 쓰면 AI 가 카메라를 돌려 건물과 간판을 지어냄 (12-14 모닥불) */
 export type ClipPlan = { shot: ClipShot; life: string; focus?: number; keep?: string }
 
-/** 끝 장면까지 사진으로 묶는 촬영. 묶으면 김·물이 사진 상태로 되돌아가야 해서 살아 있는 장면에는 쓰지 않음 */
-export const isAnchored = (shot: ClipShot) => shot === "slide-left" || shot === "slide-right" || shot === "pull-back" || shot === "drone-rise" || shot === "tilt-down"
+/** 끝 장면까지 사진으로 묶음. 카메라가 움직이는데 안 묶으면 옆으로 돌아 없는 건물을 지어냄 (12-22 시험) */
+export const isAnchored = (shot: ClipShot) => shot !== "living"
+
+/** 새로 그린 그림에 쓸 촬영 후보 (앞이 먼저) */
+const LIVELY: Record<TravelPhoto["role"], ClipShot[]> = {
+  hero: ["drone-rise", "slide-right", "push-in", "pull-back"],
+  water: ["slide-right", "push-in", "drone-rise", "pull-back"],
+  around: ["push-in", "slide-left", "drone-rise", "pull-back"],
+  room: ["pull-back", "slide-right", "push-in", "slide-left"],
+  unique: ["pull-back", "slide-left", "push-in", "drone-rise"],
+  food: ["slide-left", "push-in", "pull-back", "slide-right"],
+}
+/** 새로 그린 그림마다 촬영을 고름. 덜 쓴 것을 먼저, 바로 앞 사진과는 다르게 */
+export function livelyShots(photos: Pick<TravelPhoto, "id" | "role" | "userShot">[]): Map<string, ClipShot> {
+  const used = new Map<ClipShot, number>()
+  const out = new Map<string, ClipShot>()
+  let before: ClipShot | undefined
+  for (const { id, role, userShot } of photos) {
+    const list = LIVELY[role] ?? LIVELY.hero
+    const shot = userShot ?? list.filter((s) => s !== before).sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0))[0]!
+    used.set(shot, (used.get(shot) ?? 0) + 1)
+    out.set(id, shot)
+    before = shot
+  }
+  return out
+}
 
 const BY_ROLE: Record<TravelPhoto["role"], ClipShot> = {
   water: "living",
@@ -92,15 +116,6 @@ export function parseClipScene(raw: unknown): Pick<ClipPlan, "life" | "keep"> {
 
 export type Crop = { x: number; y: number; w: number; h: number }
 
-/** 새로 그린 그림의 끝 장면 크기. 첫 장면의 한가운데라 카메라가 옆으로 돌아 없는 건물을 지어낼 수 없음 */
-const CALM_CLOSE = 0.88
-/** 첫 장면 한가운데를 조금 좁힌 자리 */
-export function calmEndCrop(first: Crop): Crop {
-  const w = first.w * CALM_CLOSE
-  const h = first.h * CALM_CLOSE
-  return { x: first.x + (first.w - w) / 2, y: first.y + (first.h - h) / 2, w, h }
-}
-
 /** 다가가거나 물러날 때 가까운 쪽 크기. 더 좁히면 확대돼 흐려짐 */
 const CLOSE = 0.72
 /** AI 에 보내는 첫 장면 높이 (720×1280) */
@@ -129,16 +144,16 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
   // 단, 다가가는 움직임이 티가 나도록 0.79 보다 넓히지는 않음
   const close = Math.min(0.79, Math.max(CLOSE, least))
   const wide = at(1, cx, H / 2)
-  if (shot === "living" || shot === "orbit") return [wide, wide]
+  if (shot === "living") return [wide, wide]
   if (shot === "tilt-down") return [at(close, cx, 0), at(close, cx, H)]
-  if (shot === "slide-left" || shot === "slide-right") {
+  if (shot === "slide-left" || shot === "slide-right" || shot === "orbit") {
     // 세로 사진처럼 옆 여유가 없으면 조금 좁혀서라도 옆으로 움직임
     const scale = W - wide.w >= wide.w * 0.4 ? 1 : Math.min(0.9, Math.max(0.78, least))
     const one = at(scale, cx, H / 2)
     const travel = Math.min(W - one.w, one.w * 0.55)
     const left = Math.min(W - one.w - travel, Math.max(0, cx - one.w / 2 - travel / 2))
     const pair: [Crop, Crop] = [{ ...one, x: left }, { ...one, x: left + travel }]
-    return shot === "slide-right" ? pair : [pair[1], pair[0]]
+    return shot === "slide-left" ? [pair[1], pair[0]] : pair
   }
   if (shot === "drone-rise") return [at(close, cx, H), wide]
   const near = at(close, cx, H * 0.55)

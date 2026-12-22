@@ -24,13 +24,13 @@ const LIFE: Record<PromptTypeId, string> = {
 /** 예전에 저장된 "slow push-in to the bed" 같은 카메라 지시는 쓰지 않음 */
 const CAMERA_WORDS = /\b(push-?in|pull-?back|pan|tilt|truck|orbit|rise up|camera|locked-off|zoom|dolly)\b/i
 
-/** 새로 그린 그림용: 빠르거나 많이 움직이면 화면이 뭉개지고 없던 물건이 생김 */
+/** 새로 그린 그림을 Flow 로 보낼 때(끝 장면을 못 묶음): 빠르거나 많이 움직이면 화면이 뭉개지고 없던 물건이 생김 */
 const CALM = [
   "The camera glides straight forward extremely slowly at one constant speed, in one single direction; it never turns, slides sideways, shakes, speeds up or stops. The view only gets slightly closer, so nothing outside the edges of the first frame ever comes into view.",
   "Only what naturally moves in this picture (water surface, steam, leaves, curtains, flames, clouds) moves, slowly and only a little.",
 ]
 
-/** 새로 그린 그림은 천천히. 단, 사용자가 촬영을 직접 골랐으면 그것을 따름 */
+/** Flow 로 보내는 새로 그린 그림은 천천히. 단, 사용자가 촬영을 직접 골랐으면 그것을 따름 */
 export const isCalmClip = (photo: Pick<TravelPhoto, "original" | "userShot">) => Boolean(photo.original) && !photo.userShot
 
 /** @param guests 사람 등장 연출. @param fix 검수에서 고른 고칠 점(영어). @param calm 천천히 한 방향으로만 */

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { translateReviewNote } from "@/lib/travel-shorts/ai-client";
 import { REPLICATE_KEY_MISSING, animateTravelPhotos, shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import { estimateTravelTimeline } from "@/lib/travel-shorts/render";
+import { livelyShots } from "@/lib/travel-shorts/clip-shot";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { patchTravelPhoto } from "@/lib/travel-shorts/scene-edit";
 import { loadTravelProject, saveTravelProject } from "@/lib/travel-shorts/store";
@@ -89,6 +90,7 @@ export function useTravelClips(
         Boolean(project.animatePeople),
         extraById,
         Boolean(project.clip1080),
+        livelyShots(project.photos),
       );
       if (failed.length) setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
     } catch (e) {
