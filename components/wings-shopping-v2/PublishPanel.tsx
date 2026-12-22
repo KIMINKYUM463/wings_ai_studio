@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, mediaUrl, patchProject } from '@/lib/wings-shopping-v2/client';
-import { AFFILIATES, onScreenText, type Affiliate } from '@/lib/wings-shopping-v2/publish/disclosure';
+import { AFFILIATES, affiliateOf, onScreenText, screenAffiliate } from '@/lib/wings-shopping-v2/publish/disclosure';
 import type { Project } from '@/lib/wings-shopping-v2/types';
 import { Panel } from './ui';
 
@@ -22,8 +22,8 @@ function CopyBox({ label, text }: { label: string; text: string }) {
 
 /** 업로드 문구 + 광고·AI 표기 */
 export default function PublishPanel({ project, setProject }: { project: Project; setProject: (p: Project) => void }) {
-  const pub = project.publish ?? { affiliate: 'none' };
-  const aff = pub.affiliate as Affiliate;
+  const pub = project.publish ?? { affiliate: affiliateOf(project) };
+  const aff = affiliateOf(project);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const save = async (patch: Record<string, unknown>) => setProject(await patchProject(project.id, { publish: patch }));
@@ -45,7 +45,7 @@ export default function PublishPanel({ project, setProject }: { project: Project
       actions={<button className="btn btn-primary" disabled={busy || !project.script?.beats.length} onClick={make}>{busy ? '쓰는 중...' : pack ? '다시 쓰기' : '업로드 문구 만들기'}</button>}>
       <div className="flex flex-col gap-3 text-sm">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="w-20 text-muted">광고·제휴</span>
+          <span className="w-20 text-muted">광고 종류</span>
           <select className="field !w-auto" value={aff} onChange={(e) => save({ affiliate: e.target.value })}>
             {AFFILIATES.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </select>
@@ -55,18 +55,11 @@ export default function PublishPanel({ project, setProject }: { project: Project
           <input className="field min-w-[260px] flex-1" placeholder="https://link.coupang.com/... (비우면 '프로필 링크'로 안내)" defaultValue={pub.link ?? ''}
             onBlur={(e) => e.target.value !== (pub.link ?? '') && save({ link: e.target.value })} />
         </div>
-        {aff !== 'none' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="w-20 text-muted">화면 문구</span>
-            <input className="field min-w-[260px] flex-1" placeholder={onScreenText(aff)} defaultValue={pub.bannerText ?? ''}
-              onBlur={(e) => e.target.value !== (pub.bannerText ?? '') && save({ bannerText: e.target.value })} />
-          </div>
-        )}
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={pub.onScreen !== false} onChange={(e) => save({ onScreen: e.target.checked })} />
-          <span>영상에 표기 넣기</span>
-          <span className="text-muted">첫 3초 하단 배너 + 내내 오른쪽 위 [광고] 표시, AI 영상(Flow·Veo) 장면이 있으면 &apos;AI 생성 영상 포함&apos;</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="w-20 text-muted">초반 문구</span>
+          <input className="field min-w-[260px] flex-1" placeholder={onScreenText(screenAffiliate(project))} defaultValue={pub.bannerText ?? ''}
+            onBlur={(e) => e.target.value !== (pub.bannerText ?? '') && save({ bannerText: e.target.value })} />
+        </div>
         <p className="text-xs text-muted">공정위 추천·보증 심사지침: 대가를 받은 홍보는 제목이나 첫 부분에 표시해야 합니다. 제목 앞 [광고], 설명·캡션·고정댓글 첫 줄 문구가 자동으로 들어갑니다. (법률 자문이 아닌 보수적 기본값)</p>
         {error && <p className="text-danger">{error}</p>}
         {pack && (

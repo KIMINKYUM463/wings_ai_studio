@@ -201,8 +201,12 @@ export type PublishSettings = {
   link?: string;
   /** 화면 광고 표기 문구 (비우면 기본 문구) */
   bannerText?: string;
-  /** 화면에 광고·AI 표기 넣기 (기본 켜짐) */
+  /** 영상 내내 오른쪽 위 [광고]·AI 표기 넣기 (기본 켜짐) */
   onScreen?: boolean;
+  /** 첫 3초 광고·제휴 안내 배너 넣기 (정하지 않았으면 onScreen 을 따른다) */
+  showBanner?: boolean;
+  /** 후반 '상세 정보 · 구매 링크 확인' 배지 넣기 (기본 켜짐) */
+  showCta?: boolean;
   pack?: UploadPack;
 };
 

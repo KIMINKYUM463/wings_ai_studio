@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { Project, UploadPack } from '../types';
-import { localDisclosure, type Affiliate } from './disclosure';
+import { affiliateOf, localDisclosure, type Affiliate } from './disclosure';
 
 /**
  * 플랫폼별 업로드 문구 (제목·설명·해시태그·고정댓글)
@@ -16,7 +16,7 @@ export const PackSchema = z.object({
 });
 
 export function packPrompt(p: Project): string {
-  const a = (p.publish?.affiliate ?? 'none') as Affiliate;
+  const a = affiliateOf(p);
   const beats = (p.script?.beats ?? []).map((b) => b.text.replace(/\n/g, ' ')).join(' / ');
   const lang = p.lang && p.lang !== 'ko' ? p.lang : 'ko';
   return `너는 쇼핑 숏폼 업로드 담당자다. 아래 영상의 업로드 문구를 플랫폼별로 써라. 언어: ${lang === 'ko' ? '한국어' : `${lang} (현지 시청자용 자연스러운 표현)`}.

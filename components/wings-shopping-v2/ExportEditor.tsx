@@ -14,6 +14,7 @@ import FxPanel from './FxPanel';
 import LocalizePanel from './LocalizePanel';
 import LangSwitch from './LangSwitch';
 import UploadTab from './UploadTab';
+import { overlayChoices } from '@/lib/wings-shopping-v2/publish/disclosure';
 import SaveTab from './SaveTab';
 import { ShortSceneBanner, ShortSceneNotice } from './ShortScene';
 import { markScenePicked } from './useSceneFit';
@@ -351,7 +352,8 @@ export default function ExportEditor({ project, setProject, refresh, thumbnailSl
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [beats, durs.join(',')]);
   const zoomWins = useMemo(() => (fx.motion && fx.motionPreset !== 'badge' ? punchZoomWindows(motionBeats) : []), [fx.motion, fx.motionPreset, motionBeats]);
-  const callouts = useMemo(() => (fx.motion ? motionCallouts(motionBeats, fx.motionPreset === 'clean', project.lang, project.mode === 'ssul' && project.ssul?.ctaType === '없음') : []), [fx.motion, fx.motionPreset, motionBeats, project.lang, project.mode, project.ssul?.ctaType]);
+  const showCta = overlayChoices(project).cta;
+  const callouts = useMemo(() => motionCallouts(motionBeats, !fx.motion || fx.motionPreset === 'clean', project.lang, !showCta), [fx.motion, fx.motionPreset, motionBeats, project.lang, showCta]);
   // 전환 효과는 화면이 실제로 바뀌는 시각에 (렌더와 같은 규칙)
   const cutTimes = useMemo(() => (clean ? clean.switchTimes : switchTimesOf(parts)), [clean, parts]);
   const extras = useMemo(() => (fx.motion && fx.motionPreset === 'full' ? motionExtras(motionBeats, fx.seed, cutTimes) : null), [fx.motion, fx.motionPreset, fx.seed, motionBeats, cutTimes]);

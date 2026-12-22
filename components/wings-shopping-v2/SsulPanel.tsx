@@ -5,6 +5,9 @@ import type { Project, ReviewInfo, SsulSettings, TravelInfo } from '@/lib/wings-
 import { Panel } from './ui';
 import ScriptFormulaPicker from './ScriptFormulaPicker';
 
+/** 영상 끝 멘트 이름 (저장 값은 그대로) */
+const CTA_NAMES: Record<string, string> = { 없음: '따로 말하지 않기', 댓글키워드: '댓글 남겨 달라고 하기', 프로필링크: '프로필 링크 보라고 하기', 구매처안내: '어디서 사는지 알려주기', 궁금증유발: '궁금하게 끝내기' };
+
 export const ROLE_LABEL: Record<string, string> = {
   hook: '후킹', setup: '상황', conflict: '갈등', curiosity: '궁금증', product_intro: '상품 등장', feature: '기능', twist: '반전',
   reveal: '공개', proof: '증거', social_proof: '반응', usage: '사용', price: '가격', comparison: '비교', emotion: '감정', cta: '행동 유도', closing: '마무리',
@@ -164,9 +167,9 @@ export default function SsulPanel({ project, setProject, hideTemplates }: { proj
             {opts.tones.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.register})</option>)}
           </TileSelect>
         </SettingTile>
-        <SettingTile label="마무리" hint="영상 끝에서 시청자에게 할 말">
+        <SettingTile label="영상 끝 멘트" hint="대본 마지막에 시청자에게 하는 말">
           <TileSelect value={s.ctaType} onChange={(v) => save({ ctaType: v })}>
-            {opts.ctaTypes.map((x) => <option key={x} value={x}>{x}</option>)}
+            {opts.ctaTypes.map((x) => <option key={x} value={x}>{CTA_NAMES[x] ?? x}</option>)}
           </TileSelect>
         </SettingTile>
       </div>

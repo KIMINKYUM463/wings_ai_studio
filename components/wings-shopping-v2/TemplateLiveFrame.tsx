@@ -9,7 +9,7 @@ import { fxSettings } from '@/lib/wings-shopping-v2/audio/settings';
 import { applyVideoFit } from '@/lib/wings-shopping-v2/templates/video-fit';
 import { coverVariant } from '@/lib/wings-shopping-v2/templates/cover-variants';
 import { projectTemplateId } from '@/lib/wings-shopping-v2/templates/catalog';
-import { adLabel } from '@/lib/wings-shopping-v2/publish/disclosure';
+import { adLabel, overlayChoices, screenAffiliate } from '@/lib/wings-shopping-v2/publish/disclosure';
 
 type Layout = {
   video?: { x: number; y: number; w: number; h: number };
@@ -84,9 +84,9 @@ export function TemplateLiveFrame({ project, children, overlay, showPoster, post
             className="pointer-events-none absolute inset-0 h-full w-full object-cover" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
         )}
         {overlay}
-        {project.publish?.onScreen !== false && (
+        {overlayChoices(project).tag && (
           <span className="pointer-events-none absolute right-[3%] top-[2%] font-extrabold leading-none text-white [text-shadow:0_0_3px_#000,0_0_3px_#000,0_1px_0_#000]" style={{ fontSize: `${(40 / W) * 100}cqw` }}>
-            [{adLabel(project.publish?.affiliate ?? 'none', project.lang)}]
+            [{adLabel(screenAffiliate(project), project.lang)}]
           </span>
         )}
         {showPoster && (project.ssul?.introPoster || layout?.introPoster) && (

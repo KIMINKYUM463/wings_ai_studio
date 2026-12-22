@@ -184,8 +184,8 @@ export default function ScriptStep({ project, setProject, refresh, goNext, separ
             <input className="mt-1 w-full bg-transparent text-lg font-bold text-[var(--amber)] placeholder:text-muted focus:outline-none" value={head[1]} placeholder="둘째 줄 (강조)"
               onChange={(e) => { setHead([head[0], e.target.value]); setDirty(true); }} aria-label={ssul ? '상단 제목 2줄' : '상단 문구 2줄'} />
             {ssul && (
-              <input className="mt-3 w-full border-t border-line bg-transparent pt-3 text-sm text-text placeholder:text-muted focus:outline-none" value={comment} maxLength={60} placeholder="하단 코멘트 (레터박스형 템플릿에 표시)"
-                onChange={(e) => { setComment(e.target.value); setDirty(true); }} aria-label="하단 코멘트" />
+              <input className="mt-3 w-full border-t border-line bg-transparent pt-3 text-sm text-text placeholder:text-muted focus:outline-none" value={comment} maxLength={60} placeholder="한 줄 코멘트 (띠지형·손글씨 템플릿에만 표시)"
+                onChange={(e) => { setComment(e.target.value); setDirty(true); }} aria-label="한 줄 코멘트" />
             )}
           </div>
 

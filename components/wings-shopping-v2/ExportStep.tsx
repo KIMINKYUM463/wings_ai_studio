@@ -4,6 +4,7 @@ import { JobLine, Panel } from './ui';
 import ThumbnailPanel from './ThumbnailPanel';
 import FxPanel from './FxPanel';
 import AutoEditLauncher from './AutoEditLauncher';
+import OverlayToggles from './OverlayToggles';
 import PublishPanel from './PublishPanel';
 import LocalizePanel from './LocalizePanel';
 import type { StepProps } from './types';
@@ -54,6 +55,7 @@ function LegacyExport({ project, setProject, refresh, onOpenVersion }: StepProps
         )}
       </Panel>
       {project.script?.beats.length ? <ThumbnailPanel project={project} setProject={setProject} /> : null}
+      {project.script?.beats.length ? <OverlayToggles project={project} setProject={setProject} /> : null}
       {project.script?.beats.length ? <PublishPanel project={project} setProject={setProject} /> : null}
       {project.script?.beats.length ? <LocalizePanel project={project} onOpen={onOpenVersion} /> : null}
     </div>

@@ -13,7 +13,7 @@ export const FAMILIES: { id: TemplateFamily; name: string; description: string }
   { id: 'board', name: '게시판형', description: '컬러 헤더 + 굵은 제목 + 구분선, 자막은 영상 위 흰 영역' },
   { id: 'app', name: '앱 화면형', description: '앱 상단바(뒤로·로고·메뉴) + 제목 + 메타 줄' },
   { id: 'community', name: '커뮤니티 글형', description: '커뮤니티 게시글 화면처럼 좋아요 바·작성 정보' },
-  { id: 'letterbox', name: '블랙 레터박스형', description: '검정 배경 2줄 2색 제목 + 가운데 영상 + 하단 코멘트' },
+  { id: 'letterbox', name: '블랙 레터박스형', description: '검정 배경 2줄 2색 제목 + 가운데 영상' },
   { id: 'headline', name: '헤드라인형', description: '흰 배경 큰 2색 제목 또는 카드처럼 작은 영상' },
   { id: 'fullscreen', name: '풀스크린 자막형', description: '영상 전체 화면 + 자막' },
   { id: 'travel', name: '여행형', description: '위치 핀·가격표·특가 배지 등 여행 상품 정보 표시' },

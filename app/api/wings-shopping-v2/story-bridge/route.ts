@@ -292,6 +292,8 @@ export async function POST(req: Request) {
         link: brief.productUrl.trim(),
         bannerText: cur.publish?.bannerText,
         onScreen: cur.publish?.onScreen ?? true,
+        showBanner: cur.publish?.showBanner,
+        showCta: cur.publish?.showCta,
         pack: cur.publish?.pack,
       };
     }

@@ -6,7 +6,7 @@
 export type Affiliate = 'none' | 'coupang' | 'youtube' | 'naver' | 'sponsored' | 'other';
 
 export const AFFILIATES: { id: Affiliate; name: string }[] = [
-  { id: 'none', name: '광고·제휴 아님' },
+  { id: 'none', name: '업로드 글에 광고 문구 넣지 않기' },
   { id: 'coupang', name: '쿠팡 파트너스' },
   { id: 'youtube', name: '유튜브 쇼핑 제휴' },
   { id: 'naver', name: '네이버 쇼핑커넥트 등 제휴' },
@@ -64,22 +64,42 @@ function t2(sec: number): string {
   return `${Math.floor(cs / 360000)}:${p(Math.floor((cs % 360000) / 6000))}:${p(Math.floor((cs % 6000) / 100))}.${p(cs % 100)}`;
 }
 
+type OverlayProject = { publish?: { onScreen?: boolean; showBanner?: boolean; showCta?: boolean } };
+
+/** 광고·제휴 종류. 아직 고르지 않았으면 쿠팡 파트너스 (여행은 쿠팡이 아닐 수 있어 일반 제휴 문구) */
+export function affiliateOf(p: { mode?: string; publish?: { affiliate?: string } }): Affiliate {
+  return (AFFILIATES.find((a) => a.id === p.publish?.affiliate)?.id) ?? (p.mode === 'travel' ? 'other' : 'coupang');
+}
+
+/** 영상 화면 문구용 종류: 넣고 빼는 것은 버튼(overlayChoices)만 정한다. '넣지 않기'는 업로드 글에만 해당 */
+export function screenAffiliate(p: { mode?: string; publish?: { affiliate?: string } }): Affiliate {
+  const a = affiliateOf(p);
+  return a === 'none' ? affiliateOf({ mode: p.mode }) : a;
+}
+
+/** 화면에 넣을 안내 문구 (렌더·미리보기·설정 화면 공통). 셋 다 기본으로 넣고, 끈 것만 뺀다 */
+export function overlayChoices(p: OverlayProject): { banner: boolean; tag: boolean; cta: boolean } {
+  const tag = p.publish?.onScreen !== false;
+  return { banner: p.publish?.showBanner ?? tag, tag, cta: p.publish?.showCta !== false };
+}
+
 /**
- * ASS 이벤트 줄: 첫 3초 상단 배너 + 영상 내내 왼쪽 아래 작은 '광고' 태그, AI 영상이 있으면 'AI 생성 영상 포함' 태그.
+ * ASS 이벤트 줄: 첫 3초 하단 배너(banner) + 영상 내내 오른쪽 위 [광고] 표시(tag), AI 영상이 있으면 'AI 생성 영상 포함' 태그.
  * 'Default' 스타일(모션 모듈)이 있어야 한다 — 두 자막 빌더 모두 포함함.
  */
-export function disclosureLines(o: { affiliate: Affiliate; text?: string; aiUsed: boolean; total: number; lang?: string }): string[] {
+export function disclosureLines(o: { affiliate: Affiliate; text?: string; aiUsed: boolean; total: number; lang?: string; showBanner?: boolean; showTag?: boolean }): string[] {
   const out: string[] = [];
   const tg = tags(o.lang);
   const foreign = !!o.lang && o.lang !== 'ko';
   const defaultBanner = o.affiliate === 'none' ? '' : foreign ? tg.banner : onScreenText(o.affiliate);
   const banner = (foreign ? defaultBanner : (o.text?.trim() || defaultBanner)).replace(/[{}\\]/g, '');
-  if (banner) {
+  if (banner && o.showBanner !== false) {
     const end = Math.min(3, o.total);
     // BorderStyle 3 대신 반투명 사각형을 직접 그린다 (스타일 영향 안 받게)
     out.push(`Dialogue: 10,${t2(0)},${t2(end)},Default,,0,0,0,,{\\an7\\pos(40,1700)\\bord0\\shad0\\1c&H000000&\\1a&H50&\\p1\\fad(150,200)}m 0 0 l 1000 0 l 1000 92 l 0 92{\\p0}`);
     out.push(`Dialogue: 11,${t2(0)},${t2(end)},Default,,0,0,0,,{\\an8\\pos(540,1724)\\fs34\\b1\\bord0\\shad0\\1c&HFFFFFF&\\fad(150,200)}${banner}`);
   }
+  if (o.showTag === false) return out;
   out.push(`Dialogue: 12,${t2(0)},${t2(o.total)},Default,,0,0,0,,{\\an9\\pos(1048,40)\\fs40\\b1\\bord3\\shad0\\1c&HFFFFFF&\\3c&H000000&}[${adLabel(o.affiliate, o.lang)}]`);
   if (o.aiUsed) {
     out.push(`Dialogue: 11,${t2(0)},${t2(o.total)},Default,,0,0,0,,{\\an1\\pos(28,1888)\\fs28\\b1\\bord3\\shad0\\1c&HFFFFFF&\\3c&H000000&\\1a&H20&}${tg.ai}`);

@@ -10,7 +10,7 @@ import type { Beat, Clip, FxSettings, PlatformCopy, PlatformCopyEntry, PublishSe
 import { isMosaicMode, isStoryMode, MAX_PICKS, type MosaicMode } from '@/lib/wings-shopping-v2/types';
 import { splitClip, trimClip } from '@/lib/wings-shopping-v2/clip-edit';
 import { autoLooks, isLookColor, type ClipLook } from '@/lib/wings-shopping-v2/clip-look';
-import { AFFILIATES } from '@/lib/wings-shopping-v2/publish/disclosure';
+import { AFFILIATES, affiliateOf } from '@/lib/wings-shopping-v2/publish/disclosure';
 import { getLang } from '@/lib/wings-shopping-v2/i18n/languages';
 import { fxSettings, mergeFx } from '@/lib/wings-shopping-v2/audio/settings';
 import { modeDefaults } from '@/lib/wings-shopping-v2/ssul/settings';
@@ -105,13 +105,16 @@ export async function PATCH(req: Request, ctx: Ctx) {
       }
       if (body.publish && typeof body.publish === 'object') {
         const n = body.publish;
-        const cur = x.publish ?? { affiliate: 'none' };
+        const cur = x.publish ?? { affiliate: affiliateOf(x) };
         x.publish = {
           ...cur,
           ...(typeof n.affiliate === 'string' && AFFILIATES.some((a) => a.id === n.affiliate) ? { affiliate: n.affiliate } : {}),
           ...(typeof n.link === 'string' ? { link: n.link.trim().slice(0, 300) } : {}),
           ...(typeof n.bannerText === 'string' ? { bannerText: n.bannerText.slice(0, 40) } : {}),
-          ...(typeof n.onScreen === 'boolean' ? { onScreen: n.onScreen } : {}),
+          // 배너를 따로 정한 적이 없으면, [광고] 표시만 바꿔도 배너는 지금 상태로 둔다
+          ...(typeof n.onScreen === 'boolean' ? { onScreen: n.onScreen, showBanner: cur.showBanner ?? cur.onScreen !== false } : {}),
+          ...(typeof n.showBanner === 'boolean' ? { showBanner: n.showBanner } : {}),
+          ...(typeof n.showCta === 'boolean' ? { showCta: n.showCta } : {}),
         };
         if (x.output) x.output.stale = true;
       }

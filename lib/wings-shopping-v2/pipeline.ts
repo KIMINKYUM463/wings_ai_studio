@@ -11,7 +11,7 @@ import { detectPlatform, download, normalizeYoutubeUrl } from './media/ytdlp';
 import {
   applyPunchZooms, composeTemplate, concatAudios, concatVideos, cutsToClips, detectScenes, ensureBrowserPlayable, extractFrame, mux, OUT_H, OUT_W, probeDuration, probeFootage, probeSize, probeTargetFps, renderPiece, runFfmpeg, trimSpeechSilence,
 } from './media/ffmpeg';
-import { punchZoomWindows , motionExtras, transitionZoomWindows } from './motion/ass';
+import { beatCalloutMotionLines, punchZoomWindows , motionExtras, transitionZoomWindows } from './motion/ass';
 import { analyzeItem, analyzeReference, analyzeReferenceYoutube, describeClips, detectContentBox, detectTextBoxes, generateJson, writeScript, writeSsulScript } from './ai/gemini';
 import { DEFAULT_REMIX_TEMPLATE_ID, getRemixTemplate, getTemplate } from './templates/catalog';
 import { prependStill } from './thumbnails/render';
@@ -45,7 +45,7 @@ import { fxSettings } from './audio/settings';
 import { generateBgm } from './audio/bgm';
 import { ensureSfx, planSfx } from './audio/sfx';
 import { mixAudio } from './audio/mix';
-import { disclosureLines, withDisclosure, type Affiliate } from './publish/disclosure';
+import { screenAffiliate, disclosureLines, overlayChoices, withDisclosure } from './publish/disclosure';
 import { packText } from './publish/pack';
 import { langFonts, withLangFont } from './i18n/fonts';
 import { badgeLines, badgeStyle, itemSpans } from './review/badge';
@@ -1080,20 +1080,22 @@ export function runRender(id: string, opts?: ExtraRenderOptions) {
         : [],
       sfxFiles: await ensureSfx(rel(id, 'sfx')),
     }, path.join(work, 'audio.m4a'));
+    const show = overlayChoices(p);
+    const motionBeats = beats.map((b, i) => ({
+      start: starts[i]!,
+      end: starts[i]! + durations[i]!,
+      text: b.text,
+      role: b.role,
+    }));
     const motion = fx.motion
       ? {
           beatStarts: starts,
-          beats: beats.map((b, i) => ({
-            start: starts[i]!,
-            end: starts[i]! + durations[i]!,
-            text: b.text,
-            role: b.role,
-          })),
+          beats: motionBeats,
           streamSwitchTimes,
           preset: fx.motionPreset,
           lang: p.lang,
           seed: fx.seed,
-          noCta: p.mode === 'ssul' && p.ssul?.ctaType === '없음',
+          noCta: !show.cta,
         }
       : undefined;
     const baseAss = template
@@ -1102,7 +1104,9 @@ export function runRender(id: string, opts?: ExtraRenderOptions) {
     // 광고·제휴 / AI 생성 영상 표기 (공정위 지침: 첫 부분에 명확히)
     const pub = p.publish;
     const aiUsed = beats.some((b) => clips.get(b.clipId!)?.aiGenerated);
-    const disclosure = pub?.onScreen === false ? [] : disclosureLines({ affiliate: (pub?.affiliate ?? 'none') as Affiliate, text: pub?.bannerText, aiUsed, total: offset, lang: p.lang });
+    const disclosure = disclosureLines({ showBanner: show.banner, showTag: show.tag, affiliate: screenAffiliate(p), text: pub?.bannerText, aiUsed, total: offset, lang: p.lang });
+    // 모션그래픽을 꺼도 후반 구매 링크 안내는 버튼대로 넣는다
+    if (!motion && show.cta) disclosure.push(...beatCalloutMotionLines(motionBeats, offset, 960, true, template?.video, p.lang));
     const lf = await langFonts(p.lang, work);
     // 리뷰·랭킹: 상품이 바뀔 때마다 순위 배지 + 상품명 카드
     const badges = template && beats.some((b) => b.item) ? badgeLines(badgeStyle(template), itemSpans(beats, starts, durations)) : [];

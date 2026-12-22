@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { patchProject } from '@/lib/wings-shopping-v2/client';
-import { disclosureText, titlePrefix, type Affiliate } from '@/lib/wings-shopping-v2/publish/disclosure';
+import { affiliateOf, disclosureText, titlePrefix } from '@/lib/wings-shopping-v2/publish/disclosure';
 import { shotformOpenAiKey } from '@/lib/shotform-factory-seo';
 import type { MvpSeoPlatformOutputs } from '@/lib/mvp-studio-types';
 import type { PlatformCopy, PlatformCopyEntry, Project } from '@/lib/wings-shopping-v2/types';
@@ -24,7 +24,7 @@ const EMPTY: PlatformCopyEntry = { description: '', tags: '', comment: '' };
 
 /** 공용 SEO 생성기(/api/shotform-factory-seo) 결과 → 업로드 탭 3개 플랫폼 문구 */
 function toPlatformCopy(po: MvpSeoPlatformOutputs, project: Project): PlatformCopy {
-  const aff = (project.publish?.affiliate ?? 'none') as Affiliate;
+  const aff = affiliateOf(project);
   const notice = disclosureText(aff);
   const link = project.publish?.link?.trim();
   const join = (...parts: (string | undefined)[]) => parts.map((s) => s?.trim()).filter(Boolean).join('\n\n');
