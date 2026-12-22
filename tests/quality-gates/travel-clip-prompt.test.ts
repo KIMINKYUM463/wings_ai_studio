@@ -18,12 +18,12 @@ test("every camera move really travels and stays inside the photo", () => {
     for (const focus of [0, 0.5, 1])
       for (const shot of Object.keys(CLIP_SHOTS) as ClipShot[]) {
         const [a, b] = shotCrops(shot, W, H, focus)
-        if (shot === "living") continue
+        if (shot === "living" || shot === "orbit") continue // 첫 장면만 보냄 (AI 가 움직임)
         for (const c of [a, b]) {
           assert.ok(c.x >= -0.01 && c.y >= -0.01 && c.x + c.w <= W + 0.01 && c.y + c.h <= H + 0.01, `${shot} ${W} ${focus}`)
           assert.ok(Math.abs(c.w / c.h - 9 / 16) < 0.001)
         }
-        assert.ok(Math.abs(a.x - b.x) >= a.w * 0.2 || Math.abs(a.w / b.w - 1) > 0.25, `${shot} ${W} ${focus} barely moves`)
+        assert.ok(Math.abs(a.x - b.x) >= a.w * 0.2 || Math.abs(a.y - b.y) >= a.h * 0.2 || Math.abs(a.w / b.w - 1) > 0.25, `${shot} ${W} ${focus} barely moves`)
       }
   assert.ok(shotCrops("slide-right", 1724, 1149)[1].x > shotCrops("slide-right", 1724, 1149)[0].x)
 })
@@ -52,4 +52,21 @@ test("a cut stands out from steady movement", () => {
   assert.equal(hasSuddenChange([6, 7, 6, 8, 7]), false)
   assert.equal(hasSuddenChange([6, 7, 60, 8, 7]), true)
   assert.equal(hasSuddenChange([1, 1, 5, 1, 1]), false)
+})
+
+test("the user's own prompt replaces the AI-picked motion but keeps the guards", () => {
+  const out = clipPrompt({ note: "온천과 안개", role: "water", userPrompt: "Big waves crash on the rocks." })
+  assert.match(out, /Big waves crash on the rocks\./)
+  assert.doesNotMatch(out, /steam keeps billowing up/)
+  assert.match(out, /No people appear\./)
+})
+
+test("shots the user can pick (orbit, tilt down) stay inside the photo", () => {
+  for (const shot of ["orbit", "tilt-down"] as ClipShot[]) {
+    const [a, b] = shotCrops(shot, 1724, 1149, 0.5)
+    for (const c of [a, b]) assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 1724 + 1e-6 && c.y + c.h <= 1149 + 1e-6)
+    assert.match(clipPrompt({ note: "리조트", role: "hero" }, false, "", { shot, life: "" }), new RegExp(CLIP_SHOTS[shot].slice(0, 30)))
+  }
+  const [top, bottom] = shotCrops("tilt-down", 1724, 1149, 0.5)
+  assert.ok(bottom.y > top.y)
 })

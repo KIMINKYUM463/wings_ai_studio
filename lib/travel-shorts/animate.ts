@@ -44,7 +44,8 @@ export async function shotFrames(photo: TravelPhoto, plan: ClipPlan): Promise<[s
 
 /** 사진 한 장을 자세히 봄: 전체에서 담을 자리를 고르고, 실제로 보낼 첫 장면을 다시 보고 벌어질 일을 씀 */
 export async function planTravelClip(photo: TravelPhoto): Promise<ClipPlan> {
-  const plan = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
+  const auto = await photoToSmallDataUrl(photo.blob, 1280, 0.82).then((image) => askClipShot(image, photo)).catch(() => fallbackPlan(photo))
+  const plan = photo.userShot ? { ...auto, shot: photo.userShot } : auto
   const [first] = await shotFrames(photo, plan)
   return { ...plan, ...(await askClipScene(first, photo, plan.shot).catch(() => ({ life: "" }))) }
 }

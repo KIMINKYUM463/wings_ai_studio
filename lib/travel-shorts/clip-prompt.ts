@@ -25,12 +25,14 @@ const LIFE: Record<PromptTypeId, string> = {
 const CAMERA_WORDS = /\b(push-?in|pull-?back|pan|tilt|truck|orbit|rise up|camera|locked-off|zoom|dolly)\b/i
 
 /** @param guests 사람 등장 연출. @param fix 검수에서 고른 고칠 점(영어) */
-export function clipPrompt(photo: Pick<TravelPhoto, "note" | "role" | "motionPrompt">, guests = false, fix = "", plan: ClipPlan = fallbackPlan(photo)): string {
+export function clipPrompt(photo: Pick<TravelPhoto, "note" | "role" | "motionPrompt" | "userPrompt">, guests = false, fix = "", plan: ClipPlan = fallbackPlan(photo)): string {
   const own = photo.motionPrompt?.trim().replace(/\.$/, "")
+  // 사용자가 쓴 프롬프트가 AI가 고른 움직임보다 먼저 (번역은 use-travel-clips 에서)
+  const mine = photo.userPrompt?.trim().replace(/\.$/, "")
   return [
     `Real footage of this exact place, filmed on location with a professional camera: ${photo.note || "travel scene"}.`,
-    plan.life ? `${plan.life.replace(/\.$/, "")}.` : own && !CAMERA_WORDS.test(own) ? `${own}.` : "",
-    plan.life ? "" : `${LIFE[detectPromptType(photo.note ?? "", photo.role)]}.`,
+    mine ? `${mine}.` : plan.life ? `${plan.life.replace(/\.$/, "")}.` : own && !CAMERA_WORDS.test(own) ? `${own}.` : "",
+    mine || plan.life ? "" : `${LIFE[detectPromptType(photo.note ?? "", photo.role)]}.`,
     "This movement is the subject of the video: large, continuous and impossible to miss from the first second to the last, with real physics at real-life speed.",
     CLIP_SHOTS[plan.shot],
     isAnchored(plan.shot) ? "The camera keeps moving at a constant speed from the given first frame to the given last frame in one take." : "",

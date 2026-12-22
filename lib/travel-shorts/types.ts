@@ -4,6 +4,7 @@ import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import type { TravelDepth } from "./depth-camera.ts"
 import type { TravelWater } from "./water.ts"
+import type { ClipShot } from "./clip-shot.ts"
 import { isTravelFrame, type TravelFrameId } from "./frames.ts"
 import { TRAVEL_FX_MODES, type TravelFxMode } from "./fx.ts"
 import { subtitleChunks } from "./may/script.ts"
@@ -75,6 +76,10 @@ export type TravelPhoto = {
   time?: "day" | "sunset" | "night"
   /** AI 영상화 때 이 사진에서 움직일 것 (영어 한 줄, 예: tubes drift slowly along the lazy river) */
   motionPrompt?: string
+  /** 사용자가 직접 쓴 영상 프롬프트(한국어 가능). 있으면 AI가 고른 움직임 대신 이것을 씀 */
+  userPrompt?: string
+  /** 사용자가 고른 촬영. 없으면 AI가 사진을 보고 고름 */
+  userShot?: ClipShot
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
   /** 물 자리 지도. '고급스럽게'에서 일렁임 */

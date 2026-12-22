@@ -64,13 +64,16 @@ export function useTravelClips(
         });
       }
       const extraById = new Map<string, string>();
-      let targets = list;
+      // 사용자가 한국어로 쓴 프롬프트는 영상 AI용 영어로 바꿔 보냄
+      let targets = await Promise.all(
+        list.map(async (p) => (p.userPrompt?.trim() ? { ...p, userPrompt: await translateReviewNote(p.userPrompt) } : p)),
+      );
       if (redo) {
         for (const p of list) {
           const note = await translateReviewNote(p.review?.note ?? "");
           extraById.set(p.id, [travelFixText(p.review?.fixes), note].filter(Boolean).join(" "));
         }
-        targets = list.map((p) => ({ ...p, video: undefined }));
+        targets = targets.map((p) => ({ ...p, video: undefined }));
       }
       const { failed } = await animateTravelPhotos(
         targets,

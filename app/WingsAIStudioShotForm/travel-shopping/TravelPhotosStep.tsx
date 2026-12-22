@@ -21,6 +21,7 @@ import {
 } from "@/lib/travel-shorts/ai-client";
 import { alignScenesToPhotos, isAiClip, patchTravelPhoto, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
 import { videoPosterBlob } from "@/lib/travel-shorts/render";
+import { SHOT_LABELS, type ClipShot } from "@/lib/travel-shorts/clip-shot";
 import {
   TRAVEL_MAX_PHOTOS,
   TRAVEL_PHOTO_ROLES,
@@ -88,6 +89,9 @@ function CardVideo({ file }: { file: Blob }) {
     <video src={url} autoPlay muted loop playsInline className="h-full w-full object-cover" />
   ) : null;
 }
+
+/** 누르면 프롬프트 칸에 붙는 움직임 예시 (사진에 그게 보일 때 쓰기) */
+const MOTION_EXAMPLES = ["파도가 크게 쳐요", "김이 피어올라요", "나무가 바람에 흔들려요", "구름이 빠르게 흘러가요", "물이 반짝이며 일렁여요", "불빛이 반짝여요"];
 
 const cardBtn =
   "flex h-11 flex-1 items-center justify-center gap-1.5 text-[13px] font-bold text-[#0a7c86] hover:bg-[#eef7f8] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#0a7c86]/40 disabled:opacity-50";
@@ -473,6 +477,51 @@ export function TravelPhotosStep({
                   <span className="flex h-11 flex-1 items-center justify-center text-[13px] text-[#5c6170]">직접 올린 영상</span>
                 )}
               </div>
+              {!project.lite && (!photo.video || isAiClip(photo)) ? (
+                <>
+                <div className="border-t border-[#e3e6ec] px-2.5 py-2">
+                  <span aria-hidden className="text-[12px] font-bold text-[#5c6170]">영상 프롬프트 (선택)</span>
+                  <textarea
+                    rows={2}
+                    maxLength={300}
+                    value={photo.userPrompt ?? ""}
+                    disabled={clips.working.includes(photo.id)}
+                    onChange={(e) => patchPhoto(photo.id, { userPrompt: e.target.value })}
+                    placeholder="예: 파도가 크게 치고 야자수가 바람에 흔들려요"
+                    aria-label={`${index + 1}번 사진 영상 프롬프트`}
+                    className="mt-1 w-full resize-none rounded-lg border border-[#e3e6ec] px-2 py-1.5 text-[13px] leading-snug text-[#0e1016] placeholder:text-[#9aa0ad] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/30 disabled:opacity-50"
+                  />
+                  <span className="mt-1 flex flex-wrap gap-1">
+                    {MOTION_EXAMPLES.map((ex) => (
+                      <button
+                        key={ex}
+                        type="button"
+                        disabled={clips.working.includes(photo.id)}
+                        onClick={() => patchPhoto(photo.id, { userPrompt: [photo.userPrompt?.trim(), ex].filter(Boolean).join(", ") })}
+                        className="rounded-full bg-[#eef7f8] px-2 py-0.5 text-[12px] text-[#0a7c86] hover:bg-[#dcf0f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a7c86]/40 disabled:opacity-50"
+                      >
+                        + {ex}
+                      </button>
+                    ))}
+                  </span>
+                </div>
+                <label className="block px-2.5 pb-2">
+                  <span className="text-[12px] font-bold text-[#5c6170]">촬영 방식</span>
+                  <select
+                    value={photo.userShot ?? ""}
+                    disabled={clips.working.includes(photo.id)}
+                    onChange={(e) => patchPhoto(photo.id, { userShot: (e.target.value || undefined) as ClipShot | undefined })}
+                    aria-label={`${index + 1}번 사진 촬영 방식`}
+                    className="mt-1 h-9 w-full rounded-lg border border-[#e3e6ec] bg-white px-2 text-[13px] text-[#0e1016] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/30 disabled:opacity-50"
+                  >
+                    <option value="">AI가 사진 보고 고르기</option>
+                    {(Object.keys(SHOT_LABELS) as ClipShot[]).map((k) => (
+                      <option key={k} value={k}>{SHOT_LABELS[k]}</option>
+                    ))}
+                  </select>
+                </label>
+                </>
+              ) : null}
               <select
                 value={photo.role}
                 onChange={(e) =>

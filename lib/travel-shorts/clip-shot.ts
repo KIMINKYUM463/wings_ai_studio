@@ -14,13 +14,28 @@ export const CLIP_SHOTS = {
   "slide-left": "Cinematic slider shot: the camera travels sideways to the left at a steady pace, near things passing faster than far ones, and reveals more of the place.",
   "push-in": "Cinematic gimbal shot: the camera walks forward towards the subject, smooth and steady, with real depth.",
   "pull-back": "Cinematic gimbal shot: the camera moves backwards from the subject, smooth and steady, and reveals the whole place.",
+  // 아래 둘은 maystudio photo-prompts MOVES(slow orbit, slow tilt down) 에서 — 사용자가 직접 고를 때만 씀
+  orbit: "Cinematic gimbal shot: the camera slowly orbits around the subject in a smooth arc, near things passing faster than far ones, with real depth.",
+  "tilt-down": "Cinematic gimbal shot: the camera slowly tilts down from the top of the place to the subject below, smooth and steady.",
 } as const
+/** 사진 카드의 '촬영' 고르기 (사용자용 이름) */
+export const SHOT_LABELS: Record<ClipShot, string> = {
+  living: "고정 (장면만 움직임)",
+  "drone-forward": "드론샷 · 앞으로 날기",
+  "drone-rise": "드론샷 · 위로 떠오르기",
+  "push-in": "확대샷 · 다가가기",
+  "pull-back": "멀어지기 · 전체 보여주기",
+  "slide-right": "옆으로 · 오른쪽",
+  "slide-left": "옆으로 · 왼쪽",
+  orbit: "주위 돌기",
+  "tilt-down": "위에서 아래로 훑기",
+}
 export type ClipShot = keyof typeof CLIP_SHOTS
 /** focus = 벌어지는 일의 가로 위치(0~1). 화면 밖의 일을 쓰면 AI 가 카메라를 돌려 건물과 간판을 지어냄 (12-14 모닥불) */
 export type ClipPlan = { shot: ClipShot; life: string; focus?: number; keep?: string }
 
 /** 끝 장면까지 사진으로 묶는 촬영. 묶으면 김·물이 사진 상태로 되돌아가야 해서 살아 있는 장면에는 쓰지 않음 */
-export const isAnchored = (shot: ClipShot) => shot === "slide-left" || shot === "slide-right" || shot === "pull-back" || shot === "drone-rise"
+export const isAnchored = (shot: ClipShot) => shot === "slide-left" || shot === "slide-right" || shot === "pull-back" || shot === "drone-rise" || shot === "tilt-down"
 
 const BY_ROLE: Record<TravelPhoto["role"], ClipShot> = {
   water: "living",
@@ -92,7 +107,8 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
   }
   const cx = focusX * W
   const wide = at(1, cx, H / 2)
-  if (shot === "living") return [wide, wide]
+  if (shot === "living" || shot === "orbit") return [wide, wide]
+  if (shot === "tilt-down") return [at(CLOSE, cx, 0), at(CLOSE, cx, H)]
   if (shot === "slide-left" || shot === "slide-right") {
     // 세로 사진처럼 옆 여유가 없으면 조금 좁혀서라도 옆으로 움직임
     const scale = W - wide.w >= wide.w * 0.4 ? 1 : 0.78
