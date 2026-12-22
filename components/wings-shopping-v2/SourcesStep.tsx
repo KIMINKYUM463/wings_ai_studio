@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { flipStyle, frameUrl, mediaUrl, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import { pullYoutubeOnPc } from '@/lib/wings-shopping-v2/pc-youtube';
 import { hasLook } from '@/lib/wings-shopping-v2/clip-look';
 import type { Clip, MosaicMode, Project, Source } from '@/lib/wings-shopping-v2/types';
 import ClipTrimModal from './ClipTrimModal';
@@ -22,7 +23,9 @@ export const mosaicModeOf = (p: Project): MosaicMode => p.mosaicMode ?? (p.mosai
 /** 영상 선택: 담은 영상을 장면으로 나누고, 쓸 장면만 남긴다 */
 export default function SourcesStep({ project, setProject, refresh, goNext }: StepProps) {
   const job = project.jobs.sources;
-  const running = job?.state === 'running';
+  // 확장 프로그램이 유튜브 영상을 이 PC 로 받는 중 (그다음 서버가 장면을 나눈다)
+  const [pc, setPc] = useState<{ message: string; progress: number } | null>(null);
+  const running = !!pc || job?.state === 'running';
   const visible = project.sources.filter((s) => s.id !== project.referenceSourceId || project.selected.includes(project.referenceUrl));
   const kept = project.clips.filter((c) => !c.excluded);
   const keptSec = kept.reduce((a, c) => a + (c.end - c.start), 0);
@@ -36,7 +39,13 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
     void fetch(`/api/wings-shopping-v2/projects/${project.id}/inner-cuts`, { method: 'POST' })
       .then((r) => (r.ok ? r.json() : null)).then((p) => { if (p) setProject(p); }).catch(() => {});
   }, [needCuts, project.id, setProject]);
-  const process = async () => { await startStage(project.id, 'sources').catch(() => undefined); refresh(); };
+  const process = async () => {
+    if (pc) return;
+    await pullYoutubeOnPc(project, (message, progress) => setPc({ message, progress })).catch(() => undefined);
+    await startStage(project.id, 'sources').catch(() => undefined);
+    setPc(null);
+    refresh();
+  };
   const toggleClip = async (c: Clip) => setProject(await patchProject(project.id, { clipExcluded: { clipId: c.id, excluded: !c.excluded } }));
   const nothingYet = !project.clips.length && !running;
   // 큰 글자(제목·자막 띠 등)가 박힌 장면: 지우기·모자이크로도 티가 나기 쉬워서 한 번에 뺄 수 있게
@@ -124,10 +133,10 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
                   <span className="flex h-6 items-center gap-[3px]" aria-hidden>
                     {[0, 1, 2, 3, 4].map((i) => <span key={i} className="vs-cut h-full w-[3px] rounded-full bg-[var(--amber)]" style={{ animationDelay: `${i * 0.12}s` }} />)}
                   </span>
-                  <p className="text-sm font-semibold text-text">{job?.message ?? '영상을 처리하는 중'}</p>
+                  <p className="text-sm font-semibold text-text">{pc?.message ?? job?.message ?? '영상을 처리하는 중'}</p>
                 </div>
                 <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-[#e6e8f0]">
-                  <div className="h-full rounded-full bg-gradient-to-r from-[#2f3beb] to-[#20c5ff] transition-[width] duration-700" style={{ width: `${Math.round((job?.progress ?? 0.05) * 100)}%` }} />
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#2f3beb] to-[#20c5ff] transition-[width] duration-700" style={{ width: `${Math.round((pc?.progress ?? job?.progress ?? 0.05) * 100)}%` }} />
                 </div>
               </div>
             )}
@@ -147,7 +156,7 @@ export default function SourcesStep({ project, setProject, refresh, goNext }: St
 
             {visible.map((s) => (
               <SourceBlock key={s.id} project={project} source={s} mosaic={mosaicMode === 'v2'} clips={project.clips.filter((c) => c.sourceId === s.id)}
-                onToggle={toggleClip} onUploaded={refresh} onSave={(c) => save([c])} onTrim={setTrimming}
+                onToggle={toggleClip} onUploaded={refresh} onRetry={process} busy={running} onSave={(c) => save([c])} onTrim={setTrimming}
                 onFlip={async (c) => setProject(await patchProject(project.id, { clipFlip: { clipId: c.id, flip: !c.flip } }))} />
             ))}
           </>
@@ -183,8 +192,8 @@ function Thumb({ project, source, className }: { project: Project; source: Sourc
     : <span className={`grid place-items-center bg-panel-2 ${className}`}><span className="h-3 w-3 rounded-full" style={{ background: PLATFORM_COLOR[source.platform ?? 'other'] ?? '#8a93b5' }} /></span>;
 }
 
-function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onFlip, onSave, onTrim }: {
-  project: Project; source: Source; mosaic: boolean; clips: Clip[]; onToggle: (c: Clip) => void; onUploaded: () => void; onFlip: (c: Clip) => void; onSave: (c: Clip) => void; onTrim: (c: Clip) => void;
+function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onRetry, busy, onFlip, onSave, onTrim }: {
+  project: Project; source: Source; mosaic: boolean; clips: Clip[]; onToggle: (c: Clip) => void; onUploaded: () => void; onRetry: () => void; busy: boolean; onFlip: (c: Clip) => void; onSave: (c: Clip) => void; onTrim: (c: Clip) => void;
 }) {
   const kept = clips.filter((c) => !c.excluded).length;
   const pf = source.platform ?? 'other';
@@ -205,6 +214,7 @@ function SourceBlock({ project, source, mosaic, clips, onToggle, onUploaded, onF
       {(source.status === 'needsUpload' || source.status === 'error') && (
         <div className="mt-3 flex flex-wrap items-center gap-3 rounded-xl bg-danger/10 px-4 py-3 text-sm">
           <span className="flex-1 text-text">{source.error ?? '이 영상은 받지 못했어요'} — 원본을 직접 받아 파일로 올려 주세요.</span>
+          {source.platform === 'youtube' && <button type="button" className="btn btn-primary !py-2 text-sm" disabled={busy} onClick={onRetry}>다시 받기</button>}
           {source.url && <a href={source.url} target="_blank" rel="noreferrer" className="font-semibold underline">원본 열기</a>}
           <UploadButton projectId={project.id} sourceId={source.id} onDone={onUploaded} label="파일 올리기" />
         </div>

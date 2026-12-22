@@ -31,6 +31,7 @@
 ## 파일
 
 - `wings-config.js` / `wings-services.js` — 로컬 서비스
+- `wings-yt-fetch.js` / `content-scripts/wings-site-bridge.js` — 윙즈 사이트의 「영상 내려받고 장면 나누기」를 누르면 유튜브 영상을 이 PC 인터넷으로 받아 사이트로 보냄 (최대 1080p)
 - `options.html` (= wings-options) — API 키 설정
 - `options-legacy.html` — 기존 오버레이/스캔 UI
 - `background.core.js` — 배포 로직 + Wings 연결

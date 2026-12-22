@@ -1,6 +1,6 @@
 /* WINGS Research Local */
 
-importScripts("wings-config.js", "wings-services.js", "background.core.js");
+importScripts("wings-config.js", "wings-services.js", "background.core.js", "wings-yt-fetch.js");
 
 try {
   importScripts("wings-secrets.local.js");

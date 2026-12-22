@@ -6,6 +6,7 @@ import { resolveDirectVideoUrl, tikhubReason, TikhubError } from '../search/tikh
 import { resolveTikhubVideo } from '@/lib/tikhub';
 import { tikhubApiKey } from '../tikhub-key';
 import { MULTI_USER } from '../request-ctx';
+import { downloadByRoutes, maskProxy, YoutubeDownloadError } from './youtube-route';
 
 const PYTHON = process.env.PYTHON_PATH || 'python';
 
@@ -92,13 +93,13 @@ async function downloadViaTikhub(url: string, outFile: string): Promise<{ file: 
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** 유튜브: TikHub 로 영상 주소를 받아 내려받는다. 클라우드 PC 는 유튜브가 "봇 확인"으로 yt-dlp 를 막는다. */
+/** 유튜브: TikHub 로 영상 주소를 받아 내려받는다. 요금이 들 수 있어 다른 길이 다 막혔을 때만 쓴다. */
 async function downloadYoutubeViaTikhub(url: string, outFile: string): Promise<{ file: string; duration: number; title?: string }> {
   const key = tikhubApiKey();
   if (!key) throw new Error('TikHub API 키가 없습니다. 메인 화면 설정에서 TikHub 키를 저장해 주세요.');
   const row = await resolveTikhubVideo(key, url);
   if (!row?.videoUrl) throw new Error('TikHub 가 이 유튜브 영상 주소를 찾지 못했습니다.');
-  const res = await fetch(row.videoUrl, { headers: { 'user-agent': UA, referer: 'https://www.youtube.com/' } });
+  const res = await fetch(row.videoUrl, { headers: { 'user-agent': UA, referer: 'https://www.youtube.com/' }, signal: AbortSignal.timeout(120_000) });
   if (!res.ok) throw new Error(`유튜브 영상 다운로드 실패 (TikHub ${res.status})`);
   await fs.writeFile(outFile, Buffer.from(await res.arrayBuffer()));
   return { file: outFile, duration: await probeDuration(outFile), title: row.title };
@@ -113,23 +114,10 @@ export async function download(url: string, outFile: string): Promise<{ file: st
     const r = await downloadViaTikhub(url, outFile);
     if (r) return r;
   }
-  // 클라우드 PC(공용 모드)에서는 유튜브가 서버 IP 를 봇으로 막는다.
-  // 주거용 프록시(YTDLP_PROXY)가 있으면 yt-dlp 가 그 프록시로 받고, 없으면 TikHub 로 시도한다
-  if (platform === 'youtube' && MULTI_USER && !YTDLP_PROXY) {
-    try {
-      return await downloadYoutubeViaTikhub(url, outFile);
-    } catch (e) {
-      console.error('[v2 youtube tikhub]', e instanceof Error ? e.message : e);
-      throw new Error(`유튜브 영상을 받지 못했어요: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
+  if (platform === 'youtube') return downloadYoutube(url, outFile);
   try {
-    return await ytdlpDownload(url, outFile);
+    return await ytdlpOnce(url, outFile, '');
   } catch (e) {
-    if (platform === 'youtube' && !MULTI_USER) {
-      const r = await downloadYoutubeViaTikhub(url, outFile).catch(() => null);
-      if (r) return r;
-    }
     // TikTok 등에서 yt-dlp가 실패하면 TikHub로 한 번 더
     if (platform === 'tiktok') {
       const r = await downloadViaTikhub(url, outFile).catch(() => null);
@@ -142,38 +130,45 @@ export async function download(url: string, outFile: string): Promise<{ file: st
 /** 유튜브 전용 주거용 프록시 (http://아이디:비번@주소:포트, 여러 개면 쉼표로 구분).
  *  주소를 받는 것과 내려받는 것이 같은 출구 IP 여야 해서 고정 IP 를 쓰고, 한 번 받을 때는 하나만 쓴다 */
 const YTDLP_PROXIES = (process.env.YTDLP_PROXY ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-const YTDLP_PROXY = YTDLP_PROXIES[0] ?? '';
 
-/** 유튜브는 프록시 IP 마다 막힘 여부가 달라서, 막히면 다른 IP 로 최대 3번까지 다시 받는다 */
-async function ytdlpDownload(url: string, outFile: string): Promise<{ file: string; duration: number; title?: string }> {
-  if (!YTDLP_PROXY || detectPlatform(url) !== 'youtube') return ytdlpOnce(url, outFile, '');
-  const order = [...YTDLP_PROXIES].sort(() => Math.random() - 0.5).slice(0, 3);
-  let last: unknown;
-  for (const p of order) {
+/** 유튜브: 서버 직접 → 우회 주소 → TikHub 순으로 받는다 */
+async function downloadYoutube(url: string, outFile: string): Promise<{ file: string; duration: number; title?: string }> {
+  try {
+    return await downloadByRoutes(YTDLP_PROXIES, async (proxy) => {
+      try {
+        return await ytdlpOnce(url, outFile, proxy);
+      } catch (e) {
+        await fs.rm(outFile, { force: true }).catch(() => {});
+        throw e;
+      }
+    }, { paced: MULTI_USER });
+  } catch (e) {
+    if (!(e instanceof YoutubeDownloadError) || e.kind === 'gone' || !tikhubApiKey()) throw e;
     try {
-      return await ytdlpOnce(url, outFile, p);
-    } catch (e) {
-      last = e;
+      return await downloadYoutubeViaTikhub(url, outFile);
+    } catch (t) {
+      console.error('[v2 youtube tikhub]', maskProxy(t instanceof Error ? t.message : String(t)));
       await fs.rm(outFile, { force: true }).catch(() => {});
+      throw e;
     }
   }
-  throw last;
 }
 
 async function ytdlpOnce(url: string, outFile: string, proxyUrl: string): Promise<{ file: string; duration: number; title?: string }> {
   const proxy = proxyUrl ? ['--proxy', proxyUrl] : [];
+  const isYoutube = detectPlatform(url) === 'youtube';
   const { stdout } = await exec(PYTHON, [
     '-m', 'yt_dlp', '--no-playlist', '--no-progress', '--no-warnings', ...proxy,
     // 클라우드 PC: 최신 yt-dlp 는 유튜브 서명 해석에 JS 런타임이 필요해 설치된 node 를 쓴다
     ...(MULTI_USER ? ['--js-runtimes', 'node'] : []),
     // 화질: 짧은 변(res) 기준. 예전 설정은 유튜브 쇼츠를 360×640 AV1 로 받아 흐렸다.
-    // 프록시로 받을 때는 데이터 요금·속도 때문에 720(720×1280), 직접 받을 때는 1080
-    '-f', 'bv*[vcodec!^=av01]+ba/b[vcodec!^=av01]/bv*+ba/b', '-S', `res:${proxyUrl ? 720 : 1080},vcodec:h264,ext:mp4:m4a`,
+    // 공용 서버와 프록시는 저장 공간·데이터 요금·속도 때문에 720(720×1280), 내 PC 에서 직접 받을 때는 1080
+    '-f', 'bv*[vcodec!^=av01]+ba/b[vcodec!^=av01]/bv*+ba/b', '-S', `res:${proxyUrl || (MULTI_USER && isYoutube) ? 720 : 1080},vcodec:h264,ext:mp4:m4a`,
     '--merge-output-format', 'mp4', '--remux-video', 'mp4',
     '--ffmpeg-location', path.dirname(FFMPEG),
     '--print', 'after_move:title',
     '-o', outFile, url,
-  ], { timeoutMs: 5 * 60_000 });
+  ], { timeoutMs: (MULTI_USER && isYoutube ? 3 : 5) * 60_000 });
   const duration = await probeDuration(outFile);
   return { file: outFile, duration, title: stdout.trim().split('\n').pop() || undefined };
 }
