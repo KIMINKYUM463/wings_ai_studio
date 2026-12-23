@@ -49,7 +49,7 @@ function PreviewButton({ voiceId, speed, mode, compact }: { voiceId: string; spe
       {state === 'loading' ? <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <span aria-hidden>{state === 'playing' ? '❚❚' : '▶'}</span>}
       {state === 'loading' ? '목소리 준비 중' : state === 'playing' ? '멈춤' : state === 'error' ? '다시 듣기' : '미리듣기'}
     </button>
-    {error && <span role="alert" className="mt-1 block max-w-64 text-[11px] text-red-600">{error}</span>}
+    {error && <span role="alert" className="mt-1 block max-w-64 whitespace-pre-line text-[11px] text-red-600">{error}</span>}
     </span>
   );
 }

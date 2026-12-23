@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { nanoid } from "nanoid"
+import { GeminiVoiceError } from "@/lib/gemini-voice-error"
 import { GEMINI_VOICES, geminiTts } from "@/lib/wings-shopping-v2/tts/gemini"
 
 export const runtime = "nodejs"
@@ -30,7 +31,10 @@ export async function POST(req: Request) {
       },
     })
   } catch (e) {
-    return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 })
+    const error = e instanceof Error ? e.message : String(e)
+    // 구글이 거절한 이유(한도 429, 키 400 등)를 그대로 알림. 502 로 뭉뚱그리면 서버가 꺼진 것과 구분이 안 됨
+    if (e instanceof GeminiVoiceError && e.status >= 400 && e.status < 500) return Response.json({ error, ...e.failure }, { status: e.status })
+    return Response.json({ error, ...(e instanceof GeminiVoiceError ? { status: e.status } : {}) }, { status: 502 })
   } finally {
     await fs.rm(out, { force: true })
   }

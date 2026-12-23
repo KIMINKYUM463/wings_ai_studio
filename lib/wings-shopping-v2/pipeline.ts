@@ -31,6 +31,7 @@ async function withCustomStructure(o: SsulScriptOptions): Promise<SsulScriptOpti
 import { canonicalUrl, ensureSearchQueries, sameVideo, searchVideos } from './search/search';
 import { resolveThumbnail, saveThumbnail } from './search/thumbnails';
 import { defaultVoice, listVoices, synthesize as tts, voiceStyle } from './tts';
+import { GeminiVoiceError, resumableQuotaError } from '../gemini-voice-error';
 
 import {
   PAD,
@@ -509,11 +510,14 @@ export function runTts(id: string, extraKeys?: ExtraTtsKeys) {
     const { voiceId, speed } = p.voice;
     const beats = p.script!.beats;
     const errors: string[] = [];
+    let quota: GeminiVoiceError | undefined;
     for (let i = 0; i < beats.length; i++) {
       const b = beats[i];
       const hash = ttsHash(b.text, voiceId, speed);
       const out = `tts/${b.id}.mp3`;
       if (b.tts?.textHash === hash && (await exists(rel(id, b.tts.file)))) continue;
+      // 하루 한도는 기다려도 안 풀리므로 더 요청하지 않고, 예전 목소리만 비운다
+      if (quota?.daily) { await dropStaleTts(id, b.id); continue; }
       await progress(`음성 생성 중... (${i + 1}/${beats.length})`, i / beats.length);
       try {
         const r = await tts(b.text, voiceId, speed, { prev: beats[i - 1]?.text, next: beats[i + 1]?.text, style: voiceStyle(p.mode), lang: p.lang }, rel(id, out));
@@ -523,10 +527,13 @@ export function runTts(id: string, extraKeys?: ExtraTtsKeys) {
           if (x.output) x.output.stale = true;
         });
       } catch (e) {
-        errors.push(`${i + 1}번: ${msg(e)}`);
+        // 한도 안내는 장면마다 되풀이하지 않고 한 번만
+        if (e instanceof GeminiVoiceError && e.quota) quota = e;
+        else errors.push(`${i + 1}번: ${msg(e)}`);
         await dropStaleTts(id, b.id);
       }
     }
+    if (quota) throw resumableQuotaError(quota);
     if (errors.length) throw new Error(`일부 문장의 음성을 만들지 못했어요. 다른 목소리가 섞이지 않게 실패한 문장은 비워 뒀어요 — ${errors.join(' / ')}`);
   });
 }

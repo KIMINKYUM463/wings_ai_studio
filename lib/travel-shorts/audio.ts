@@ -1,6 +1,7 @@
 /** 장면별 TTS → 하나의 WAV + 장면 시간표 (브라우저 전용) */
 
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
+import { GeminiVoiceError } from "@/lib/gemini-voice-error"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
 import { travelBgmSrc, travelBgmVolume } from "@/lib/travel-shorts/bgm"
 import { captionStarts, speechText } from "@/lib/travel-shorts/caption-sync"
@@ -107,6 +108,10 @@ const RETRY_WAIT_MS = 15_000
 /** 자막이 말보다 아주 조금 먼저 떠야 같이 나오는 것으로 느껴짐 */
 const CAPTION_LEAD_SEC = 0.04
 
+/** 기다리면 풀릴 수 있는 한도인지. 하루 한도는 기다려도 안 풀림 */
+const worthWaiting = (e: unknown) =>
+  e instanceof GeminiVoiceError ? e.quota && !e.daily : e instanceof Error && /429|RESOURCE_EXHAUSTED/.test(e.message)
+
 /** 글 한 덩이를 읽힘. 분당 한도(429)에 걸리면 기다렸다 두 번까지 다시 */
 async function speak(text: string, voice: TravelVoiceSettings): Promise<AudioBuffer> {
   let url = ""
@@ -114,7 +119,7 @@ async function speak(text: string, voice: TravelVoiceSettings): Promise<AudioBuf
     try {
       url = await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed })
     } catch (e) {
-      if (tries === 2 || !(e instanceof Error) || !/429|RESOURCE_EXHAUSTED/.test(e.message)) throw e
+      if (tries === 2 || !worthWaiting(e)) throw e
       await new Promise((r) => setTimeout(r, RETRY_WAIT_MS))
     }
   }

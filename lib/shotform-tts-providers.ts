@@ -2,6 +2,7 @@ import { clampTtsSpeed } from "@/lib/shotform-tts-speed"
 import { typecastKoreanName } from "@/lib/typecast-voice-names"
 import { isTypecastApi403Guide } from "@/lib/typecast-api-error"
 import { SUPERTONIC_BUILTIN_VOICES } from "@/lib/supertonic-local"
+import { readGeminiVoiceError } from "@/lib/gemini-voice-error"
 import { FISH_KEY_STORAGE, FISH_VOICE_PREFIX } from "@/lib/fish-audio"
 
 export type TtsProviderId = "typecast" | "supertonic" | "elevenlabs" | "adam"
@@ -448,8 +449,8 @@ async function synthesizeGeminiLine(args: { fullVoiceId: string; text: string; s
     headers: { "Content-Type": "application/json", "x-wings-gemini-key": key },
     body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(GEMINI_VOICE_PREFIX.length), speed: clampTtsSpeed(args.speed ?? 1) }),
   })
-  const data = (await res.json().catch(() => ({}))) as { audioBase64?: string; error?: string }
-  if (!res.ok || !data.audioBase64) throw new Error(data.error || `제미나이 음성 실패 (${res.status})`)
+  const data = (await res.json().catch(() => ({}))) as { audioBase64?: string; error?: string; status?: number; daily?: boolean }
+  if (!res.ok || !data.audioBase64) throw readGeminiVoiceError(res.status, data)
   return `data:audio/mpeg;base64,${data.audioBase64}`
 }
 

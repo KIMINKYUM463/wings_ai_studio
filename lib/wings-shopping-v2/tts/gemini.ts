@@ -6,6 +6,7 @@ import type { CharAlignment } from '../types';
 import { probeDuration, runFfmpeg } from '../media/ffmpeg';
 import { GEMINI_KEY_MISSING, geminiApiKey } from '../gemini-key';
 import { GEMINI_VOICES } from './gemini-voices';
+import { GeminiVoiceError, geminiQuotaMessage, geminiVoiceFailure } from '../../gemini-voice-error';
 
 /**
  * Gemini TTS (gemini-3.8-flash-tts). 말투·속도를 지시문으로 조절할 수 있어 쇼츠 톤이 자연스럽다.
@@ -109,7 +110,12 @@ export async function geminiTts(text: string, voice: string, speed: number, styl
     error?: { message: string };
     candidates?: { content?: { parts?: { inlineData?: { mimeType: string; data: string } }[] } }[];
   };
-  if (!res.ok || j.error) throw new Error(`Gemini TTS 오류 ${res.status}: ${j.error?.message?.slice(0, 200) ?? ''}`);
+  if (res.status === 429) {
+    const failure = geminiVoiceFailure(429, j.error);
+    console.warn('[gemini tts] 한도 초과', JSON.stringify(j.error ?? {}).slice(0, 1500));
+    throw new GeminiVoiceError(geminiQuotaMessage(failure), failure);
+  }
+  if (!res.ok || j.error) throw new GeminiVoiceError(`Gemini TTS 오류 ${res.status}: ${j.error?.message?.slice(0, 200) ?? ''}`, geminiVoiceFailure(res.status, j.error));
   const audio = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
   if (!audio) throw new Error('Gemini TTS가 음성을 돌려주지 않았습니다');
 
