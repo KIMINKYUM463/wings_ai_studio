@@ -6,12 +6,15 @@ import type { CharAlignment } from '../types';
 import { probeDuration, runFfmpeg } from '../media/ffmpeg';
 import { GEMINI_KEY_MISSING, geminiApiKey } from '../gemini-key';
 import { GEMINI_VOICES } from './gemini-voices';
+import { GeminiVoiceError, geminiVoiceFailure } from '../../gemini-voice-error';
 
 /**
  * Gemini TTS (gemini-3.8-flash-tts). 말투·속도를 지시문으로 조절할 수 있어 쇼츠 톤이 자연스럽다.
  * 단어 타이밍을 주지 않으므로, 실제 음성의 쉼(무음) 구간을 찾아 그 사이 말하는 시간에 글자를 나눠 자막 시각을 정한다.
  */
 const MODEL = () => process.env.GEMINI_TTS_MODEL || 'gemini-3.8-flash-tts';
+/** 한도는 모델마다 따로라, 기본 모델 한도가 끝나면 쓰는 모델 */
+export const GEMINI_TTS_BACKUP = 'gemini-3.8-flash-lite-tts';
 
 export { GEMINI_VOICES };
 
@@ -89,7 +92,7 @@ export function atempoChain(t: number): string {
   return parts.map((x) => `atempo=${x.toFixed(4)}`).join(',');
 }
 
-export async function geminiTts(text: string, voice: string, speed: number, style: string, outMp3: string, lang = 'ko'): Promise<{ duration: number; alignment: CharAlignment }> {
+export async function geminiTts(text: string, voice: string, speed: number, style: string, outMp3: string, lang = 'ko', model = MODEL()): Promise<{ duration: number; alignment: CharAlignment }> {
   const key = geminiApiKey();
   if (!key) throw new Error(GEMINI_KEY_MISSING);
   const spoken = text.replace(/\s*\n\s*/g, ' ').trim();
@@ -97,7 +100,7 @@ export async function geminiTts(text: string, voice: string, speed: number, styl
   // 그래서 말투(style)는 프롬프트에 넣지 않고, 속도는 아래 atempo로 맞춘다.
   void style;
   const prompt = spoken;
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL()}:generateContent`, {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'content-type': 'application/json' },
     body: JSON.stringify({
@@ -109,7 +112,7 @@ export async function geminiTts(text: string, voice: string, speed: number, styl
     error?: { message: string };
     candidates?: { content?: { parts?: { inlineData?: { mimeType: string; data: string } }[] } }[];
   };
-  if (!res.ok || j.error) throw new Error(`Gemini TTS 오류 ${res.status}: ${j.error?.message?.slice(0, 200) ?? ''}`);
+  if (!res.ok || j.error) throw new GeminiVoiceError(`Gemini TTS 오류 ${res.status}: ${j.error?.message?.slice(0, 200) ?? ''}`, geminiVoiceFailure(res.status, j.error));
   const audio = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
   if (!audio) throw new Error('Gemini TTS가 음성을 돌려주지 않았습니다');
 

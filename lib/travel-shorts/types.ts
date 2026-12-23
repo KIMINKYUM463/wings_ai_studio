@@ -297,6 +297,8 @@ export type TravelAudio = {
   /** 장면마다 목소리에서 잰 자막 시각. 예전에 만든 소리에는 없음 */
   cues?: CaptionCue[][]
   durationSec: number
+  /** 제미나이 한도가 끝나 다른 모델로 읽음. 장면 하나만 다시 읽을 때도 같은 모델을 써야 목소리가 안 섞임 */
+  backupVoice?: boolean
   /** 어떤 대본으로 만들었는지 — 대본이 바뀌면 다시 생성 안내 */
   scriptKey: string
 }
