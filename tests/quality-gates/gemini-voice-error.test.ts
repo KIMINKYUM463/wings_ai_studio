@@ -1,19 +1,35 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { registerHooks } from "node:module"
-import { geminiVoiceFailure, readGeminiVoiceError } from "../../lib/gemini-voice-error.ts"
+import { geminiQuotaMessage, geminiVoiceFailure, readGeminiVoiceError } from "../../lib/gemini-voice-error.ts"
 
 test("구글 한도 오류에서 하루 한도와 분당 한도를 구분함", () => {
   const quota = (quotaId: string) => ({ message: "You exceeded your current quota", details: [{ violations: [{ quotaId }] }] })
-  assert.deepEqual(geminiVoiceFailure(429, quota("GenerateRequestsPerDayPerProjectPerModel-FreeTier")), { status: 429, daily: true })
-  assert.deepEqual(geminiVoiceFailure(429, quota("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")), { status: 429, daily: false })
+  assert.deepEqual(geminiVoiceFailure(429, quota("GenerateRequestsPerDayPerProjectPerModel-FreeTier")), { status: 429, daily: true, free: true })
+  assert.deepEqual(geminiVoiceFailure(429, quota("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")), { status: 429, daily: false, free: true })
   assert.equal(geminiVoiceFailure(400, undefined).daily, false)
+})
+
+test("한도 종류마다 정해 둔 문구를 보여 줌", () => {
+  const winter = new Date("2026-12-23T03:00:00Z") // 한국 낮 12시
+  const paidDay = geminiVoiceFailure(429, { details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel", quotaValue: "100" }] }, { retryDelay: "18000s" }] })
+  assert.deepEqual(paidDay, { status: 429, daily: true, limit: 100 })
+  assert.equal(
+    geminiQuotaMessage(paidDay, true, winter),
+    "오늘 쓸 수 있는 Gemini 음성 횟수를 다 썼어요 (하루 100회).\n오후 5시 이후에 다시 눌러 주세요. 이미 만든 장면은 그대로 두고 나머지만 이어서 만들어요.\n급하면 타입캐스트나 일레븐랩스 목소리를 골라 주세요."
+  )
+  assert.match(geminiQuotaMessage(paidDay, false, new Date("2026-12-23T08:30:00Z")), /\n내일 오후 5시 이후/)
+  assert.match(geminiQuotaMessage(paidDay, false, new Date("2026-07-01T03:00:00Z")), /\n오후 4시 이후/)
+  const minute = geminiVoiceFailure(429, { details: [{ violations: [{ quotaId: "GenerateRequestsPerMinutePerProjectPerModel", quotaValue: "10" }] }, { retryDelay: "39.4s" }] })
+  assert.equal(geminiQuotaMessage(minute), "음성 요청이 잠깐 몰렸어요.\n40초 뒤에 다시 눌러 주세요.")
+  assert.match(geminiQuotaMessage({ status: 429, daily: true, free: true }), /무료 한도로 쓰이고 있어요/)
+  assert.match(geminiQuotaMessage(geminiVoiceFailure(429, undefined)), /^Gemini 사용 한도에 걸렸어요/)
 })
 
 test("음성 실패 이유를 쉬운 말로 바꾸고, 예전 서버의 502 답에서도 이유를 찾음", () => {
   const daily = readGeminiVoiceError(429, { error: "Gemini TTS 오류 429: quota", status: 429, daily: true })
   assert.ok(daily.quota && daily.daily)
-  assert.match(daily.message, /오후 5시/)
+  assert.match(daily.message, /오후 [45]시/)
   const old = readGeminiVoiceError(502, { error: "Gemini TTS 오류 429: You exceeded your current quota" })
   assert.ok(old.quota && !old.daily)
   assert.match(readGeminiVoiceError(502, { error: "Gemini TTS 오류 400: API key not valid." }).message, /키가 맞지 않아요/)
@@ -94,7 +110,7 @@ test("두 모델 모두 막히면 쉬운 안내가 나오고, 다시 누르면 �
     good.add(c.text)
     return ok
   }
-  await assert.rejects(buildTravelAudio(variant, voice), /오후 5시/)
+  await assert.rejects(buildTravelAudio(variant, voice), /오후 [45]시 이후에 다시 눌러 주세요\. 이미 만든 장면은 그대로/)
   assert.equal(good.size, 2)
   calls.length = 0
   answer = () => ok

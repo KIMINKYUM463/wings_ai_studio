@@ -33,7 +33,7 @@ export async function POST(req: Request) {
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e)
     // 구글이 거절한 이유(한도 429, 키 400 등)를 그대로 알림. 502 로 뭉뚱그리면 서버가 꺼진 것과 구분이 안 됨
-    if (e instanceof GeminiVoiceError && e.status >= 400 && e.status < 500) return Response.json({ error, status: e.status, daily: e.daily }, { status: e.status })
+    if (e instanceof GeminiVoiceError && e.status >= 400 && e.status < 500) return Response.json({ error, ...e.failure }, { status: e.status })
     return Response.json({ error, ...(e instanceof GeminiVoiceError ? { status: e.status } : {}) }, { status: 502 })
   } finally {
     await fs.rm(out, { force: true })

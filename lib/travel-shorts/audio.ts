@@ -1,7 +1,7 @@
 /** 장면별 TTS → 하나의 WAV + 장면 시간표 (브라우저 전용) */
 
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
-import { GeminiVoiceError } from "@/lib/gemini-voice-error"
+import { GeminiVoiceError, resumableQuotaError } from "@/lib/gemini-voice-error"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
 import { travelBgmSrc, travelBgmVolume } from "@/lib/travel-shorts/bgm"
 import { captionStarts, speechText } from "@/lib/travel-shorts/caption-sync"
@@ -192,7 +192,7 @@ export async function buildTravelAudio(
     onStatus?.("한도가 끝나 다른 제미나이 모델로 다시 만드는 중", { reading: [], done: [] })
     audio = await buildVoicedAudio(variant, voice, true, onStatus).catch((second) => {
       console.warn("[travel voice] 다른 모델도 실패", second)
-      throw e // 풀 수 있는 이유는 처음 만난 한도 쪽
+      throw resumableQuotaError(e) // 풀 수 있는 이유는 처음 만난 한도 쪽
     })
   }
   spoken.clear()

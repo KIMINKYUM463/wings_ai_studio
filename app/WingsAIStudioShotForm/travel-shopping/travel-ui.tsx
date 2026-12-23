@@ -150,7 +150,7 @@ export function ErrorNote({ message }: { message: string }) {
       className="mt-4 flex items-start gap-2 rounded-xl border border-[#f3c7c3] bg-[#fdf3f2] px-4 py-3 text-sm leading-relaxed text-[#a3271c]"
     >
       <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>{message}</span>
+      <span className={message.includes("\n") ? "block whitespace-pre-line first-line:font-semibold" : undefined}>{message}</span>
     </p>
   );
 }
