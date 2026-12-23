@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, frameUrl } from '@/lib/wings-shopping-v2/client';
+import { V2_RETENTION_NOTICE } from '@/lib/wings-shopping-v2/retention-policy';
 import type { Project } from '@/lib/wings-shopping-v2/types';
 import './remix-studio.css';
 
@@ -66,10 +67,11 @@ export default function RemixHome() {
   return (
     <div className="light-keep wings-shopping-v2 remix-atelier min-h-screen">
 
-      <header className="mx-auto flex max-w-[1320px] items-center gap-5 px-6 pt-6 text-sm md:px-10">
+      <header className="mx-auto flex max-w-[1320px] flex-wrap items-center gap-x-5 gap-y-2 px-6 pt-6 text-sm md:px-10">
         <Link href="/WingsAIStudioShotForm" className="font-semibold text-muted hover:text-text">← 메인으로</Link>
         <Link href="/WingsAIStudioShotForm?settings=open" className="text-muted hover:text-text">API 설정</Link>
-        <span className="ml-auto flex items-center gap-2 rounded-full border border-line bg-white/80 px-3 py-1 text-xs font-semibold text-text backdrop-blur">
+        <span className="ml-auto text-xs font-semibold text-muted">{V2_RETENTION_NOTICE}</span>
+        <span className="flex items-center gap-2 rounded-full border border-line bg-white/80 px-3 py-1 text-xs font-semibold text-text backdrop-blur">
           <span className="ra-rec" aria-hidden /> AI 리믹스 쇼핑숏폼
         </span>
       </header>

@@ -442,6 +442,9 @@ export default function StoryShoppingV2Page() {
                 메인화면
               </button>
             </Link>
+            <span className="px-3 text-xs font-semibold" style={{ color: '#64748b' }}>
+              프로젝트는 만든 날부터 7일 동안만 보관돼요. 완성 영상은 미리 내려받아 주세요.
+            </span>
             <span className="text-[10px] font-black tracking-[0.18em]" style={{ color: '#3b82f6' }}>
               AI SSUL SHOPPING
             </span>

@@ -18,7 +18,7 @@ export const searchThumb = (projectId: string, r?: { url: string; thumbnail?: st
 export async function api<T = unknown>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error((data as { error?: string }).error ?? `요청 실패 (${res.status})`);
+  if (!res.ok) throw Object.assign(new Error((data as { error?: string }).error ?? `요청 실패 (${res.status})`), { status: res.status });
   return data as T;
 }
 
@@ -75,6 +75,8 @@ async function syncBrowserKeys() {
 export function useProject(id: string) {
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** 보관 기간이 지났거나 지운 프로젝트 */
+  const [missing, setMissing] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const refresh = useCallback(async () => {
@@ -84,6 +86,7 @@ export function useProject(id: string) {
       setError(null);
       return p;
     } catch (e) {
+      setMissing((e as { status?: number }).status === 404);
       setError(e instanceof Error ? e.message : String(e));
       return null;
     }
@@ -108,7 +111,7 @@ export function useProject(id: string) {
     };
   }, [refresh]);
 
-  return { project, setProject, error, refresh };
+  return { project, setProject, error, missing, refresh };
 }
 
 /**

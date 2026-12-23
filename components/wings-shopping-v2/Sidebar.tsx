@@ -4,9 +4,10 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { modeLabel } from '@/lib/wings-shopping-v2/modes';
+import { V2_RETENTION_NOTICE } from '@/lib/wings-shopping-v2/retention-policy';
 import { v2NavFromPath } from '@/lib/wings-shopping-v2/nav';
 
-type Item = { id: string; name: string; createdAt: string; hasOutput: boolean; mode?: string; lang?: string };
+type Item = { id: string; name: string; createdAt: string; hasOutput: boolean; mode?: string; lang?: string; };
 
 export default function Sidebar() {
   const [items, setItems] = useState<Item[]>([]);
@@ -40,6 +41,7 @@ export default function Sidebar() {
         새 프로젝트
       </Link>
       <p className="v2-rail__label mt-6 px-2 text-xs">프로젝트</p>
+      <p className="v2-rail__empty mt-1 px-2 text-xs leading-relaxed">{V2_RETENTION_NOTICE}</p>
       <nav className="mt-2 flex max-h-40 flex-col gap-0.5 overflow-y-auto md:max-h-none md:flex-1">
         {visible.length === 0 && <p className="v2-rail__empty px-2 py-1 text-sm">아직 없습니다</p>}
         {visible.map((p) => {

@@ -87,6 +87,11 @@ export function isRunning(id: string, stage: Stage): boolean {
   return live.has(jobKey(id, stage));
 }
 
+/** 이 프로젝트에서 어떤 단계든 돌고 있는지 */
+export function hasLiveJob(id: string): boolean {
+  return [...live].some((key) => key.startsWith(`${id}:`));
+}
+
 /** 여러 단계를 한꺼번에 점유한다 (예: 올린 영상 바꿔 끼우는 동안 렌더·다시 만들기 막기). 이미 돌고 있으면 null */
 export function claimStages(id: string, stages: Stage[]): (() => void) | null {
   const keys = stages.map((st) => jobKey(id, st));

@@ -82,7 +82,8 @@ async function readProject(id: string): Promise<Project> {
 
 /** 공용 모드에서는 본인 프로젝트만 열 수 있다 */
 export async function getProject(id: string): Promise<Project> {
-  const p = await readProject(id);
+  // 보관 기간이 지나 지워진 프로젝트일 수 있다: 서버 폴더 주소가 담긴 오류 대신 쉬운 안내로
+  const p = await readProject(id).catch(() => { throw new Error('프로젝트를 찾을 수 없습니다.'); });
   if (MULTI_USER) {
     const owner = await currentOwnerId();
     if (!p.ownerId || p.ownerId !== owner) throw new Error('프로젝트를 찾을 수 없습니다.');

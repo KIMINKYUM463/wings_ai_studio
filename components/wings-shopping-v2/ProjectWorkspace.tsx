@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useProject } from '@/lib/wings-shopping-v2/client';
+import { v2NavFromPath } from '@/lib/wings-shopping-v2/nav';
 import { modeLabel } from '@/lib/wings-shopping-v2/modes';
 import { STEPS, Stepper, stepAvailable } from '@/components/wings-shopping-v2/ui';
 import { loadSsulOptions } from '@/components/wings-shopping-v2/SsulPanel';
@@ -56,7 +57,7 @@ export default function ProjectWorkspace({
   /** 바깥 셸이 진행 상황(썸네일·작업 상태)을 그릴 수 있게 프로젝트를 알려줌 */
   onProject?: (project: import('@/lib/wings-shopping-v2/types').Project) => void;
 }) {
-  const { project, setProject, error, refresh } = useProject(projectId);
+  const { project, setProject, error, missing, refresh } = useProject(projectId);
   const sceneFit = useSceneFit(project, setProject);
   const [innerStep, setInnerStep] = useState<number | null>(null);
   const controlled = onStepChange !== undefined;
@@ -86,7 +87,13 @@ export default function ProjectWorkspace({
     }
   }, [project, controlled, innerStep, initialStep]);
 
-  if (error && !project) return <p className="p-10 text-danger">{error}</p>;
+  // 보관 기간이 지나 없어진 프로젝트의 예전 주소로 들어오면 오류 대신 목록으로 보낸다
+  const gone = missing && !project;
+  useEffect(() => {
+    if (gone) window.location.replace(v2NavFromPath(window.location.pathname).base);
+  }, [gone]);
+
+  if (error && !project && !gone) return <p className="p-10 text-danger">{error}</p>;
   if (!project || step === null) return <p className="p-10 text-muted">불러오는 중...</p>;
 
   const nextStep = separateTemplateStep && step === 3 ? 5 : step === 5 ? 4 : Math.min(4, step + 1);

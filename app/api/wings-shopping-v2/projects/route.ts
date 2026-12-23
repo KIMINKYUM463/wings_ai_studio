@@ -1,14 +1,18 @@
 import { NextResponse } from 'next/server';
-import { createProject, listProjects, updateProject } from '@/lib/wings-shopping-v2/store';
-import { runAnalyze } from '@/lib/wings-shopping-v2/pipeline';
+import path from 'node:path';
+import { createProject, dataDir, listProjects, updateProject } from '@/lib/wings-shopping-v2/store';
+import { hasLiveJob, runAnalyze } from '@/lib/wings-shopping-v2/pipeline';
+import { schedulePurge } from '@/lib/wings-shopping-v2/retention';
 import { err } from '@/lib/wings-shopping-v2/api';
 import { isStoryMode } from '@/lib/wings-shopping-v2/types';
-import { currentOwnerId } from '@/lib/wings-shopping-v2/request-ctx';
+import { currentOwnerId, MULTI_USER } from '@/lib/wings-shopping-v2/request-ctx';
 
 export const runtime = 'nodejs';
 
 export async function GET() {
   const list = await listProjects();
+  // 7일 보관은 여러 명이 같이 쓰는 영상 서버에서만. 내 PC 에서 혼자 쓸 때는 지우지 않는다
+  if (MULTI_USER) schedulePurge({ projectsRoot: path.join(dataDir(), 'projects'), isBusy: hasLiveJob })?.catch((e) => console.error('[v2 retention]', e));
   // cover: 목록 카드에 보일 장면 그림 (첫 사용 장면), stage: 어디까지 만들었는지
   // coverUrl(윙스팜AI Lite 목록용): 만든 썸네일 → 영상 맨 앞 장면 → 첫 장면 → 찾은 영상 썸네일 순
   const media = (id: string, rel: string) => `/api/wings-shopping-v2/media/${id}/${rel}`;

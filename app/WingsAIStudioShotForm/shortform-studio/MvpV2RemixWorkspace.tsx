@@ -36,6 +36,7 @@ import {
   shotformVmakeSecretAccessKey,
 } from "@/lib/shotform-vmake-subtitle-removal"
 import { api, frameUrl, mediaUrl, patchProject, startStage, useBufferedVideoUrl } from "@/lib/wings-shopping-v2/client"
+import { V2_RETENTION_NOTICE } from "@/lib/wings-shopping-v2/retention-policy"
 import type { Beat, Clip, Project, Source } from "@/lib/wings-shopping-v2/types"
 import { cn } from "@/lib/utils"
 import {
@@ -437,6 +438,7 @@ export function MvpV2RemixWorkspace({
                 <h1 className="mt-1.5 line-clamp-1 font-display text-2xl leading-tight md:text-3xl">
                   {projectName || project?.name || "AI 리믹스 쇼핑숏폼"}
                 </h1>
+                <p className="mt-1 text-xs text-muted">{V2_RETENTION_NOTICE}</p>
               </div>
             </div>
 

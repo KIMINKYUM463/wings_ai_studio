@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { nanoid } from 'nanoid';
 import path from 'node:path';
 import { deleteProject, getProject, projectDir, updateProject } from '@/lib/wings-shopping-v2/store';
+import { touchProject } from '@/lib/wings-shopping-v2/retention';
 import { extractFrame } from '@/lib/wings-shopping-v2/media/ffmpeg';
 import { ensureVmakeMasterPath, markStale, runAnalyze, withLiveJobs } from '@/lib/wings-shopping-v2/pipeline';
 import { err, type Ctx } from '@/lib/wings-shopping-v2/api';
@@ -24,6 +25,7 @@ export async function GET(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   try {
     let p = await getProject(id);
+    await touchProject(projectDir(id)); // 열어 보기만 해도 보관 기간이 다시 7일로
     if (!p.vmakeCleanedAt) {
       const master = await ensureVmakeMasterPath(id);
       if (master) {
