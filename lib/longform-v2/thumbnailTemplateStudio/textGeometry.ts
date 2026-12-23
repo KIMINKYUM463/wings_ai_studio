@@ -9,13 +9,13 @@ import {
   normalizeTextContent,
 } from './textTypography'
 
-const PAD = 6
+export const TEXT_SELECTION_PAD = 6
 
 /** 선택·인라인 편집 — stroke·text-shadow 가 잘리지 않도록 */
 function selectionEdgePad(strokeWidth: number): number {
   const strokePad = Math.ceil(strokeWidth / 2)
   const strokeSlop = strokeWidth > 0 ? Math.ceil(strokeWidth * 0.45) : 0
-  return PAD + strokePad + strokeSlop
+  return TEXT_SELECTION_PAD + strokePad + strokeSlop
 }
 
 /** textBaseline:middle — 라인 y 기준 글리프 상·하 (로컬 좌표) */

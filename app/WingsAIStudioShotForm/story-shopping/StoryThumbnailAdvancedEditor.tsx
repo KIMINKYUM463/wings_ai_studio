@@ -52,6 +52,7 @@ import {
   STORY_THUMBNAIL_CHROME,
   STORY_THUMBNAIL_TEMPLATES,
   createStoryThumbnailDesign,
+  moveStoryDesignToSafeArea,
   fitStoryHeadlineFontSize,
   isStoryThumbnailTemplateId,
 } from "./story-thumbnail-templates"
@@ -170,7 +171,7 @@ export function StoryThumbnailAdvancedEditor({
     const restored =
       initialDesign && !shouldUpgradeLegacyTemplate
         ? {
-            ...initialDesign,
+            ...moveStoryDesignToSafeArea(initialDesign),
             backgroundUrl: initialDesign.backgroundUrl || backgroundUrl,
           }
         : createStoryThumbnailDesign({
@@ -1007,8 +1008,8 @@ function StoryThumbnailTemplateChrome({
           crossOrigin="anonymous"
           className="absolute inset-x-0 bottom-0 h-auto w-full max-w-none object-contain object-bottom"
           style={{
-            top: `${chrome.foregroundTopPct || 31}%`,
-            height: `${100 - (chrome.foregroundTopPct || 31)}%`,
+            top: `${chrome.foregroundTopPct || 44}%`,
+            height: `${100 - (chrome.foregroundTopPct || 44)}%`,
             filter: foregroundFilter,
           }}
         />
@@ -1045,8 +1046,8 @@ function StoryThumbnailTemplateChrome({
       />
       {chrome.searchDecoration ? (
         <>
-          <div className="absolute left-[4%] top-[3%] h-5 w-5 rounded-full border-2 border-emerald-100/70" />
-          <div className="absolute right-[4%] top-[3.2%] h-4 w-4 rounded-full border-2 border-emerald-100/70 after:absolute after:-bottom-1 after:-right-1 after:h-1.5 after:w-0.5 after:-rotate-45 after:bg-emerald-100/70" />
+          <div className="absolute left-[4%] top-[15.5%] h-5 w-5 rounded-full border-2 border-emerald-100/70" />
+          <div className="absolute right-[4%] top-[15.7%] h-4 w-4 rounded-full border-2 border-emerald-100/70 after:absolute after:-bottom-1 after:-right-1 after:h-1.5 after:w-0.5 after:-rotate-45 after:bg-emerald-100/70" />
         </>
       ) : null}
       {chrome.footerHeightPct ? (

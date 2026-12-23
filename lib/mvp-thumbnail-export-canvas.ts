@@ -115,7 +115,8 @@ async function drawBlurPosterForeground(
   }
   const bitmap = await createImageBitmap(await response.blob())
   try {
-    const top = ch * 0.31
+    // story-blur-poster 의 foregroundTopPct 와 같은 값
+    const top = ch * 0.44
     const areaHeight = ch - top
     const scale = Math.min(cw / bitmap.width, areaHeight / bitmap.height)
     const drawWidth = bitmap.width * scale

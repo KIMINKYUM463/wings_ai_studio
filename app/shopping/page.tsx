@@ -25,6 +25,14 @@ import { Slider } from "@/components/ui/slider"
 import Link from "next/link"
 import { generateShoppingScript, generateVideoWithSora2, generateImagesWith3Scenes, splitScriptIntoScenes, convertImageToVideoWithWan, generateImage, generateVideoWithSeedance, generateShortsThumbnail, generateThumbnailHookingText } from "./actions"
 import { getApiKey } from "@/lib/api-keys"
+import { CoupangThumbnailStylePicker } from "@/components/coupang-thumbnail-style-picker"
+import {
+  DEFAULT_COUPANG_THUMBNAIL_STYLE,
+  drawCoupangThumbnail,
+  ensureCoupangThumbnailFonts,
+  loadCoupangThumbnailImage,
+  type CoupangThumbnailStyleId,
+} from "@/lib/coupang-thumbnail"
 
 // AudioBuffer를 WAV로 변환하는 함수
 const audioBufferToWav = (buffer: AudioBuffer): ArrayBuffer => {
@@ -138,6 +146,7 @@ export default function ShoppingPage() {
   const [thumbnailUrl, setThumbnailUrl] = useState<string>("")
   const [isGeneratingThumbnail, setIsGeneratingThumbnail] = useState(false)
   const [thumbnailHookingText, setThumbnailHookingText] = useState<{ line1: string; line2: string }>({ line1: "", line2: "" })
+  const [thumbnailStyle, setThumbnailStyle] = useState<CoupangThumbnailStyleId>(DEFAULT_COUPANG_THUMBNAIL_STYLE)
   const thumbnailCanvasRef = useRef<HTMLCanvasElement | null>(null)
 
   // 이미지 업로드 처리
@@ -554,11 +563,6 @@ export default function ShoppingPage() {
       const videoImageForThumbnail = imageUrls.length > 0 ? imageUrls[0] : undefined
       const thumbnail = await generateShortsThumbnail(productName, replicateApiKey, imageBase64, productDescription, gptApiKey, videoImageForThumbnail)
       setThumbnailUrl(thumbnail)
-
-      // 3. 캔버스에 이미지 + 텍스트 그리기
-      setTimeout(() => {
-        renderThumbnailWithText(thumbnail, hookingText)
-      }, 100)
     } catch (error) {
       console.error("썸네일 생성 실패:", error)
       setError(`썸네일 생성에 실패했습니다: ${error instanceof Error ? error.message : "알 수 없는 오류"}`)
@@ -567,59 +571,24 @@ export default function ShoppingPage() {
     }
   }
 
-  // 썸네일에 텍스트 렌더링
-  const renderThumbnailWithText = async (imageUrl: string, hookingText: { line1: string; line2: string }) => {
-    const canvas = thumbnailCanvasRef.current
-    if (!canvas) return
-
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return
-
-    // 캔버스 크기 설정 (9:16 비율)
-    canvas.width = 1080
-    canvas.height = 1920
-
-    // 이미지 로드
-    const img = new Image()
-    img.crossOrigin = "anonymous"
-    img.src = imageUrl
-
-    img.onload = () => {
-      // 이미지 그리기
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-
-      // 텍스트 위치 (중간에서 조금 위)
-      const textY = canvas.height * 0.35
-
-      // 첫 번째 줄 (노란색)
-      ctx.font = "bold 120px 'Noto Sans KR', Arial"
-      ctx.textAlign = "center"
-      ctx.textBaseline = "middle"
-
-      // 검정 테두리
-      ctx.strokeStyle = "black"
-      ctx.lineWidth = 16
-      ctx.lineJoin = "round"
-      ctx.strokeText(hookingText.line1, canvas.width / 2, textY)
-
-      // 노란색 글씨
-      ctx.fillStyle = "#FFFF00"
-      ctx.fillText(hookingText.line1, canvas.width / 2, textY)
-
-      // 두 번째 줄 (흰색)
-      const textY2 = textY + 140
-
-      // 검정 테두리
-      ctx.strokeStyle = "black"
-      ctx.lineWidth = 16
-      ctx.lineJoin = "round"
-      ctx.strokeText(hookingText.line2, canvas.width / 2, textY2)
-
-      // 흰색 글씨
-      ctx.fillStyle = "white"
-      ctx.fillText(hookingText.line2, canvas.width / 2, textY2)
+  // 배경·문구·디자인이 바뀔 때마다 썸네일 다시 그리기
+  useEffect(() => {
+    if (!thumbnailUrl) return
+    let cancelled = false
+    void Promise.all([loadCoupangThumbnailImage(thumbnailUrl), ensureCoupangThumbnailFonts()])
+      .then(([img]) => {
+        const canvas = thumbnailCanvasRef.current
+        if (cancelled || !canvas) return
+        drawCoupangThumbnail(canvas, img, thumbnailHookingText, thumbnailStyle)
+      })
+      .catch((error) => {
+        console.error("썸네일 그리기 실패:", error)
+        if (!cancelled) setError("썸네일을 그리지 못했습니다. 다시 생성해주세요.")
+      })
+    return () => {
+      cancelled = true
     }
-  }
+  }, [thumbnailUrl, thumbnailHookingText, thumbnailStyle, activeStep])
 
   // 썸네일 다운로드 (캔버스에서)
   const handleDownloadThumbnail = () => {
@@ -1751,6 +1720,14 @@ export default function ShoppingPage() {
                           </div>
                         )}
                       </div>
+                      {thumbnailUrl && (
+                        <CoupangThumbnailStylePicker
+                          imageUrl={thumbnailUrl}
+                          text={thumbnailHookingText}
+                          value={thumbnailStyle}
+                          onChange={setThumbnailStyle}
+                        />
+                      )}
                     <div className="flex gap-2">
                       <Button
                           onClick={handleGenerateThumbnail}

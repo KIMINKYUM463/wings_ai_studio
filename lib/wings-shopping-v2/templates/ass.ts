@@ -8,7 +8,7 @@ import {
   type MotionOpts,
 } from '../motion/ass';
 import type { Layer, Template, TemplateData, TextSlot, TextStyle } from './types';
-import { coverVariant } from './cover-variants';
+import { COVER_BAND_H, COVER_TITLE_CENTER_Y, coverVariant } from './cover-variants';
 
 const FONT = 'Pretendard';
 const POSTER_SECONDS = 1.8;
@@ -349,7 +349,7 @@ export function emphasisColor(hex: string): string {
 
 /**
  * v1 스토리쇼핑 표지 (StoryChannelFrame StoryCoverOverlay 와 같은 모양, 1080 기준 px).
- * top: 상단 0~605px 어두운 띠에 흰 줄 + 강조색 줄(검은 테두리), 바로 아래 흰 줄에 제목 전체.
+ * top: 상단 0~700px(COVER_BAND_H) 어두운 띠에 흰 줄 + 강조색 줄(검은 테두리), 바로 아래 흰 줄에 제목 전체.
  * band: 화면 전체 검정, 가운데 흰 띠에 검은 글씨 두 줄.
  */
 /** 제목이 한 줄뿐이면 가운데에 가까운 띄어쓰기에서 두 줄로 나눈다 (표지 글자를 크게 쓰기 위해) */
@@ -411,8 +411,8 @@ function v1CoverLines(style: 'top' | 'band', rawTitle: [string, string], accent0
   const outline = cv.outlineRatio != null ? Math.max(2, Math.round(size * cv.outlineRatio)) : Math.max(5, Math.round(size * 0.07));
   const lh = Math.round(size * 1.18);
   const lines2 = [top, acc].filter(Boolean);
-  const bandH = 605;
-  const yStart = bandH / 2 - (lh * (lines2.length - 1)) / 2;
+  const bandH = COVER_BAND_H;
+  const yStart = COVER_TITLE_CENTER_Y - (lh * (lines2.length - 1)) / 2;
   const titleSize = fitSize(strip, 56, 980);
   const stripH = Math.round(titleSize * 1.3) + 70;
   return [

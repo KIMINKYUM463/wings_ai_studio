@@ -3,7 +3,7 @@ import { canvasFontString } from '@/lib/longform-v2/thumbnail-bridge/bundledFont
 import { buildTextFillSegments, type TextFillSpan } from './textFillSpans'
 
 export const DEFAULT_TEXT_LETTER_SPACING = 0
-export const DEFAULT_TEXT_LINE_HEIGHT = 1.21
+export const DEFAULT_TEXT_LINE_HEIGHT = 1.1
 export const DEFAULT_TEXT_SCALE_X = 100
 
 export type StudioTextTypography = {
@@ -149,7 +149,7 @@ export function drawStudioTextLines(
     const bw = fixedW > 0 ? fixedW / scale : contentW + padX * 2
     const bh = layout.blockHeight + padY * 2
     let boxX = -padX
-    if (it.textAlign === 'center') boxX = fixedW > 0 ? -(bw - contentW) / 2 : -bw / 2
+    if (it.textAlign === 'center') boxX = -bw / 2
     else if (it.textAlign === 'right') boxX = fixedW > 0 ? -(bw - contentW) : -bw
     else if (fixedW > 0) boxX = -(bw - contentW) / 2
     ctx.fillStyle = it.boxBackgroundColor ?? 'rgba(0,0,0,0.55)'

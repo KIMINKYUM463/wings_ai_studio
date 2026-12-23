@@ -78,6 +78,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { getApiKey } from "@/lib/api-keys"
 import { generateShortsHookingTitle } from "../shorts/actions"
+import { SHORTS_TITLE_HEIGHT, SHORTS_TITLE_TOP_MARGIN } from "@/lib/shorts-title-layout"
 
 // <-- FFmpeg imports 제거 -->
 
@@ -2292,7 +2293,7 @@ export default function LongformContentPage() {
           const line2 = shortsHookingTitle.line2 || ""
           
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -2333,7 +2334,7 @@ export default function LongformContentPage() {
         } else if (selectedTopic) {
           // hookingTitle이 없으면 원본 제목 표시 (하위 호환성)
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -2396,7 +2397,7 @@ export default function LongformContentPage() {
             const imageHeight = canvas.width
             const imageX = 0
             // 제목 영역 높이 계산
-            const titleHeight = shortsHookingTitle || selectedTopic ? 300 : 0 // 200 + 80 (위쪽 여백) + 20 (추가 간격)
+            const titleHeight = shortsHookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 0
             const imageY = titleHeight + 30 // 제목 밑에 30px 여백 추가
 
             const baseScale = 1.0

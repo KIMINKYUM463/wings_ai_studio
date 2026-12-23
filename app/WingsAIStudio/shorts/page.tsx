@@ -32,6 +32,7 @@ import { generateImagePrompt, generateImageWithReplicate } from "../longform/act
 import { Label } from "@/components/ui/label"
 import { getApiKey } from "@/lib/api-keys"
 import { Slider } from "@/components/ui/slider"
+import { SHORTS_SINGLE_TITLE_Y, SHORTS_TITLE_HEIGHT, SHORTS_TITLE_TOP_MARGIN } from "@/lib/shorts-title-layout"
 
 type ShortsCategory = "wisdom" | "health" | "self_improvement" | "society" | "history" | "space" | "fortune" | "psychology" | "custom"
 type ShortsDuration = 1 | 2 | 3
@@ -1063,7 +1064,7 @@ export default function ShortsPage() {
             
             // 제목 영역 높이 (두 줄, 간격 증가)
             const lineHeight = 100 // 줄 간격 증가 (80 -> 100)
-            const topMargin = 80 // 위쪽 여백 증가 (40 -> 80)
+            const topMargin = SHORTS_TITLE_TOP_MARGIN
             const totalTitleHeight = 200 + topMargin + 20 // 두 줄 + 여백 + 위쪽 여백 + 추가 간격
             
             ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -1086,7 +1087,7 @@ export default function ShortsPage() {
             
             // 첫 번째 줄: 노란색 (위쪽 여백 추가)
             ctx.fillStyle = "yellow"
-            ctx.fillText(line1, canvas.width / 2, 50 + topMargin) // 50 -> 130
+            ctx.fillText(line1, canvas.width / 2, 50 + topMargin)
             
             // line2 폰트 크기 조정 (line1과 동일한 크기 사용)
             const line2Metrics = ctx.measureText(line2)
@@ -1100,16 +1101,16 @@ export default function ShortsPage() {
             
             // 두 번째 줄: 흰색 (간격 증가)
             ctx.fillStyle = "white"
-            ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight) // 130 + 100 = 230
+            ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight)
           } else if (selectedTopic) {
             // hookingTitle이 없으면 원본 제목 표시 (하위 호환성)
             ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
-            ctx.fillRect(0, 0, canvas.width, 100)
+            ctx.fillRect(0, 0, canvas.width, SHORTS_TITLE_HEIGHT)
             ctx.fillStyle = "yellow"
             ctx.font = "bold 48px Arial"
             ctx.textAlign = "center"
             ctx.textBaseline = "middle"
-            ctx.fillText(selectedTopic, canvas.width / 2, 50)
+            ctx.fillText(selectedTopic, canvas.width / 2, SHORTS_SINGLE_TITLE_Y)
           }
 
           // 현재 시간에 맞는 이미지 찾기 (order 기준으로 순서대로 사용)
@@ -1133,7 +1134,7 @@ export default function ShortsPage() {
               const imageHeight = canvas.width // 1:1 비율 유지 (너비와 동일)
               const imageX = 0 // 좌측부터 시작
               // 제목 영역 높이 (두 줄)
-              const titleHeight = hookingTitle ? 300 : 100 // 200 + 80 (위쪽 여백) + 20 (추가 간격)
+              const titleHeight = hookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 100
               const imageY = titleHeight + 30 // 제목 밑에 30px 여백 추가
 
               // 1:1 이미지인 경우 그대로 표시, 아닌 경우 중앙 크롭
@@ -1162,7 +1163,7 @@ export default function ShortsPage() {
               const imageWidth = canvas.width
               const imageHeight = canvas.width
               const imageX = 0
-              const titleHeight = hookingTitle ? 300 : 100
+              const titleHeight = hookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 100
               const imageY = titleHeight + 30
 
               if (lastImg.width === lastImg.height) {
@@ -1420,7 +1421,7 @@ export default function ShortsPage() {
           
           // 제목 영역 높이 (두 줄, 간격 증가)
           const lineHeight = 100 // 줄 간격 증가 (80 -> 100)
-          const topMargin = 80 // 위쪽 여백
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20 // 두 줄 + 여백 + 위쪽 여백 + 추가 간격
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -1443,7 +1444,7 @@ export default function ShortsPage() {
           
           // 첫 번째 줄: 노란색 (위쪽 여백 추가)
           ctx.fillStyle = "yellow"
-          ctx.fillText(line1, canvas.width / 2, 50 + topMargin) // 50 -> 130
+          ctx.fillText(line1, canvas.width / 2, 50 + topMargin)
           
           // line2 폰트 크기 조정 (line1과 동일한 크기 사용)
           const line2Metrics = ctx.measureText(line2)
@@ -1457,11 +1458,11 @@ export default function ShortsPage() {
           
           // 두 번째 줄: 흰색 (간격 증가)
           ctx.fillStyle = "white"
-          ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight) // 130 + 100 = 230
+          ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight)
         } else if (selectedTopic) {
           // hookingTitle이 없으면 원본 제목 표시 (재생 중과 동일한 스타일)
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -1511,7 +1512,7 @@ export default function ShortsPage() {
               
               // 제목 영역 높이 (두 줄, 간격 증가)
               const lineHeight = 100 // 줄 간격 증가 (80 -> 100)
-              const topMargin = 80 // 위쪽 여백
+              const topMargin = SHORTS_TITLE_TOP_MARGIN
               const totalTitleHeight = 200 + topMargin + 20 // 두 줄 + 여백 + 위쪽 여백 + 추가 간격
               
               ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -1534,7 +1535,7 @@ export default function ShortsPage() {
               
               // 첫 번째 줄: 노란색 (위쪽 여백 추가)
               ctx.fillStyle = "yellow"
-              ctx.fillText(line1, canvas.width / 2, 50 + topMargin) // 50 -> 130
+              ctx.fillText(line1, canvas.width / 2, 50 + topMargin)
               
               // line2 폰트 크기 조정 (line1과 동일한 크기 사용)
               const line2Metrics = ctx.measureText(line2)
@@ -1548,11 +1549,11 @@ export default function ShortsPage() {
               
               // 두 번째 줄: 흰색 (간격 증가)
               ctx.fillStyle = "white"
-              ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight) // 130 + 100 = 230
+              ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight)
             } else if (selectedTopic) {
               // hookingTitle이 없으면 원본 제목 표시 (재생 중과 동일한 스타일)
               const lineHeight = 100
-              const topMargin = 80
+              const topMargin = SHORTS_TITLE_TOP_MARGIN
               const totalTitleHeight = 200 + topMargin + 20
               
               ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -1589,7 +1590,7 @@ export default function ShortsPage() {
             const imageHeight = canvas.width // 1:1 비율 유지 (너비와 동일)
             const imageX = 0 // 좌측부터 시작
             // 제목 영역 높이 (간격 증가로 인해 높이 증가, 위쪽 여백 포함)
-            const titleHeight = hookingTitle ? 300 : 100 // 200 + 80 (위쪽 여백) + 20 (추가 간격)
+            const titleHeight = hookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 100
             const imageY = titleHeight + 30 // 제목 밑에 30px 여백 추가
             
             // 이미지가 1:1이 아니면 중앙에서 1:1 영역만 표시
@@ -1795,7 +1796,7 @@ export default function ShortsPage() {
     const line2 = hookingTitle.line2 || ""
     
     const lineHeight = 100
-    const topMargin = 80
+    const topMargin = SHORTS_TITLE_TOP_MARGIN
     const totalTitleHeight = 200 + topMargin + 20
     
     ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -1837,7 +1838,7 @@ export default function ShortsPage() {
     const firstImage = new Image()
     firstImage.crossOrigin = "anonymous"
     firstImage.onload = () => {
-      const titleHeight = 300
+      const titleHeight = SHORTS_TITLE_HEIGHT
       const imageY = titleHeight + 30
       const imageWidth = canvas.width
       const imageHeight = canvas.width
@@ -2025,7 +2026,7 @@ export default function ShortsPage() {
           const line2 = hookingTitle.line2 || ""
           
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -2063,7 +2064,7 @@ export default function ShortsPage() {
           ctx.fillText(line2, canvas.width / 2, 50 + topMargin + lineHeight)
         } else if (selectedTopic) {
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -2113,7 +2114,7 @@ export default function ShortsPage() {
             const imageWidth = canvas.width
             const imageHeight = canvas.width
             const imageX = 0
-            const titleHeight = hookingTitle ? 300 : 100
+            const titleHeight = hookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 100
             const imageY = titleHeight + 30
 
             // 줌인 효과 제거 - 단순히 이미지 표시
@@ -2141,7 +2142,7 @@ export default function ShortsPage() {
             const imageWidth = canvas.width
             const imageHeight = canvas.width
             const imageX = 0
-            const titleHeight = hookingTitle ? 300 : 100
+            const titleHeight = hookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 100
             const imageY = titleHeight + 30
 
             // 줌인 효과 제거 - 단순히 이미지 표시

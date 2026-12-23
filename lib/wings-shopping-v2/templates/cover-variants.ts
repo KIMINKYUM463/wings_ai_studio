@@ -56,3 +56,10 @@ export const COVER_VARIANTS: CoverVariant[] = [
 ];
 
 export const coverVariant = (id?: string): CoverVariant => COVER_VARIANTS.find((v) => v.id === id) ?? COVER_VARIANTS[0];
+
+/**
+ * 표지 제목 띠 높이와 제목 묶음의 가운데 위치 (1080×1920 기준 px).
+ * 인스타·틱톡 프로필 목록이 위 240px 을 잘라내므로 제목은 그 아래에 둔다.
+ */
+export const COVER_BAND_H = 700;
+export const COVER_TITLE_CENTER_Y = 453;

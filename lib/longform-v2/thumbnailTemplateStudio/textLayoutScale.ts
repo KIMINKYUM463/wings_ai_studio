@@ -3,7 +3,7 @@ import { getProTemplate } from './catalog'
 import { resolveTemplateTextSlots } from './templateTextSlots'
 import { measureTextOuterBox } from './textGeometry'
 import { STUDIO_CANVAS_W } from './types'
-import { resolveTextLayersNoOverlap } from './textLayoutResolve'
+import { keepTextInsideSafeArea, resolveTextLayersNoOverlap } from './textLayoutResolve'
 import { reapplyCatalogTextStyles } from './catalogTextStyle'
 import type { ThumbnailStudioDocument, TemplateTextSlotDef } from './types'
 import type { TextItem } from '@/app/WingsAIStudio/longform-v2/thumbnail-studio/YoutubeThumbnailManualEditor'
@@ -460,5 +460,7 @@ export function ensureThumbnailCopyFullyVisible(
   if (generatedBold) {
     out = applyGeneratedThumbnailTextBoldStyle(out)
   }
-  return reapplyCatalogTextStyles(out, { preserveStrokeWidth: generatedBold })
+  return keepTextInsideSafeArea(
+    reapplyCatalogTextStyles(out, { preserveStrokeWidth: generatedBold }),
+  )
 }

@@ -262,12 +262,12 @@ export function StoryThumbnailPanel({
         ) : backgroundUrl ? (
           <div className="relative h-full w-full">
             <img src={backgroundUrl} alt="" className="h-full w-full object-cover" />
-            <div className="absolute inset-x-0 top-0 h-[38%] bg-gradient-to-b from-black/95 to-black/65" />
-            <div className="absolute inset-x-2 top-[7%] text-center font-black leading-tight text-white" style={{ fontSize: 17 }}>
+            <div className="absolute inset-x-0 top-0 h-[42%] bg-gradient-to-b from-black/95 to-black/65" />
+            <div className="absolute inset-x-2 top-[16%] text-center font-black leading-tight text-white" style={{ fontSize: 17 }}>
               <p>{hookingText.line1}</p>
               <p className="mt-1" style={{ color: templateId === "story-dark-yellow" ? "#fde047" : draftDesign.texts.find((t) => t.role === "hook2")?.color }}>{hookingText.line2}</p>
             </div>
-            <div className="absolute inset-x-2 top-[30%] bg-white/95 px-2 py-1 text-center text-[11px] font-bold text-slate-900">
+            <div className="absolute inset-x-2 top-[35%] bg-white/95 px-2 py-1 text-center text-[11px] font-bold text-slate-900">
               {subheadline}
             </div>
           </div>

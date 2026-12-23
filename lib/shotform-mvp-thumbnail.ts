@@ -624,6 +624,17 @@ const PRODUCT_PRESERVATION_RULES = `CRITICAL PRODUCT PRESERVATION RULES (MUST FO
 - Never add new features, buttons, or switches not present in the original
 - Exact original product design and structure must be preserved`
 
+/** 인스타·틱톡 프로필 목록은 9:16 표지의 위아래 12.5%를 자른다. AI가 그리는 글자·화살표를 그 안쪽에 두게 한다 */
+const TEXT_SAFE_AREA_RULES = `TEXT POSITION - SAFE AREA (CRITICAL - OVERRIDES ANY STYLE DIRECTION ABOUT PLACEMENT):
+- Profile grids crop the top 12.5% and the bottom 12.5% of this vertical image
+- Place both text lines completely inside the area between 16% and 78% of the image height, measured from the top
+- If the style asks for a headline at the top, start the first line at about 17% from the top, never higher
+- Keep at least 8% empty margin between the text and the left and right edges
+- Keep the red arrow or red circle inside the same area
+- The top 16% and the bottom 22% must contain only the background photo: no text, no arrows, no badges
+- The background photo itself must still fill the entire frame, with no empty bands or borders
+- Do NOT draw guide lines, frames, or percentage numbers`
+
 export type ThumbnailStyleHints = {
   templateFocus?: string
   styleInstructions?: string
@@ -672,6 +683,8 @@ Text to display (CRITICAL - MUST FOLLOW EXACTLY - ABSOLUTELY MANDATORY):
 - Display exactly as provided above, no variations, no duplicates
 - Line 1 must be on top, Line 2 must be on bottom
 - Both lines must be clearly visible and readable
+
+${TEXT_SAFE_AREA_RULES}
 
 Text style requirements:
 - Very bold Korean typography

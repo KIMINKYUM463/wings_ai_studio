@@ -176,9 +176,9 @@ export function InfoCardFrame({
         aria-hidden
       />
 
-      {/* 종이 카드 */}
+      {/* 종이 카드 — 프로필 목록이 위아래 12.5%를 자르므로 카드 전체를 그 안쪽에 둔다 */}
       <div
-        className="absolute inset-[4.5%] flex flex-col overflow-hidden rounded-[4.2cqw] shadow-[0_12px_40px_rgba(20,35,70,0.063)]"
+        className="absolute inset-x-[4.5%] inset-y-[13.5%] flex flex-col overflow-hidden rounded-[4.2cqw] shadow-[0_12px_40px_rgba(20,35,70,0.063)]"
         style={{ background: cardBg }}
       >
         {/* 상단 컬러 바 */}

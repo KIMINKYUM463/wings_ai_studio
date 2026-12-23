@@ -1128,6 +1128,9 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   }
 }
 
+/** 썸네일의 광고 표시 위치: 프로필 목록이 위아래 12.5%(240px)를 잘라내므로 그 아래 */
+const COVER_AD_TOP = 264
+
 /** 썸네일 — 첫 장면 사진 + 큰 헤드카피 */
 export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: TravelFrameInput) {
   const W = ctx.canvas.width
@@ -1141,7 +1144,7 @@ export function drawTravelThumbnail(ctx: CanvasRenderingContext2D, input: Travel
   ctx.fillRect(0, 0, W, H)
   const look = lookOf(input.style)
   drawHeadline(ctx, input.variant.headline, u, true, look)
-  if (input.adLabel) drawAdBadge(ctx, u, 0, 44, input.style?.lang)
+  if (input.adLabel) drawAdBadge(ctx, u, 0, COVER_AD_TOP, input.style?.lang)
 }
 
 /** 썸네일용으로 고른 문구·사진·글꼴을 끼운 입력 (고른 사진이 첫 장면 자리로) */
@@ -1216,17 +1219,17 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
     ctx.fillStyle = g
     ctx.fillRect(0, H * 0.5, W, H * 0.5)
     ctx.fillStyle = "#ffffff"
-    ctx.fillRect(80 * u, H * 0.735, 120 * u, 4 * u)
-    text(h1, 80 * u, H * 0.795, 70, { font: SERIF, weight: 800, glow: 18, align: "left", maxW: 0.84 })
-    text(h2, 80 * u, H * 0.86, 96, { font: SERIF, weight: 800, glow: 18, align: "left", maxW: 0.84 })
-    if (!input.info.hideName) text(input.info.region.trim(), 80 * u, H * 0.9, 34, { weight: 600, glow: 10, align: "left" })
+    ctx.fillRect(80 * u, H * 0.68, 120 * u, 4 * u)
+    text(h1, 80 * u, H * 0.74, 70, { font: SERIF, weight: 800, glow: 18, align: "left", maxW: 0.84 })
+    text(h2, 80 * u, H * 0.805, 96, { font: SERIF, weight: 800, glow: 18, align: "left", maxW: 0.84 })
+    if (!input.info.hideName) text(input.info.region.trim(), 80 * u, H * 0.845, 34, { weight: 600, glow: 10, align: "left" })
   } else if (cover === "card") {
     photo(0, 0, W, H)
-    roundRect(ctx, 60 * u, H * 0.665, W - 120 * u, H * 0.215, 36 * u)
+    roundRect(ctx, 60 * u, H * 0.635, W - 120 * u, H * 0.215, 36 * u)
     ctx.fillStyle = "rgba(255,255,255,0.96)"
     ctx.fill()
-    text(h1, W / 2, H * 0.745, 62, { weight: 800, color: "#111827", maxW: 0.78 })
-    text(h2, W / 2, H * 0.815, 84, { color: "#0a7c86", maxW: 0.78 })
+    text(h1, W / 2, H * 0.715, 62, { weight: 800, color: "#111827", maxW: 0.78 })
+    text(h2, W / 2, H * 0.785, 84, { color: "#0a7c86", maxW: 0.78 })
   } else if (cover === "price") {
     photo(0, 0, W, H)
     shade(0.4)
@@ -1236,9 +1239,9 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
   } else if (cover === "frame") {
     ctx.fillStyle = "#ffffff"
     ctx.fillRect(0, 0, W, H)
-    photo(60 * u, 60 * u, W - 120 * u, H * 0.7)
-    text(h1, W / 2, H * 0.825, 64, { weight: 700, color: "#111827" })
-    text(h2, W / 2, H * 0.895, 96, { color: "#111827" })
+    photo(60 * u, 60 * u, W - 120 * u, H * 0.645)
+    text(h1, W / 2, H * 0.77, 64, { weight: 700, color: "#111827" })
+    text(h2, W / 2, H * 0.84, 96, { color: "#111827" })
   } else if (cover === "split") {
     ctx.fillStyle = "#0e1016"
     ctx.fillRect(0, 0, W, H)
@@ -1263,7 +1266,7 @@ export function drawTravelCover(ctx: CanvasRenderingContext2D, source: TravelFra
     text(h1, W / 2, H * 0.29, 128, { font: KONKON, weight: 700, stroke: 34, glow: 16 })
     text(h2, W / 2, H * 0.375, 128, { font: KONKON, weight: 700, stroke: 34, glow: 16, color: look.accent })
   }
-  if (input.adLabel) drawAdBadge(ctx, u, 0, 44, input.style?.lang)
+  if (input.adLabel) drawAdBadge(ctx, u, 0, COVER_AD_TOP, input.style?.lang)
 }
 
 /** 커버에 쓰는 글꼴을 모두 불러 둠 (커버는 스타일과 다른 글꼴도 씀) */

@@ -7,7 +7,7 @@ import { emphasisColor, splitCoverTitle } from '@/lib/wings-shopping-v2/template
 import { EMPHASIS_WORD_HEX, emphasisParts } from '@/lib/wings-shopping-v2/motion/ass';
 import { fxSettings } from '@/lib/wings-shopping-v2/audio/settings';
 import { applyVideoFit } from '@/lib/wings-shopping-v2/templates/video-fit';
-import { coverVariant } from '@/lib/wings-shopping-v2/templates/cover-variants';
+import { COVER_BAND_H, COVER_TITLE_CENTER_Y, coverVariant } from '@/lib/wings-shopping-v2/templates/cover-variants';
 import { projectTemplateId } from '@/lib/wings-shopping-v2/templates/catalog';
 import { adLabel, overlayChoices, screenAffiliate } from '@/lib/wings-shopping-v2/publish/disclosure';
 
@@ -184,7 +184,7 @@ function PosterOverlay({ layout, title, firstSentence, fontFamily, variantId, bo
     return (
       <>
         <div className="pointer-events-none absolute inset-0 flex flex-col">
-          <div className="relative flex flex-col items-center justify-center text-center font-extrabold" style={{ width: '100%', aspectRatio: `${W} / 605`, fontFamily: family }}>
+          <div className="relative flex flex-col items-center justify-center text-center font-extrabold" style={{ width: '100%', aspectRatio: `${W} / ${COVER_BAND_H}`, paddingTop: unit(COVER_TITLE_CENTER_Y * 2 - COVER_BAND_H), fontFamily: family }}>
             <div className="absolute inset-0" style={{ background: `linear-gradient(180deg,${cv.band[0]} 0%,${cv.band[1]} 100%)`, opacity: bandOpacity }} />
             {cv.rule && <div className="absolute" style={{ left: pctX(60), right: pctX(60), bottom: unit(20), height: unit(6), background: cv.rule }} />}
             {lines.map((l, i) => (

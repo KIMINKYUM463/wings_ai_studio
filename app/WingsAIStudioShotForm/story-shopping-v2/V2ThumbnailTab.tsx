@@ -67,7 +67,7 @@ export default function V2ThumbnailTab({ brief, onChange, projectId }: Props) {
                   className="relative mx-auto aspect-[9/16] w-full max-w-[64px] overflow-hidden rounded-md"
                   style={{ background: tpl.preview }}
                 >
-                  <div className="absolute inset-x-1 top-[4%] text-center text-[7px] font-black leading-tight text-white">
+                  <div className="absolute inset-x-1 top-[16%] text-center text-[7px] font-black leading-tight text-white">
                     <p className="truncate">{tpl.sampleHook1}</p>
                     <p className="truncate" style={{ color: hook2 }}>
                       {tpl.sampleHook2}

@@ -1,6 +1,6 @@
 import { measureTextLineWidth, resolveSlotCanvasPivot } from './textCanvasAnchor'
 import { applyCatalogVisualStyleToTextItem } from './catalogTextStyle'
-import { measureTextOuterBox } from './textGeometry'
+import { measureTextOuterBox, TEXT_SELECTION_PAD } from './textGeometry'
 import { getProTemplate } from './catalog'
 import { resolveTemplateTextSlots } from './templateTextSlots'
 import { STUDIO_CANVAS_H, STUDIO_CANVAS_W } from './types'
@@ -32,12 +32,11 @@ function getMeasureContext(): CanvasRenderingContext2D | null {
   return null
 }
 
-function boxesOverlap(
-  a: { top: number; bottom: number },
-  b: { top: number; bottom: number },
-  gap: number,
-): boolean {
-  return b.top < a.bottom + gap
+type TextBox = { left: number; top: number; right: number; bottom: number }
+
+/** 옆으로 나란히 놓인 문구는 겹친 것이 아님 */
+function boxesOverlap(a: TextBox, b: TextBox, gap: number): boolean {
+  return b.top < a.bottom + gap && a.left < b.right && b.left < a.right
 }
 
 function catalogFontFloor(doc: ThumbnailStudioDocument, index: number): number {
@@ -133,15 +132,16 @@ function pushApartOverlapping(
     order = sortByTop(ctx, next, indices)
 
     for (let j = 1; j < order.length; j++) {
-      const prevI = order[j - 1]
       const curI = order[j]
-      const prevBox = measureTextOuterBox(ctx, next[prevI])
-      const curBox = measureTextOuterBox(ctx, next[curI])
+      for (let k = 0; k < j; k++) {
+        const prevBox = measureTextOuterBox(ctx, next[order[k]])
+        const curBox = measureTextOuterBox(ctx, next[curI])
 
-      if (boxesOverlap(prevBox, curBox, gapPx)) {
-        const dy = prevBox.bottom + gapPx - curBox.top
-        next[curI] = { ...next[curI], y: next[curI].y + dy }
-        changed = true
+        if (boxesOverlap(prevBox, curBox, gapPx)) {
+          const dy = prevBox.bottom + gapPx - curBox.top
+          next[curI] = { ...next[curI], y: next[curI].y + dy }
+          changed = true
+        }
       }
     }
 
@@ -229,6 +229,111 @@ function uniformScaleToFitHeight(
   }
 
   return next
+}
+
+/** 편집 화면의 노란 안전선과 같은 여백 (가장자리 4%) */
+const SAFE_X = STUDIO_CANVAS_W * 0.04
+const SAFE_Y = STUDIO_CANVAS_H * 0.04
+/** 유튜브가 재생시간을 덮어 그리는 오른쪽 아래 자리 */
+const TIME_BADGE_LEFT = 1080
+const TIME_BADGE_TOP = 610
+/** 이보다 멀리 떨어진 문구는 일부러 띄운 것으로 보고 간격을 좁히지 않음 */
+const SEPARATE_GROUP_GAP = 100
+
+type TextRow = TextBox & { ids: number[]; fontSize: number; halfStroke: number }
+
+/** 외곽선까지 실제로 보이는 글자 영역 (measureTextOuterBox 는 선택 여백을 더한 값) */
+function visibleTextBox(ctx: CanvasRenderingContext2D, item: TextItem): TextBox {
+  const box = measureTextOuterBox(ctx, item)
+  const pad = TEXT_SELECTION_PAD + Math.ceil(item.strokeWidth * 0.45)
+  return { left: box.left + pad, top: box.top + pad, right: box.right - pad, bottom: box.bottom - pad }
+}
+
+/** 옆으로 나란한 문구를 한 줄로 묶음 (위에서 아래 순서) */
+function groupTextRows(items: TextItem[], boxes: Map<number, TextBox>): TextRow[] {
+  const rows: TextRow[] = []
+  for (const [i, box] of [...boxes].sort((a, b) => a[1].top - b[1].top)) {
+    const { fontSize, strokeWidth } = items[i]
+    const row = rows[rows.length - 1]
+    const beside =
+      row &&
+      Math.min(row.bottom, box.bottom) - box.top > (box.bottom - box.top) / 2 &&
+      (box.left >= row.right || box.right <= row.left)
+    if (beside) {
+      row.ids.push(i)
+      row.left = Math.min(row.left, box.left)
+      row.right = Math.max(row.right, box.right)
+      row.bottom = Math.max(row.bottom, box.bottom)
+      row.fontSize = Math.max(row.fontSize, fontSize)
+      row.halfStroke = Math.max(row.halfStroke, strokeWidth / 2)
+    } else {
+      rows.push({ ...box, ids: [i], fontSize, halfStroke: strokeWidth / 2 })
+    }
+  }
+  return rows
+}
+
+/** 배치가 끝난 문구의 줄 간격을 좁히고, 안전선 안·재생시간 자리 위로 옮김 (글자 크기는 그대로) */
+export function keepTextInsideSafeArea(doc: ThumbnailStudioDocument): ThumbnailStudioDocument {
+  const ctx = getMeasureContext()
+  if (!ctx) return doc
+  const frame = doc.exportFrame ? doc.exportFrame.width + 16 : 0
+  const marginX = Math.max(SAFE_X, frame)
+  const marginY = Math.max(SAFE_Y, frame)
+  const maxRight = STUDIO_CANVAS_W - marginX
+  const textLayers = [...doc.textLayers]
+
+  const boxes = new Map<number, TextBox>()
+  for (const i of activeTextIndices(textLayers)) {
+    const box = visibleTextBox(ctx, textLayers[i])
+    const dx =
+      box.right - box.left > maxRight - marginX
+        ? (STUDIO_CANVAS_W - box.left - box.right) / 2
+        : Math.max(0, marginX - box.left) - Math.max(0, box.right - maxRight)
+    textLayers[i] = { ...textLayers[i], x: textLayers[i].x + dx }
+    boxes.set(i, { ...box, left: box.left + dx, right: box.right + dx })
+  }
+
+  const rows = groupTextRows(textLayers, boxes)
+  if (rows.length === 0) return doc
+  const tops = rows.map((r) => r.top)
+  const height = (n: number) => rows[n].bottom - rows[n].top
+  /** n번째 줄과 그 아랫줄 사이 간격. 원래 더 붙어 있던 줄은 그대로 */
+  const gaps = rows.slice(1).map((row, n) => {
+    const now = row.top - rows[n].bottom
+    if (now > SEPARATE_GROUP_GAP) return now
+    // 굵은 외곽선끼리는 거의 맞닿게, 외곽선이 얇으면 글자 크기에 맞춰
+    const letterGap = ((rows[n].fontSize + row.fontSize) / 2) * 0.26
+    return Math.min(now, Math.max(4, letterGap - rows[n].halfStroke - row.halfStroke))
+  })
+
+  for (let start = 0, end = 0; start < rows.length; start = end + 1) {
+    end = start
+    while (end < gaps.length && rows[end + 1].top - rows[end].bottom <= SEPARATE_GROUP_GAP) end++
+    let saved = 0
+    for (let n = start; n < end; n++) saved += rows[n + 1].top - rows[n].bottom - gaps[n]
+    // 가까운 쪽 가장자리에 붙어 있도록 줄어든 만큼을 나눔
+    const above = Math.max(0, rows[start].top)
+    const below = Math.max(0, STUDIO_CANVAS_H - rows[end].bottom)
+    tops[start] += saved * (above / Math.max(1, above + below))
+    for (let n = start + 1; n <= end; n++) tops[n] = tops[n - 1] + height(n - 1) + gaps[n - 1]
+  }
+
+  const minGap = (n: number) => Math.min(24, gaps[n])
+  for (let n = rows.length - 1; n >= 0; n--) {
+    const floor = rows[n].right > TIME_BADGE_LEFT ? TIME_BADGE_TOP : STUDIO_CANVAS_H - marginY
+    const limit = n < rows.length - 1 ? Math.min(floor, tops[n + 1] - minGap(n)) : floor
+    tops[n] = Math.min(tops[n], limit - height(n))
+  }
+  for (let n = 0; n < rows.length; n++) {
+    const limit = n > 0 ? tops[n - 1] + height(n - 1) + minGap(n - 1) : marginY
+    tops[n] = Math.max(tops[n], limit)
+  }
+
+  rows.forEach((row, n) => {
+    for (const i of row.ids) textLayers[i] = { ...textLayers[i], y: textLayers[i].y + tops[n] - row.top }
+  })
+  return { ...doc, textLayers }
 }
 
 /**

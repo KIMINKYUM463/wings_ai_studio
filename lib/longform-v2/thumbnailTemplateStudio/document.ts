@@ -12,7 +12,7 @@ import { DEFAULT_PRO_TEMPLATE_ID, getProTemplate } from './catalog'
 import { cloneExportFrameFromTemplate } from './exportFrame'
 import { buildFallbackTemplateStyleSpec } from './fallbackStyle'
 import { canonicalTemplateStyleSpec } from './templateLayout'
-import { resolveTextLayersNoOverlap } from './textLayoutResolve'
+import { keepTextInsideSafeArea, resolveTextLayersNoOverlap } from './textLayoutResolve'
 import { applyThumbnailTextSizing } from './textLayoutScale'
 import { fetchTemplatePreviewDataUrl } from './templateStyleAnalyze'
 import { applyCatalogVisualStyleToTextItem, clampThumbnailSlotCopy, reapplyCatalogTextStyles } from './catalogTextStyle'
@@ -294,7 +294,7 @@ export function syncTextLayersFromTemplateStyle(
     let out = { ...doc, textLayers: next }
     out = applyThumbnailTextSizing(out)
     out = resolveTextLayersNoOverlap(out)
-    return reapplyCatalogTextStyles(out)
+    return keepTextInsideSafeArea(reapplyCatalogTextStyles(out))
   }
 
   let out = applyThumbnailTextSizing({ ...doc, textLayers: next })
@@ -327,7 +327,7 @@ export function syncTextLayersFromTemplateStyle(
     }
   }
   out = resolveTextLayersNoOverlap({ ...out, textLayers: positioned })
-  return reapplyCatalogTextStyles(out)
+  return keepTextInsideSafeArea(reapplyCatalogTextStyles(out))
 }
 
 function applyReplacementMapToTextLayers(
@@ -376,7 +376,7 @@ export function applySlotReplacementsToDocument(
   /** sync가 좌표만 맞추고 문구는 유지해야 하나, 슬롯 수·순서 불일치 시 재적용 */
   layers = applyReplacementMapToTextLayers(tpl, out.textLayers, replacements)
   out = applyThumbnailTextSizing({ ...out, textLayers: layers })
-  return resolveTextLayersNoOverlap(out)
+  return keepTextInsideSafeArea(resolveTextLayersNoOverlap(out))
 }
 
 function isTemplatePlaceholderText(slot: TemplateTextSlotDef, text: string): boolean {

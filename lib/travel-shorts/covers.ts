@@ -163,8 +163,8 @@ export const EXTRA_COVERS: Record<ExtraCoverId, (t: CoverTools) => void> = {
       box(t, -410 * u, -540 * u, 820 * u, 1040 * u, 8 * u, "#ffffff", 40 * u)
       pic(t, 0, -368 * u, -498 * u, 736 * u, 830 * u)
     })
-    t.text(t.h1, W / 2, H * 0.775, 108, { weight: 800, color: INK })
-    t.text(t.h2, W / 2, H * 0.87, 180, { font: DISPLAY, weight: 400, color: INK })
+    t.text(t.h1, W / 2, H * 0.745, 108, { weight: 800, color: INK })
+    t.text(t.h2, W / 2, H * 0.83, 180, { font: DISPLAY, weight: 400, color: INK })
   },
   duo: (t) => {
     const { ctx, W, H, u } = t

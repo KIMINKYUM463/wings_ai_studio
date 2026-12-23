@@ -48,7 +48,7 @@ export function InfoThemePreview({
         style={{ background: bg }}
       >
         <div
-          className="absolute inset-[7%] flex flex-col overflow-hidden rounded-md shadow-md"
+          className="absolute inset-x-[7%] inset-y-[13.5%] flex flex-col overflow-hidden rounded-md shadow-md"
           style={{ background: cardBg }}
         >
           <div className="h-[3px] w-full" style={{ background: accent }} />
@@ -95,33 +95,33 @@ export function InfoThemePreview({
       style={{ background: bg }}
     >
       <div
-        className="absolute inset-[5%] flex flex-col overflow-hidden rounded-xl shadow-lg"
+        className="absolute inset-x-[5%] inset-y-[13.5%] flex flex-col overflow-hidden rounded-xl shadow-lg"
         style={{ background: cardBg }}
       >
         <div className="h-1 w-full" style={{ background: accent }} />
         <div className="flex flex-1 flex-col px-3 py-3">
           <div className="mb-2">
-            <p className="mb-1 text-[10px] font-extrabold text-pink-400">알고 사면</p>
-            <p className="mb-2 text-sm font-black leading-snug" style={{ color: titleColor }}>
+            <p className="mb-0.5 text-[8px] font-extrabold text-pink-400">알고 사면</p>
+            <p className="text-[12px] font-black leading-snug" style={{ color: titleColor }}>
               욕실 정리에 딱!
               <br />
               초강력 마그네틱
             </p>
           </div>
-          <div className="mb-2 space-y-1.5">
+          <div className="mb-2 space-y-1">
             {["자석으로 바로 고정", "공간 낭비 ZERO", "물기에도 끄떡없어요"].map((t, i) => (
               <div key={t} className="flex items-start gap-1.5">
                 <span
-                  className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[9px] font-black text-white"
+                  className="flex h-3 w-3 shrink-0 items-center justify-center rounded-full text-[7px] font-black text-white"
                   style={{ background: accent }}
                 >
                   {i + 1}
                 </span>
-                <span className="text-[11px] font-bold leading-snug text-zinc-700">{t}</span>
+                <span className="text-[8px] font-bold leading-snug text-zinc-700">{t}</span>
               </div>
             ))}
           </div>
-          <div className="mx-auto mt-auto aspect-[3/4] h-[38%] overflow-hidden rounded-lg bg-gradient-to-br from-zinc-200 to-zinc-300">
+          <div className="mx-auto mt-auto aspect-[3/4] h-[52%] overflow-hidden rounded-lg bg-gradient-to-br from-zinc-200 to-zinc-300">
             <div className="flex h-full items-center justify-center text-[10px] font-black text-zinc-500">
               제품 컷
             </div>

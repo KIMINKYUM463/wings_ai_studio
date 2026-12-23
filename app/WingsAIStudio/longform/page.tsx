@@ -245,6 +245,7 @@ import { getApiKey } from "@/lib/api-keys"
 import { generateShortsHookingTitle } from "../shorts/actions"
 import { getProjects, createProject, updateProject, deleteProject, getProject, type LongformProject, type ProjectData } from "./project-actions"
 import { Trash2, Folder, FolderPlus, Save, GripVertical } from "lucide-react"
+import { SHORTS_TITLE_HEIGHT, SHORTS_TITLE_TOP_MARGIN } from "@/lib/shorts-title-layout"
 
 // <-- FFmpeg imports 제거 -->
 
@@ -6930,7 +6931,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
           const line2 = shortsHookingTitle.line2 || ""
           
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -6971,7 +6972,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
         } else if (selectedTopic) {
           // hookingTitle이 없으면 원본 제목 표시 (하위 호환성)
           const lineHeight = 100
-          const topMargin = 80
+          const topMargin = SHORTS_TITLE_TOP_MARGIN
           const totalTitleHeight = 200 + topMargin + 20
           
           ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
@@ -7123,7 +7124,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
             const imageHeight = canvas.width
             const imageX = 0
             // 제목 영역 높이 계산
-            const titleHeight = shortsHookingTitle || selectedTopic ? 300 : 0 // 200 + 80 (위쪽 여백) + 20 (추가 간격)
+            const titleHeight = shortsHookingTitle || selectedTopic ? SHORTS_TITLE_HEIGHT : 0
             const imageY = titleHeight + 30 // 제목 밑에 30px 여백 추가
 
             // 줌인 효과 제거 - 이미지를 그대로 그리기
@@ -28032,16 +28033,14 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                                   // 제목 배경
                                   const line1 = shortsHookingTitle.line1 || ""
                                   const line2 = shortsHookingTitle.line2 || ""
-                                  const lineHeight = 50
-                                  const topMargin = 25 // 위로 이동
-                                  const totalTitleHeight = 100 + topMargin + 10
-                                  
-                                  ctx.fillStyle = "rgba(0, 0, 0, 0.8)"
-                                  ctx.fillRect(0, 0, width, totalTitleHeight)
+                                  // 실제 영상(1080×1920)과 같은 위치·크기로 줄여 그림
+                                  const scale = width / 1080
+                                  const lineHeight = 100 * scale
+                                  const firstLineY = (50 + SHORTS_TITLE_TOP_MARGIN) * scale
                                   
                                   // 텍스트가 잘리지 않도록 폰트 크기 동적 조정 (두 줄 모두 동일한 크기)
                                   const maxWidth = width * 0.9
-                                  let fontSize = Math.floor(width / 4)
+                                  let fontSize = 96 * scale
                                   ctx.font = `bold ${fontSize}px Arial`
                                   ctx.textAlign = "center"
                                   ctx.textBaseline = "middle"
@@ -28050,8 +28049,8 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                                   if (line1 || line2) {
                                     const longerText = line1.length > (line2?.length || 0) ? line1 : line2
                                     let metrics = ctx.measureText(longerText)
-                                    while (metrics.width > maxWidth && fontSize > 10) {
-                                      fontSize -= 1
+                                    while (metrics.width > maxWidth && fontSize > 40 * scale) {
+                                      fontSize -= 2 * scale
                                       ctx.font = `bold ${fontSize}px Arial`
                                       metrics = ctx.measureText(longerText)
                                     }
@@ -28061,14 +28060,14 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                                   if (line1) {
                                     ctx.font = `bold ${fontSize}px Arial`
                                     ctx.fillStyle = "yellow"
-                                    ctx.fillText(line1, width / 2, 15 + topMargin) // 위로 이동
+                                    ctx.fillText(line1, width / 2, firstLineY)
                                   }
                                   
                                   // 두 번째 줄: 흰색 (동일한 폰트 크기 사용)
                                   if (line2) {
                                     ctx.font = `bold ${fontSize}px Arial`
                                     ctx.fillStyle = "white"
-                                    ctx.fillText(line2, width / 2, 15 + topMargin + lineHeight) // 위로 이동
+                                    ctx.fillText(line2, width / 2, firstLineY + lineHeight)
                                   }
                                 }
                               }
