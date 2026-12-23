@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>윙스 롱폼 템플릿</title>
-<meta name="description" content="이야기 종류별로 골라 보는 157가지 롱폼 영상 스타일">
+<meta name="description" content="이야기 종류별로 골라 보는 208가지 롱폼 영상 스타일">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" rel="stylesheet">
 <style>
 :root{
@@ -26,7 +26,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 .nav.solid{background:rgba(13,17,23,.96)}
 .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;white-space:nowrap}
 .logo svg{width:28px;height:28px}
-.menu{display:flex;gap:20px;overflow-x:auto;scrollbar-width:none;flex:1}
+.menu{flex:1}
 .menu::-webkit-scrollbar{display:none}
 .menu a{color:#C9CED6;text-decoration:none;font-size:14px;white-space:nowrap}
 .menu a:hover{color:#fff}
@@ -121,6 +121,7 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
 .d-b li{padding:5px 0;font-size:14.5px}
 .x{position:sticky;top:12px;float:right;margin:12px 12px -48px 0;z-index:2;width:36px;height:36px;border-radius:50%;background:#181D24;color:#fff;font-size:20px;line-height:36px}
 
+@media (max-width:1180px){.tools input{width:110px}.nav{gap:16px}}
 @media (max-width:1100px){.list{grid-auto-columns:calc((100vw - 2*var(--pad) - 3*8px)/4)}}
 @media (max-width:800px){
   .menu{display:none}
@@ -199,6 +200,7 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
   <div class="logo"><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="37" fill="#0D1117" stroke="#3A3F46" stroke-width="6"/><path d="M45 65h10v20h15V65h15v20h15V65h10v20h15V65h10v50h-10V95h-15v20h-10V95H85v20H70V95H55v20H45z" fill="#E0E0E0"/></svg><span>윙스 롱폼 템플릿</span></div>
   <nav class="menu" id="menu" aria-label="이야기 종류"></nav>
   <div class="tools">
+    <select id="topic" aria-label="주제로 가기"></select>
     <select id="look" aria-label="화면 종류로 거르기"></select>
     <input id="q" type="search" placeholder="번호·이름 찾기" aria-label="번호나 이름, 주제로 찾기">
     <button class="kset" type="button" data-guide>사용법</button>
@@ -210,7 +212,7 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
 
 <section class="bill" id="bill" aria-label="오늘의 스타일">
   <div class="info">
-    <div class="kick">롱폼 영상 스타일 <span id="n1">157</span>가지</div>
+    <div class="kick">롱폼 영상 스타일 <span id="n1">208</span>가지</div>
     <h1 id="bName"></h1>
     <div class="meta" id="bMeta"></div>
     <p id="bDesc"></p>
@@ -372,10 +374,27 @@ dialog.guide{width:min(1160px,96vw);padding:44px clamp(20px,3.5vw,48px) 36px}
   <div class="d-act"><span class="hint" id="dHint"></span><a class="inst" href="/longform-styles/plugin/">이 스타일로 만들기 — 설치</a></div>
 </dialog>
 
-<script src="/longform-styles/data.js?v=1797162685"></script>
+<script src="/longform-styles/data.js?v=1798014368"></script>
 <script>
 // 이야기(첫 글자 = 들어가는 줄, 나머지는 함께 어울리는 이야기) · 화면(하나)
-const TOPICS=[["H","역사·전쟁"],["M","사건·미스터리"],["E","경제·비즈니스"],["S","과학·테크"],["P","마음·철학"],["L","생활·문화"],["G","지리·세계"]];
+// 이야기 줄: [키, 이름, 스타일의 '어울리는 이야기'·이름에서 찾는 말]. 한 스타일이 여러 줄에 나온다 (2026-12-21 7줄 → 15줄, 2026-12-23 우주·천문 줄 추가)
+const TOPICS=[["H","역사",/역사|왕조|왕실|조선|고려|삼국|고대|중세|근현대|연대기|제국|문명|한국사|시대|유적/],
+["A","전쟁·외교",/전쟁|전투|전술|군사|냉전|혁명|외교|국제|분쟁|지정학|첩보|작전/],
+["M","사건·미스터리",/미스터리|사건|사고|범죄|미제|실종|괴담|재난|음모|수사|공포|호러|기묘/],
+["N","인물·전기",/인물|전기|위인|생애|일대기|평전/],
+["G","지리·여행",/지리|나라|국가|도시|지도|여행|지역|섬|국경|명소|풍경/],
+["E","경제·돈",/경제|기업|브랜드|산업|돈|재테크|투자|창업|무역|물가|금융|소비|부업|회사/],
+["S","과학·기술",/과학|기술|IT|AI|발명|공학|수학|인체|의학|생물|화학|물리|원리|기계|구조|작동/],
+["B","자연·환경",/자연|동물|식물|환경|날씨|기후|바다|지구|생태|진화/],
+["O","우주·천문",/우주|천문|행성|은하|블랙홀|로켓|인공위성|탐사선|별자리|궤도|천체|성운|소행성/],
+["K","심리·자기계발",/심리|자기계발|습관|동기|관계|연애|감정|뇌|성공|공부법|마음/],
+["P","철학·명언",/철학|명언|고전|사상|종교|인생|낭독|지혜/],
+["F","설화·신화",/설화|신화|전설|옛이야기|민담|우화|동화책|전래/],
+["C","문화·예술",/문화|예술|미술|영화|음악|문학|게임|스포츠|건축|디자인|명화|대중/],
+["Q","사회·시사",/사회|시사|뉴스|법률|법안|판결|이슈|정책|논란|인구|제도|노동/],
+["J","강의·교양",/강의|교육|학습|공부|튜토리얼|퀴즈|교양|입문|개념|해설/],
+["L","생활·감성",/생활|일상|감성|에세이|음식|요리|건강|썰|사연|가족|육아|위로/]];
+const OLD={H:"H",M:"M",E:"E",S:"S",P:"P",L:"L",G:"G",O:"O"};
 const LOOKS=[["R","실사·기록"],["D","그림·애니"],["C","종이·판화"],["I","도표·그래픽"],["W","지도"],["T","3D·입체"],["U","화면 녹화"]];
 const CAT={
 "issue-report":"EL I","ink-paint-history-anim":"H D","slant-panel-history-anim":"H D","satellite-map-sticker":"G W",
@@ -402,21 +421,26 @@ const CAT={
 "deep-dive-depth":"SG I","size-lineup":"SL I","iceberg":"MH I","timeline-sprint":"SH I","level-100":"LS I",
 "survival-time":"SL I","pov-history":"HM R","evolution-timeline":"SH R","what-if-sim":"SG R",
 "quiz-show":"L I","psych-signs":"P D","science-vector":"S D","body-sim":"S T","cutaway":"S I","logistics":"E W","sleep-history":"H D","story-radio":"L D","knowledge-qa":"S D",
-"bean-econ":"E D","pencil-psych":"P D","blob-map":"HG W","ops-map":"H W","game-hud-nature":"S I","tier-list":"LS I","area-overlay":"G W","map-pillars":"GE W","community-post":"L U","field-dex":"S C","fixed-timelapse":"HG D","webtoon-recap":"L D","warfare-reenact":"H T","virtual-classroom":"ES T","palace-chibi":"H T","speech-reenact":"HP R","tilted-onetake":"G W","crowd-ratio":"LE I","pastel-mascot":"LP D","ruin-restore":"H T","sky-canvas":"H D","block-towers":"GE W","crt-archive":"HM R","black-doodle":"SP D","sketch-panels":"SP D","microscope-view":"S R","study-host":"HP D","war-sim":"H R","stickman-econ":"E D","senior-easy":"L R","slide-briefing":"EL I","scripture-reading":"P R"};
-const TN=Object.fromEntries(TOPICS),LN=Object.fromEntries(LOOKS);
+"bean-econ":"E D","pencil-psych":"P D","blob-map":"HG W","ops-map":"H W","game-hud-nature":"S I","tier-list":"LS I","area-overlay":"G W","map-pillars":"GE W","community-post":"L U","field-dex":"S C","fixed-timelapse":"HG D","webtoon-recap":"L D","warfare-reenact":"H T","virtual-classroom":"ES T","palace-chibi":"H T","speech-reenact":"HP R","tilted-onetake":"G W","crowd-ratio":"LE I","pastel-mascot":"LP D","ruin-restore":"H T","sky-canvas":"H D","block-towers":"GE W","crt-archive":"HM R","black-doodle":"SP D","sketch-panels":"SP D","microscope-view":"S R","study-host":"HP D","war-sim":"H R","stickman-econ":"E D","senior-easy":"L R","slide-briefing":"EL I","scripture-reading":"P R",
+"synth-duo-explainer":"SL D","analog-horror-broadcast":"M R","filing-redbox-press":"E C","brown-paper-marker":"SP C","blob-sim-arena":"SE I","cctv-reenact-interrogation":"M R","ruins-elegy":"H R","bbs-thread-live":"ML U","patent-fig-drawing":"S I","border-inspection-desk":"LM C","murim-system-saga":"L D","metro-line-chronicle":"EH I","cinematic-quote-reading":"P R","noir-lineart-reading":"H D","graded-reader-page":"L C","countryball-saga":"HG D","book-note-page":"P C","record-ledger-saga":"HL C",
+"pixel-rpg-saga":"H D","instrument-evidence-doc":"SM I","newsreel-silent":"H R","red-papercut-tale":"L C","ink-wash-saga":"H D","shadow-puppet-tale":"L D","watercolor-sketch":"GL D","impasto-oil":"L D","sketchnote":"S C","silkscreen-travel":"G C","pop-art":"LE C","scratchboard-onetake":"HG C","spy-deco-doc":"HM D","manual-assembly":"SE I","rubber-hose-toon":"SL D","midcentury-toon":"OS D","double-exposure-doc":"HL R","spreadsheet-film":"E U","neon-tubes":"L D","flow-field-map":"GS W","brick-toy-build":"HS T","lowpoly-island":"G T","crayon-world-3d":"HS T","white-model-projection":"GS T","launch-telemetry":"O R","mission-clock-replay":"OM U","cosmic-calendar":"O I","transit-lightcurve":"OS I","sonification-scan":"OS R","planetarium-dome":"OH I","orbit-viewer-3d":"O T","ground-track-map":"OG W","rover-raw-panorama":"OS R","filter-composite":"OS R","moon-phase-dial":"O I","maneuver-map":"OS I","vector-arcade":"O I","radio-waterfall":"OM I","transparent-rocket":"O I","deepfield-flythrough":"OS T","scale-model-live":"OS T","nasa-edu-60s":"OS D","spacetime-grid":"OS T","edl-sequence":"O R","astro-timelapse":"OG R","probe-photo-readout":"OS R","bonestell-painting":"OH D","blackhole-light":"OS I","melies-stage":"OH D","sf-terminal-70s":"OS U","bridge-tactical":"O I"};
+const TN=Object.fromEntries(TOPICS.map(([k,n])=>[k,n])),LN=Object.fromEntries(LOOKS);
 const S=SITE.styles.filter(s=>s.status!=="hidden").sort((a,b)=>a.order-b.order).map(s=>{
-  const [t,l]=(CAT[s.id]||"L D").split(" ");return {...s,t:[...t],l};});
+  const [t,l]=(CAT[s.id]||"L D").split(" "),txt=s.name+" "+s.topics.join(" ");
+  const hit=TOPICS.filter(([,,re])=>re.test(txt)).map(([k])=>k);
+  return {...s,t:[...new Set([...[...t].map(k=>OLD[k]),...hit])],l};});
 const $=id=>document.getElementById(id);
 const esc=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const no=s=>String(s.order+1).padStart(2,"0");
-const meta=s=>`${s.t.map(k=>TN[k]).join(", ")} · ${LN[s.l]} · ${s.dur}초`;
+const meta=s=>`${s.t.slice(0,3).map(k=>TN[k]).join(", ")} · ${LN[s.l]} · ${s.dur}초`;
 const st={l:"",mood:"",q:""};
 const ok=s=>(!st.l||s.l===st.l)&&(!st.mood||s.mood===st.mood)&&
   (!st.q||no(s)===st.q.replace("#","").padStart(2,"0")||(s.name+s.desc+s.demo+s.topics.join()+s.t.map(k=>TN[k]).join()+LN[s.l]).toLowerCase().includes(st.q));
 $("n1").textContent=S.length;
 
 // 머리줄
-$("menu").innerHTML=TOPICS.map(([k,n])=>`<a href="#row-${k}">${n}</a>`).join("");
+$("topic").innerHTML=`<option value="">주제로 가기</option>`+TOPICS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("");
+$("topic").addEventListener("change",e=>{const k=e.target.value;e.target.value="";if(!k)return;if(st.q){$("q").value="";st.q="";draw()}$("row-"+k)?.scrollIntoView({behavior:"smooth",block:"start"})});
 $("look").innerHTML=`<option value="">모든 화면</option>`+LOOKS.map(([k,n])=>`<option value="${k}">${n}</option>`).join("")+
   `<option value="밝음">밝은 화면만</option><option value="어두움">어두운 화면만</option>`;
 $("look").addEventListener("change",e=>{const v=e.target.value;st.l=v.length===1?v:"";st.mood=v.length>1?v:"";draw()});
@@ -430,7 +454,7 @@ function draw(){
   if(st.q){const r=S.filter(ok);
     $("main").innerHTML=`<section class="row"><h2>‘${esc(st.q)}’ 찾은 결과 <small>${r.length}개</small></h2>`+
       (r.length?`<div class="grid">${r.map(card).join("")}</div>`:`<p class="none">맞는 스타일이 없습니다. 다른 낱말로 찾아 보세요.</p>`)+`</section>`;return}
-  $("main").innerHTML=TOPICS.map(([k,n])=>{const r=S.filter(s=>s.t[0]===k&&ok(s));
+  $("main").innerHTML=TOPICS.map(([k,n])=>{const r=S.filter(s=>s.t.includes(k)&&ok(s));
     return `<section class="row" id="row-${k}" aria-label="${n}"><h2>${n} <small>${r.length}개</small>${r.length?`<button class="all" data-k="${k}">전체 보기</button>`:""}</h2>`+
       (r.length?`<div class="track"><button class="arr l" aria-label="${n} 앞으로">‹</button><div class="list">${r.map(card).join("")}</div><button class="arr r" aria-label="${n} 뒤로">›</button></div>`
         :`<p class="none">이 조건에 맞는 스타일이 이 줄에는 없습니다.</p>`)+`</section>`}).join("");
@@ -442,7 +466,7 @@ $("main").addEventListener("click",e=>{
   const c=e.target.closest(".card");if(c)openStyle(c.dataset.id)});
 // 줄마다 '전체 보기': 그 줄의 스타일을 번호 순 바둑판 팝업으로
 const ad=$("allDlg");
-function openAll(k){const r=S.filter(s=>s.t[0]===k&&ok(s));
+function openAll(k){const r=S.filter(s=>s.t.includes(k)&&ok(s));
   $("allName").innerHTML=`${esc(TN[k])} <small style="font-size:14px;color:var(--ink2);font-weight:400">${r.length}개</small>`;
   $("allGrid").innerHTML=r.map(card).join("");ad.showModal();ad.scrollTop=0}
 $("allX").addEventListener("click",()=>ad.close());
@@ -463,7 +487,7 @@ const dlg=$("dlg"),dv=$("dv");
 function openStyle(id){const s=S.find(x=>x.id===id);
   $("dName").textContent="#"+no(s)+" "+s.name;
   $("dHint").innerHTML=`설치한 뒤 Claude Code 에 <b>“갤러리 ${no(s)}번 스타일로 ○○ 영상 만들어줘”</b>라고 말하세요.`;
-  $("dMeta").innerHTML=`<b>${LN[s.l]}</b> · ${s.t.map(k=>TN[k]).join(", ")} · ${s.dur}초 · ${s.mood==="어두움"?"어두운":"밝은"} 화면`;
+  $("dMeta").innerHTML=`<b>${LN[s.l]}</b> · ${s.t.slice(0,4).map(k=>TN[k]).join(", ")} · ${s.dur}초 · ${s.mood==="어두움"?"어두운":"밝은"} 화면`;
   $("dDesc").textContent=s.desc;$("dDemo").textContent="맛보기 영상 주제: "+s.demo;
   $("dTopics").innerHTML=s.topics.map(x=>`<li>${esc(x)}</li>`).join("");
   $("dDev").innerHTML=(s.devices||[]).map(x=>`<li>${esc(x)}</li>`).join("");
