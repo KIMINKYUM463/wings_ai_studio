@@ -1094,7 +1094,8 @@ function StoryCoverOverlay({
     >
       <div
         className="flex flex-col items-center justify-center px-[5%] text-center font-black"
-        style={{ height: "56cqw", background: "linear-gradient(180deg, #161616 0%, #3b3b3b 100%)" }}
+        // 목록에서 위 12.5%(22.2cqw)가 잘리므로 제목은 그 아래에서 시작
+        style={{ minHeight: "56cqw", paddingTop: "26.5cqw", paddingBottom: "3.5cqw", background: "linear-gradient(180deg, #161616 0%, #3b3b3b 100%)" }}
       >
         {lines.top ? (
           <p className="whitespace-nowrap text-white" style={lineStyle}>

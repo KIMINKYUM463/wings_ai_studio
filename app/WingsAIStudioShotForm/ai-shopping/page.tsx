@@ -5101,7 +5101,17 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
 
         // 첫 번째 줄 스타일 (글씨 크기: customThumbnailTextStyle.fontSize)
         const fontSize = customThumbnailTextStyle.fontSize ?? 100
-        ctx.font = `bold ${fontSize}px 'Noto Sans KR', Arial, sans-serif`
+        // 긴 문구는 좌우가 잘리지 않게 그 줄만 작게
+        const fitFont = (text: string) => {
+          let size = fontSize
+          const setFont = () => (ctx.font = `bold ${size}px 'Noto Sans KR', Arial, sans-serif`)
+          setFont()
+          while (ctx.measureText(text).width > canvas.width * 0.88 && size > 40) {
+            size -= 2
+            setFont()
+          }
+        }
+        fitFont(hookingText.line1)
         ctx.textAlign = "center"
         ctx.textBaseline = "middle"
         
@@ -5125,6 +5135,7 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
 
         // 두 번째 줄 스타일 (첫 줄과 동일 크기, 줄 간격은 글씨 크기의 1.2배)
         const textY2 = textY + fontSize * 1.2
+        fitFont(hookingText.line2)
         
         // 두 번째 줄 회전 적용
         ctx.save()
