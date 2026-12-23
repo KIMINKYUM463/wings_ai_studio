@@ -7,7 +7,7 @@ import { emphasisColor, splitCoverTitle } from '@/lib/wings-shopping-v2/template
 import { EMPHASIS_WORD_HEX, emphasisParts } from '@/lib/wings-shopping-v2/motion/ass';
 import { fxSettings } from '@/lib/wings-shopping-v2/audio/settings';
 import { applyVideoFit } from '@/lib/wings-shopping-v2/templates/video-fit';
-import { COVER_BAND_H, COVER_TITLE_CENTER_Y, coverVariant } from '@/lib/wings-shopping-v2/templates/cover-variants';
+import { COVER_BAND_H, COVER_LINE_HEIGHT, COVER_TITLE_CENTER_Y, coverVariant } from '@/lib/wings-shopping-v2/templates/cover-variants';
 import { projectTemplateId } from '@/lib/wings-shopping-v2/templates/catalog';
 import { adLabel, overlayChoices, screenAffiliate } from '@/lib/wings-shopping-v2/publish/disclosure';
 
@@ -188,7 +188,7 @@ function PosterOverlay({ layout, title, firstSentence, fontFamily, variantId, bo
             <div className="absolute inset-0" style={{ background: `linear-gradient(180deg,${cv.band[0]} 0%,${cv.band[1]} 100%)`, opacity: bandOpacity }} />
             {cv.rule && <div className="absolute" style={{ left: pctX(60), right: pctX(60), bottom: unit(20), height: unit(6), background: cv.rule }} />}
             {lines.map((l, i) => (
-              <p key={i} className="relative" style={{ fontSize: unit(size), lineHeight: 1.18, color: l === acc ? accent : cv.topText ?? '#fff', WebkitTextStroke: cv.outline === false ? undefined : stroke, paintOrder: 'stroke fill', fontFamily: titleFamily, letterSpacing: cv.spacing ? unit(cv.spacing) : undefined, textShadow: cv.shadow ? `${unit(cv.shadow)} ${unit(cv.shadow)} 0 rgba(0,0,0,.5)` : undefined }}>{l}</p>
+              <p key={i} className="relative" style={{ fontSize: unit(size), lineHeight: COVER_LINE_HEIGHT, color: l === acc ? accent : cv.topText ?? '#fff', WebkitTextStroke: cv.outline === false ? undefined : stroke, paintOrder: 'stroke fill', fontFamily: titleFamily, letterSpacing: cv.spacing ? unit(cv.spacing) : undefined, textShadow: cv.shadow ? `${unit(cv.shadow)} ${unit(cv.shadow)} 0 rgba(0,0,0,.5)` : undefined }}>{l}</p>
             ))}
           </div>
           <div className="text-center font-extrabold" style={{ background: cv.stripGradient ? `linear-gradient(180deg,${cv.stripGradient[0]},${cv.stripGradient[1]})` : cv.strip, color: cv.stripText, fontSize: unit(titleSize), padding: `${unit(35)} ${unit(60)}`, fontFamily: family, borderBottom: cv.stripRule ? `${unit(cv.stripRuleH ?? 8)} solid ${cv.stripRule}` : undefined }}>

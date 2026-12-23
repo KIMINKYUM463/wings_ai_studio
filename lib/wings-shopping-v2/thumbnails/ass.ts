@@ -50,7 +50,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     const text = s.quotes && i === 0 ? `“${body}` : s.quotes && i === rows.length - 1 ? `${body}”` : body;
     out.push(`Dialogue: 1,0:00:00.00,0:00:05.00,Thumb,,0,0,0,,${tags}${text}`);
     const next = rows[i + 1];
-    if (next !== undefined) y += size * 0.6 + fitSize(next, s.size, 1000) * 0.6 + size * ((s.lineGap ?? 0.9) - 1) + (s.box ? (s.box.pad ?? 18) * 2 : 0);
+    if (next !== undefined) y += size * 0.6 + fitSize(next, s.size, 1000) * 0.6 + size * ((s.lineGap ?? 0.8) - 1) + (s.box ? (s.box.pad ?? 18) * 2 : 0);
   });
   return header + out.join('\n') + '\n';
 }

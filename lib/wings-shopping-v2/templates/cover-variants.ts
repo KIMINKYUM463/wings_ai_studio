@@ -63,3 +63,5 @@ export const coverVariant = (id?: string): CoverVariant => COVER_VARIANTS.find((
  */
 export const COVER_BAND_H = 700;
 export const COVER_TITLE_CENTER_Y = 453;
+/** 표지 두 줄 제목의 줄 간격 (글자 크기 대비) */
+export const COVER_LINE_HEIGHT = 1;

@@ -1055,7 +1055,7 @@ function StoryCoverOverlay({
   const fontCqw = Math.min(11.5, 88 / longest)
   const lineStyle = {
     fontSize: `${fontCqw}cqw`,
-    lineHeight: 1.18,
+    lineHeight: 1.05,
     textShadow: coverOutline(Math.max(0.45, fontCqw * 0.07)),
   }
 

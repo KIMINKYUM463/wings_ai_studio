@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const useLines = lines.length ? lines : ['썸네일 문구가', '여기에 들어가요'];
   try {
     const frame = await hiFrame(p, clipId);
-    const key = crypto.createHash('sha1').update(JSON.stringify([style.id, useLines, highlight, frame])).digest('hex').slice(0, 12);
+    const key = crypto.createHash('sha1').update(JSON.stringify([style, useLines, highlight, frame, 'line-gap-1'])).digest('hex').slice(0, 12);
     const out = path.join(projectDir(id), 'previews', `th-${key}.jpg`);
     if (!(await exists(out))) await renderThumbnail(frame, style, useLines, highlight, FONTS, out, 360);
     return new Response(new Uint8Array(await fs.readFile(out)), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'max-age=3600' } });

@@ -8,7 +8,7 @@ import {
   type MotionOpts,
 } from '../motion/ass';
 import type { Layer, Template, TemplateData, TextSlot, TextStyle } from './types';
-import { COVER_BAND_H, COVER_TITLE_CENTER_Y, coverVariant } from './cover-variants';
+import { COVER_BAND_H, COVER_LINE_HEIGHT, COVER_TITLE_CENTER_Y, coverVariant } from './cover-variants';
 
 const FONT = 'Pretendard';
 const POSTER_SECONDS = 1.8;
@@ -409,7 +409,7 @@ function v1CoverLines(style: 'top' | 'band', rawTitle: [string, string], accent0
   // 한 줄 최대 140px, 띠 너비 1000px 안에 맞춤
   const size = Math.min(140, ...[top, acc].filter(Boolean).map((l) => fitSize(l, 140, 1000)));
   const outline = cv.outlineRatio != null ? Math.max(2, Math.round(size * cv.outlineRatio)) : Math.max(5, Math.round(size * 0.07));
-  const lh = Math.round(size * 1.18);
+  const lh = Math.round(size * COVER_LINE_HEIGHT);
   const lines2 = [top, acc].filter(Boolean);
   const bandH = COVER_BAND_H;
   const yStart = COVER_TITLE_CENTER_Y - (lh * (lines2.length - 1)) / 2;
