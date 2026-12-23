@@ -109,7 +109,6 @@ export async function geminiTts(text: string, voice: string, speed: number, styl
     error?: { message: string };
     candidates?: { content?: { parts?: { inlineData?: { mimeType: string; data: string } }[] } }[];
   };
-  if (res.status === 429) throw new Error('Gemini 음성 사용 한도를 다 썼어요(429). 무료 키는 하루 한도가 적어요. 내일 다시 하거나, 다른 Gemini 키를 넣거나, 다른 목소리를 골라 주세요.');
   if (!res.ok || j.error) throw new Error(`Gemini TTS 오류 ${res.status}: ${j.error?.message?.slice(0, 200) ?? ''}`);
   const audio = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData)?.inlineData;
   if (!audio) throw new Error('Gemini TTS가 음성을 돌려주지 않았습니다');
