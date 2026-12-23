@@ -47,10 +47,32 @@ function parseKakaoCookie(raw: string): KakaoCookieUser {
   throw new Error("로그인 정보가 올바르지 않습니다.")
 }
 
+let paidGate: Promise<{ check: (cookie: string | null) => Promise<{ allowed: boolean; user: { id: string; email?: string } | null }> } | null> | undefined
+
+/** 유료판 턴업 gate 쿠키 확인. PAID_GATE_* 설정이 없으면(정식판 Vercel 등) 아무것도 안 함 */
+async function paidGateUser(cookieHeader: string): Promise<StoryAuthenticatedUser | null> {
+  const env = process.env
+  if (!env.PAID_GATE_SESSION_SECRET || !env.PAID_GATE_APP_URL || !cookieHeader.includes("gate_session=")) return null
+  paidGate ??= import("./gate.mjs").then((m) =>
+    m.createGate({ env: { APP_NAME: env.PAID_GATE_APP_NAME || "유료판", APP_URL: env.PAID_GATE_APP_URL, SESSION_SECRET: env.PAID_GATE_SESSION_SECRET } })
+  )
+  const gate = await paidGate
+  const { allowed, user } = (await gate?.check(cookieHeader)) ?? { allowed: false, user: null }
+  if (!user) return null
+  if (!allowed) throw new Error("관리자 승인을 기다리고 있어요.")
+  const kakaoId = String(user.id)
+  return { kakaoId, userId: String(user.email || "").trim() || `kakao_${kakaoId}` }
+}
+
 export async function requireStoryUser(): Promise<StoryAuthenticatedUser> {
   const cookieStore = await cookies()
   const raw = cookieStore.get("kakao_user")?.value
-  if (!raw) throw new Error("로그인이 필요합니다.")
+  if (!raw) {
+    // 유료판(턴업 gate 로그인)이 같은 엔진을 쓸 때
+    const paid = await paidGateUser(cookieStore.getAll().map((c) => `${c.name}=${c.value}`).join("; "))
+    if (paid) return paid
+    throw new Error("로그인이 필요합니다.")
+  }
 
   const cookieUser = parseKakaoCookie(raw)
   const token = String(cookieUser.accessToken || "").trim()
