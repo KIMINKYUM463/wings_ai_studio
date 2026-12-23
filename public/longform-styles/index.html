@@ -454,7 +454,11 @@ function draw(){
   if(st.q){const r=S.filter(ok);
     $("main").innerHTML=`<section class="row"><h2>‘${esc(st.q)}’ 찾은 결과 <small>${r.length}개</small></h2>`+
       (r.length?`<div class="grid">${r.map(card).join("")}</div>`:`<p class="none">맞는 스타일이 없습니다. 다른 낱말로 찾아 보세요.</p>`)+`</section>`;return}
-  $("main").innerHTML=TOPICS.map(([k,n])=>{const r=S.filter(s=>s.t.includes(k)&&ok(s));
+  // 여러 줄에 걸친 스타일이 줄마다 맨 앞에 반복되지 않게: 대표 분류가 이 줄인 것 → 위 줄 첫 화면에 안 나온 것 순
+  const seen=new Set();
+  $("main").innerHTML=TOPICS.map(([k,n])=>{const r=S.filter(s=>s.t.includes(k)&&ok(s))
+      .sort((a,b)=>(a.t[0]!==k)-(b.t[0]!==k)||seen.has(a.id)-seen.has(b.id));
+    r.slice(0,6).forEach(s=>seen.add(s.id));
     return `<section class="row" id="row-${k}" aria-label="${n}"><h2>${n} <small>${r.length}개</small>${r.length?`<button class="all" data-k="${k}">전체 보기</button>`:""}</h2>`+
       (r.length?`<div class="track"><button class="arr l" aria-label="${n} 앞으로">‹</button><div class="list">${r.map(card).join("")}</div><button class="arr r" aria-label="${n} 뒤로">›</button></div>`
         :`<p class="none">이 조건에 맞는 스타일이 이 줄에는 없습니다.</p>`)+`</section>`}).join("");
