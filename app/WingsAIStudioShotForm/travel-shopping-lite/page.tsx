@@ -254,21 +254,61 @@ export default function TravelShoppingLitePage() {
           </p>
           {settings}
         </header>
-        <main className="mx-auto max-w-2xl px-4 pb-24 pt-12 sm:px-6 sm:pt-16">
-          <h1 className="break-keep text-[34px] font-black leading-[1.15] tracking-[-0.04em] sm:text-[44px]">
-            숙소 링크로 만드는 여행 숏폼
-          </h1>
-          <p className="mt-4 break-keep text-base leading-relaxed text-[#5c6170]">
-            쿠팡트래블 링크를 넣고 사진, 대본, 목소리를 차례로 고르면 세로
-            영상이 완성돼요.
-          </p>
-          <Button
-            type="button"
-            onClick={() => void create()}
-            className={`${btnPrimary} mt-7 h-14 w-full text-[17px] sm:w-auto sm:px-9`}
-          >
-            <Plus className="mr-1.5 h-5 w-5" aria-hidden />새 숏폼 만들기
-          </Button>
+        <main className="mx-auto max-w-5xl px-4 pb-24 pt-8 sm:px-6 sm:pt-14">
+          <div className="grid items-center gap-10 md:grid-cols-[minmax(0,1fr)_400px] md:gap-14">
+            <div>
+              <h1 className="break-keep text-[36px] font-black leading-[1.12] tracking-[-0.045em] sm:text-[52px]">
+                숙소 링크 하나로
+                <br />
+                <span className="text-[#0a7c86]">여행 숏폼 완성</span>
+              </h1>
+              <p className="mt-5 max-w-md break-keep text-[17px] leading-relaxed text-[#5c6170]">
+                쿠팡트래블 링크를 넣고 사진, 대본, 목소리를 차례로 고르면 세로
+                영상이 완성돼요.
+              </p>
+              <ol
+                className="mt-7 flex flex-wrap gap-1.5"
+                aria-label="만드는 순서"
+              >
+                {TRAVEL_STEPS.map((s, i) => (
+                  <li
+                    key={s.id}
+                    className="flex items-center gap-1.5 rounded-full border border-[#d7e6e8] bg-white py-1 pl-1 pr-3 text-[14px] font-bold text-[#0e1016]"
+                  >
+                    <span className="grid h-6 w-6 place-items-center rounded-full bg-[#e3f1f2] text-[12px] text-[#0a7c86]">
+                      {i + 1}
+                    </span>
+                    {s.label}
+                  </li>
+                ))}
+              </ol>
+              <Button
+                type="button"
+                onClick={() => void create()}
+                className={`${btnPrimary} mt-8 h-14 w-full text-[17px] sm:w-auto sm:px-10`}
+              >
+                <Plus className="mr-1.5 h-5 w-5" aria-hidden />새 숏폼 만들기
+              </Button>
+            </div>
+            <figure className="w-full">
+              <div className="overflow-hidden rounded-2xl border border-[#d7e6e8] bg-white shadow-[0_30px_60px_-30px_rgba(4,42,51,0.55)]">
+                <video
+                  src="/travel-lite/demo.mp4"
+                  poster="/travel-lite/demo.jpg"
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  preload="metadata"
+                  className="block aspect-[14/11] w-full object-cover"
+                  aria-label="라이트버전 실제 화면: 숙소 링크, 사진, 대본, 디자인, 목소리를 고르면 세로 영상이 완성돼요"
+                />
+              </div>
+              <figcaption className="mt-3 text-center text-sm font-semibold text-[#5c6170]">
+                라이트버전 실제 화면
+              </figcaption>
+            </figure>
+          </div>
           <ErrorNote message={error} />
           {keyNotice ? <div className="mt-8">{keyNotice}</div> : null}
           {projects.length ? (
