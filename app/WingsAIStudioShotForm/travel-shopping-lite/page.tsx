@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Plus, Settings, Trash2 } from "lucide-react";
+import { ArrowLeft, Play, Plus, Settings, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -124,6 +124,57 @@ function KeySettings({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** 윙스 여행쇼핑숏폼 무료강의 신청 (wingstravel-free 랜딩과 같은 주소) */
+const LECTURE_URL = "https://site.moneyupclass.com/32";
+
+function FreeLecture({ compact = false }: { compact?: boolean }) {
+  if (compact)
+    return (
+      <a
+        href={LECTURE_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#042a33] px-4 py-3 text-white hover:bg-[#063a45] ${focusRing}`}
+      >
+        <span className="flex items-center gap-2 break-keep text-[15px] font-semibold">
+          <Play className="h-4 w-4 shrink-0 fill-[#ffb547] text-[#ffb547]" aria-hidden />
+          만들다 막히면 윙스 여행쇼핑숏폼 무료강의를 먼저 보세요
+        </span>
+        <span className="shrink-0 rounded-full bg-[#f2410f] px-3.5 py-1.5 text-[14px] font-bold">
+          무료강의 신청 ›
+        </span>
+      </a>
+    );
+  return (
+    <a
+      href={LECTURE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`group mt-10 flex flex-col gap-4 rounded-2xl bg-[#042a33] p-5 text-white sm:flex-row sm:items-center sm:justify-between sm:p-6 ${focusRing}`}
+    >
+      <span className="flex items-center gap-4">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[#f2410f]">
+          <Play className="ml-0.5 h-6 w-6 fill-white text-white" aria-hidden />
+        </span>
+        <span className="min-w-0">
+          <span className="block text-[13px] font-bold text-[#ffb547]">
+            무료강의
+          </span>
+          <span className="block break-keep text-[19px] font-black leading-snug tracking-[-0.02em] sm:text-[21px]">
+            윙스의 여행쇼핑숏폼 무료강의
+          </span>
+          <span className="mt-1 block break-keep text-[15px] text-[#b9d3d6]">
+            숙소 고르는 법부터 수익 구조까지, 강의로 먼저 보고 시작하세요.
+          </span>
+        </span>
+      </span>
+      <span className="shrink-0 rounded-xl bg-[#f2410f] px-6 py-3.5 text-center text-[16px] font-bold group-hover:bg-[#d8380b]">
+        무료강의 신청하기 ›
+      </span>
+    </a>
   );
 }
 
@@ -309,6 +360,7 @@ export default function TravelShoppingLitePage() {
               </figcaption>
             </figure>
           </div>
+          <FreeLecture />
           <ErrorNote message={error} />
           {keyNotice ? <div className="mt-8">{keyNotice}</div> : null}
           {projects.length ? (
@@ -399,6 +451,9 @@ export default function TravelShoppingLitePage() {
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 md:py-8">
         {keyNotice ? <div className="mb-5">{keyNotice}</div> : null}
+        <div className="mb-5">
+          <FreeLecture compact />
+        </div>
         {project.step === "info" ? <TravelInfoStep {...stepProps} /> : null}
         {project.step === "photos" ? (
           <TravelPhotosStep {...stepProps} clips={NO_CLIPS} />
