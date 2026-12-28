@@ -392,6 +392,28 @@ export function searchYoutubeShortsOnTikhub(key: string, keywords: string[]): Pr
   )
 }
 
+/**
+ * 샤오홍슈 노트 상세. TikHub 가 400(요금 없음)을 자주 내서 400 일 때만 두 번 더 시도하고,
+ * 그래도 안 되면 주소의 xsec_token 으로 다른 창구를 쓴다. 키·잔액 오류 등은 다시 요청하지 않는다
+ */
+async function fetchXhsNote(key: string, noteId: string, token?: string | null): Promise<unknown> {
+  const paths = [`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`]
+  if (token) paths.push(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`)
+  let last: unknown
+  for (const path of paths) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 1500 * attempt))
+      try {
+        return await call(key, path)
+      } catch (e) {
+        if (!(e instanceof TikhubError) || e.status !== 400) throw e
+        last = e
+      }
+    }
+  }
+  throw last
+}
+
 async function resolveXhsVideoUrl(key: string, noteId: string): Promise<string | undefined> {
   return findXhsVideoUrl(await call(key, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`))
 }
@@ -402,7 +424,7 @@ export async function resolveTikhubVideo(key: string, rawUrl: string): Promise<S
   const c = parseTikhubContentId(url)
   if (!c || !key) return null
   if (c.platform === "xiaohongshu") {
-    const res = await call(key, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`)
+    const res = await fetchXhsNote(key, c.id, new URL(url).searchParams.get("xsec_token"))
     const videoUrl = findXhsVideoUrl(res)
     if (!videoUrl) return null
     const meta = extractXhsRows(res)[0]

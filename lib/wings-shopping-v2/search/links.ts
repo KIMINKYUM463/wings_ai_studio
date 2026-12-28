@@ -59,7 +59,11 @@ export function normalizeLink(url: string): GoodLink | null {
   }
   // rednote.com = 샤오홍슈 해외판. 글 번호가 같아 본 주소로 바꿔 씀
   if (/(^|\.)(xiaohongshu|rednote)\.com$/.test(h)) {
-    const m = u.pathname.match(/\/(?:explore|discovery\/item|items?)\/([0-9a-f]{16,})/i);
+    // 로그인 안 된 PC 등에서 뜨는 404 화면 주소에는 원래 영상 주소가 redirectPath 로 들어 있다
+    const moved = u.pathname.startsWith('/404') && u.searchParams.get('redirectPath');
+    if (moved) return normalizeLink(/^https?:/i.test(moved) ? moved : `https://www.xiaohongshu.com/${moved.replace(/^\/+/, '')}`);
+    // 검색 결과(search_result)·프로필(user/profile/작성자)에서 연 영상 주소도 끝에 글 번호가 있다
+    const m = u.pathname.match(/\/(?:explore|discovery\/item|items?|search_result|user\/profile\/[0-9a-f]+)\/([0-9a-f]{16,})/i);
     if (!m) return null;
     // xsec_token 은 남긴다 (없으면 상세 정보를 못 받는 경우가 있다)
     const token = u.searchParams.get('xsec_token');

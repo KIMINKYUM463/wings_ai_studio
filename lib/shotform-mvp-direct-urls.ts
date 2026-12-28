@@ -1,4 +1,5 @@
 import { MAX_AUTO_EDIT_VIDEOS } from "@/lib/shotform-auto-edit-types"
+import { extractLinks } from "@/lib/wings-shopping-v2/search/links"
 import { extractXhsNoteId, normalizeXhsNoteUrl } from "@/lib/xhs-video"
 
 export type MvpSourcePlatform = "douyin" | "xiaohongshu" | "tiktok"
@@ -55,13 +56,11 @@ export function mvpDirectUrlVisibleSlotCount(text: string): number {
   return Math.min(MAX_AUTO_EDIT_VIDEOS, Math.max(MVP_DIRECT_URL_MIN_SLOTS, filled))
 }
 
-/** 줄바꿈·쉼표·공백으로 분리, 중복 제거 */
+/** 줄바꿈·쉼표·공백으로 분리, 앱 공유 문구(중국어 섞임)에서는 링크만, 중복 제거 */
 export function parseMvpDirectUrls(text: string, max = MAX_AUTO_EDIT_VIDEOS): string[] {
   const seen = new Set<string>()
   const out: string[] = []
-  for (const part of text.split(/[\n,\s]+/)) {
-    const u = part.trim()
-    if (!u.startsWith("http")) continue
+  for (const u of extractLinks(text.replace(/,/g, " "))) {
     const key = u.toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)

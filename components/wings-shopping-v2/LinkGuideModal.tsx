@@ -13,7 +13,7 @@ const GUIDES: Record<'douyin' | 'xiaohongshu' | 'tiktok' | 'youtube' | 'instagra
   },
   xiaohongshu: {
     app: ['쓰고 싶은 영상 게시물을 엽니다.', '오른쪽 위의 화살표(공유) 또는 「…」를 누릅니다.', '「复制链接」(링크 복사)를 누릅니다.', '여기에 그대로 붙여 넣으세요. 중국어 글이 같이 붙어도 괜찮아요.'],
-    pc: ['xiaohongshu.com에서 영상 게시물을 엽니다.', '주소창의 주소를 통째로 복사합니다. 주소 뒤쪽(?xsec_token=…)을 지우지 마세요.'],
+    pc: ['xiaohongshu.com 또는 rednote.com에서 영상 게시물을 엽니다.', '주소창의 주소를 통째로 복사합니다. 주소 뒤쪽(?xsec_token=…)을 지우지 마세요.'],
     tip: '영상 게시물만 돼요. 사진만 있는 게시물은 넣을 수 없어요.',
   },
   tiktok: {

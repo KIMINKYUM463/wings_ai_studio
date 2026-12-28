@@ -80,3 +80,15 @@ test('샤오홍슈 해외판 주소에서도 영상 번호를 찾는 곳이 빠�
     assert.ok(!src.includes('(^|\\.)xiaohongshu\\.com$'), `${f} 가 rednote.com 을 모름`);
   }
 });
+
+test('샤오홍슈: 검색 결과·프로필·404 화면에서 복사한 주소도 같은 영상으로 읽고, 프로필 주소는 거절한다', () => {
+  const id = '6ad0dbbc0000000018010181';
+  const want = `https://www.xiaohongshu.com/explore/${id}?xsec_token=AB%3D`;
+  for (const host of ['www.xiaohongshu.com', 'www.rednote.com'])
+    for (const path of [`explore/${id}`, `discovery/item/${id}`, `search_result/${id}`, `user/profile/5f1234567890abcdef123456/${id}`])
+      assert.equal(normalizeLink(`https://${host}/${path}?xsec_token=AB=&xsec_source=pc_search`)?.url, want, path);
+  for (const to of [`https://www.xiaohongshu.com/explore/${id}?xsec_token=AB=`, `/explore/${id}?xsec_token=AB=`])
+    assert.equal(normalizeLink(`https://www.xiaohongshu.com/404?source=/404/sec&redirectPath=${encodeURIComponent(to)}`)?.url, want);
+  assert.equal(normalizeLink('https://www.xiaohongshu.com/user/profile/5f1234567890abcdef123456'), null);
+  assert.equal(normalizeLink('https://www.xiaohongshu.com/search_result?keyword=abc'), null);
+});

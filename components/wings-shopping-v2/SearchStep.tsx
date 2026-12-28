@@ -19,7 +19,7 @@ function platformOf(url: string): string {
   if (/tiktok/.test(url)) return 'tiktok';
   if (/instagram/.test(url)) return 'instagram';
   if (/douyin/.test(url)) return 'douyin';
-  if (/xiaohongshu|xhslink/.test(url)) return 'xiaohongshu';
+  if (/xiaohongshu|rednote|xhslink/.test(url)) return 'xiaohongshu';
   return 'other';
 }
 

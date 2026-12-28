@@ -6,6 +6,7 @@ import {
   parseMvpDirectUrls,
   type MvpResolvedUrlItem,
 } from "@/lib/shotform-mvp-resolve-urls"
+import { readStartUrl } from "@/lib/wings-shopping-v2/search/links"
 import { resolveTikhubKey, resolveTikhubVideo, tikhubErrorMessage } from "@/lib/tikhub"
 
 export const maxDuration = 300
@@ -39,10 +40,12 @@ export async function POST(req: NextRequest) {
 
     const items: MvpResolvedUrlItem[] = await Promise.all(
       urls.map(async (inputUrl): Promise<MvpResolvedUrlItem> => {
-        const normalized = normalizeMvpDirectInputUrl(inputUrl)
+        // 샤오홍슈·더우인 짧은 링크·해외판(rednote.com) 주소를 영상 주소로 바꾼다
+        const videoPage = (await readStartUrl(inputUrl)) ?? inputUrl
+        const normalized = normalizeMvpDirectInputUrl(videoPage)
         const platform = detectMvpUrlPlatform(normalized) ?? "douyin"
         try {
-          const row = await resolveTikhubVideo(tikhubKey, normalized)
+          const row = await resolveTikhubVideo(tikhubKey, videoPage)
           if (!row?.videoUrl) {
             return { inputUrl, noteUrl: normalized, videoUrl: "", platform, title: "", error: "영상 주소를 찾지 못했습니다 (이미지 노트이거나 삭제된 영상)" }
           }
