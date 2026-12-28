@@ -13,7 +13,7 @@ const MAX_LINKS = 10;
 
 /** 글 속 링크들 (https:// 가 없는 xhslink.com/… 같은 것도). 중복·뒤 문장부호 제거 */
 export function extractLinks(text: string): string[] {
-  const found = text.match(/(?:https?:\/\/|\b(?:www\.|m\.|v\.|vt\.|vm\.)?(?:douyin|iesdouyin|xiaohongshu|xhslink|tiktok|youtube|youtu|instagram)\.(?:com|be)\/)[^\s"'<>，。！？、；：（）【】「」《》]+/gi) ?? [];
+  const found = text.match(/(?:https?:\/\/|\b(?:www\.|m\.|v\.|vt\.|vm\.)?(?:douyin|iesdouyin|xiaohongshu|rednote|xhslink|tiktok|youtube|youtu|instagram)\.(?:com|be)\/)[^\s"'<>，。！？、；：（）【】「」《》]+/gi) ?? [];
   const out: string[] = [];
   for (let raw of found) {
     raw = raw.replace(/[),.!?;:'"\]]+$/, '');
@@ -40,7 +40,7 @@ export async function expandShortLink(url: string): Promise<string | null> {
     if (loc) { cur = new URL(loc, cur).toString(); continue; }
     // 일부 짧은 링크는 302 대신 페이지 안에서 옮겨 간다 → 페이지 속 영상 주소를 찾는다
     const html = res.ok ? await res.text().catch(() => '') : '';
-    const inPage = html.match(/https?:(?:\\?\/){2}(?:www\.)?(?:xiaohongshu\.com|iesdouyin\.com|douyin\.com|tiktok\.com)[^"'<>\s]+/i)?.[0];
+    const inPage = html.match(/https?:(?:\\?\/){2}(?:www\.)?(?:xiaohongshu\.com|rednote\.com|iesdouyin\.com|douyin\.com|tiktok\.com)[^"'<>\s]+/i)?.[0];
     return inPage ? inPage.replace(/\\\//g, '/').replace(/\\u0026|&amp;/gi, '&') : null;
   }
   return isShortLink(cur) ? null : cur;
@@ -57,7 +57,8 @@ export function normalizeLink(url: string): GoodLink | null {
     if (!id || !/^\d{8,}$/.test(id)) return null;
     return { platform: 'douyin', url: `https://www.douyin.com/${m?.[1] === 'note' ? 'note' : 'video'}/${id}` };
   }
-  if (/(^|\.)xiaohongshu\.com$/.test(h)) {
+  // rednote.com = 샤오홍슈 해외판. 글 번호가 같아 본 주소로 바꿔 씀
+  if (/(^|\.)(xiaohongshu|rednote)\.com$/.test(h)) {
     const m = u.pathname.match(/\/(?:explore|discovery\/item|items?)\/([0-9a-f]{16,})/i);
     if (!m) return null;
     // xsec_token 은 남긴다 (없으면 상세 정보를 못 받는 경우가 있다)
@@ -95,7 +96,7 @@ export async function readLinks(text: string): Promise<{ good: GoodLink[]; faile
     if (!real) return { link, reason: '짧은 링크를 열지 못했어요. 앱에서 링크를 다시 복사해 넣어 주세요.' };
     const n = normalizeLink(real);
     if (n) return n;
-    const known = /(douyin|xiaohongshu|xhslink|tiktok|youtube|youtu\.be|instagram)\./i.test(real);
+    const known = /(douyin|xiaohongshu|rednote|xhslink|tiktok|youtube|youtu\.be|instagram)\./i.test(real);
     return { link, reason: known ? '영상 화면의 링크가 아니에요. 영상을 연 화면에서 링크를 복사해 주세요. (프로필·검색 화면 링크는 안 돼요)' : LINK_HELP };
   }));
   // 붙여 넣은 순서대로, 같은 영상은 한 번만

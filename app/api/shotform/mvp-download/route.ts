@@ -9,7 +9,7 @@ import { resolveTikhubKey, resolveTikhubVideo, tikhubErrorMessage } from "@/lib/
 
 export const maxDuration = 300
 
-const TIKHUB_NOTE_URL_RE = /douyin\.com|xiaohongshu\.com|xhslink\.com|tiktok\.com|youtube\.com|youtu\.be/i
+const TIKHUB_NOTE_URL_RE = /douyin\.com|xiaohongshu\.com|rednote\.com|xhslink\.com|tiktok\.com|youtube\.com|youtu\.be/i
 
 function apifyTokenFromBody(body: Record<string, unknown>): string {
   return (

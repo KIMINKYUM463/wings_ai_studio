@@ -268,7 +268,7 @@ export function parseTikhubContentId(url: string): { platform: TikhubPlatform; i
     const m = u.pathname.match(/\/video\/(\d+)/)
     return m ? { platform: "tiktok", id: m[1]! } : null
   }
-  if (/(^|\.)xiaohongshu\.com$/.test(h)) {
+  if (/(^|\.)(xiaohongshu|rednote)\.com$/.test(h)) {
     const m = u.pathname.match(/\/(?:explore|discovery\/item)\/([0-9a-f]{16,})/i)
     return m ? { platform: "xiaohongshu", id: m[1]! } : null
   }

@@ -20,6 +20,9 @@ test('링크 추가: 플랫폼별 주소를 쓰는 모양으로 바꾼다', () =
   assert.deepEqual(normalizeLink('https://www.tiktok.com/@shop.kr/video/7381234567890123456?is_from_webapp=1'), { platform: 'tiktok', url: 'https://www.tiktok.com/@shop.kr/video/7381234567890123456' });
   assert.deepEqual(normalizeLink('https://www.instagram.com/reels/C8abc_12/?igsh=x'), { platform: 'instagram', url: 'https://www.instagram.com/reel/C8abc_12/' });
   assert.deepEqual(normalizeLink('https://youtube.com/shorts/dQw4w9WgXcQ?si=1'), { platform: 'youtube', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' });
+  // 샤오홍슈 해외판(rednote) 공유 문구 그대로
+  const red = '74 [啊啊啊 | rednote - 나만의 라이프스타일을 발견하고 공유하세요] J3OnFt51VXSVeEf https://www.rednote.com/discovery/item/6ad0dbbc0000000018010181?source=webshare&xsec_token=ABUB=&xsec_source=pc_share';
+  assert.deepEqual(extractLinks(red).map(normalizeLink), [{ platform: 'xiaohongshu', url: 'https://www.xiaohongshu.com/explore/6ad0dbbc0000000018010181?xsec_token=ABUB%3D' }]);
   // 영상 화면이 아닌 링크는 못 쓴다
   assert.equal(normalizeLink('https://www.douyin.com/user/MS4wLjABAAAA'), null);
   assert.equal(normalizeLink('https://www.xiaohongshu.com/user/profile/5f1'), null);

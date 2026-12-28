@@ -42,7 +42,7 @@ export function detectPlatform(url: string): 'youtube' | 'tiktok' | 'instagram' 
   if (/(^|\.)tiktok\.com$/.test(host)) return 'tiktok';
   if (/(^|\.)instagram\.com$/.test(host)) return 'instagram';
   if (/(^|\.)douyin\.com$/.test(host)) return 'douyin';
-  if (/(^|\.)(xiaohongshu\.com|xhslink\.com)$/.test(host)) return 'xiaohongshu';
+  if (/(^|\.)(xiaohongshu\.com|rednote\.com|xhslink\.com)$/.test(host)) return 'xiaohongshu';
   return 'other';
 }
 
