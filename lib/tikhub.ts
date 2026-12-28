@@ -387,18 +387,27 @@ export function searchYoutubeShortsOnTikhub(key: string, keywords: string[]): Pr
   )
 }
 
-/** 샤오홍슈 노트 상세. 400(요금 없음)이 계속되면 주소의 xsec_token 으로 다른 창구를 쓴다 */
+/** 샤오홍슈 노트 상세. 400(요금 없음)이 계속될 때만 다음 창구로 (web_v3 는 주소의 xsec_token 이 있을 때만) */
 async function fetchXhsNote(key: string, noteId: string, token?: string | null): Promise<unknown> {
-  try {
-    return await call(key, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`)
-  } catch (e) {
-    if (!token || !isFree400(e)) throw e
-    return call(key, `/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`)
+  const paths = [
+    `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`,
+    ...(token ? [`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`] : []),
+    `/api/v1/xiaohongshu/app_v2/get_note_detail?${qs({ note_id: noteId })}`,
+  ]
+  let lastErr: unknown
+  for (const path of paths) {
+    try {
+      return await call(key, path)
+    } catch (e) {
+      if (!isFree400(e)) throw e
+      lastErr = e
+    }
   }
+  throw lastErr
 }
 
 async function resolveXhsVideoUrl(key: string, noteId: string): Promise<string | undefined> {
-  return findXhsVideoUrl(await call(key, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`))
+  return findXhsVideoUrl(await fetchXhsNote(key, noteId))
 }
 
 /** 노트 URL → 영상 정보(재생 mp4 포함). 만료된 CDN 주소 갱신에도 쓴다 */

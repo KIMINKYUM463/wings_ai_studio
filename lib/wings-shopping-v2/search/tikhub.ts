@@ -414,15 +414,24 @@ export async function resolveDirectVideoUrl(url: string): Promise<{ url: string;
   return u ? { url: u, referer: 'https://www.xiaohongshu.com/' } : null;
 }
 
-/** 샤오홍슈 상세: app_v2 가 400 을 자주 내서, 계속 400 이면 web_v3 상세(xsec_token 필요)로 */
+/** 샤오홍슈 상세: 400(무료 실패)이 계속될 때만 다음 창구로 (web_v3 는 주소의 xsec_token 이 있을 때만) */
 async function fetchXhsNote(url: string, noteId: string, deadline: number): Promise<unknown> {
-  try {
-    return await callFree400(deadline, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`);
-  } catch (e) {
-    const token = xsecTokenOf(url);
-    if (!token || !is400(e)) throw e;
-    return callFree400(deadline, `/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`);
+  const token = xsecTokenOf(url);
+  const paths = [
+    `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`,
+    ...(token ? [`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`] : []),
+    `/api/v1/xiaohongshu/app_v2/get_note_detail?${qs({ note_id: noteId })}`,
+  ];
+  let lastErr: unknown;
+  for (const path of paths) {
+    try {
+      return await callFree400(deadline, path);
+    } catch (e) {
+      if (!is400(e)) throw e;
+      lastErr = e;
+    }
   }
+  throw lastErr;
 }
 
 /** 링크 정보 가져오기에서 무료 재시도를 이어 가는 최대 시간 */
