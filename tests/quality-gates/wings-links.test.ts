@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractLinks, normalizeLink, readLinks } from '../../lib/wings-shopping-v2/search/links.ts';
+import { extractLinks, normalizeLink, readLinks, readStartUrl } from '../../lib/wings-shopping-v2/search/links.ts';
 
 test('링크 추가: 앱 공유 문구(중국어 섞임)에서 링크만 뽑는다', () => {
   const dy = '7.43 复制打开抖音，看看【小王的作品】削苹果神器太好用了 # 好物 https://v.douyin.com/iRNBho6u/ GiC:/ 08/20 a@a.Nj';
@@ -56,4 +56,27 @@ test('링크 추가: 짧은 링크는 따라가서 바꾸고, 못 쓰는 링크�
   const none = await readLinks('그냥 글');
   assert.equal(none.good.length, 0);
   assert.match(none.failed[0]!.reason, /링크를 찾지 못했어요/);
+});
+
+test('첫 화면: 샤오홍슈 공유 문구·짧은 링크·해외판 주소를 영상 주소로 바꾸고 다른 주소는 그대로 쓴다', async (t) => {
+  const id = '6ad0dbbc0000000018010181';
+  const real = `https://www.xiaohongshu.com/explore/${id}?xsec_token=ABUB%3D`;
+  const red = `https://www.rednote.com/discovery/item/${id}?source=webshare&xsec_token=ABUB=&xsec_source=pc_share`;
+  assert.equal(await readStartUrl(red), real);
+  assert.equal(await readStartUrl(`74 [rednote - 공유] J3OnFt ${red}`), real);
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 302, headers: { location: red } }));
+  assert.equal(await readStartUrl('【削皮器】 http://xhslink.com/a/Zx9yQw1，复制本条信息'), real);
+  for (const same of ['https://youtube.com/shorts/dQw4w9WgXcQ?si=1', 'https://vt.tiktok.com/ZSabc/', 'https://www.instagram.com/reel/C8abc_12/?igsh=x', 'https://example.com/a.mp4'])
+    assert.equal(await readStartUrl(` ${same} `), same);
+  assert.equal(await readStartUrl('링크 없음'), null);
+});
+
+test('샤오홍슈 해외판 주소에서도 영상 번호를 찾는 곳이 빠지지 않음', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('../../lib/wings-shopping-v2/', import.meta.url);
+  for (const f of readdirSync(dir, { recursive: true }) as string[]) {
+    if (!f.endsWith('.ts')) continue;
+    const src = readFileSync(new URL(f.replaceAll('\\', '/'), dir), 'utf8');
+    assert.ok(!src.includes('(^|\\.)xiaohongshu\\.com$'), `${f} 가 rednote.com 을 모름`);
+  }
 });

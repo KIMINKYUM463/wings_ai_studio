@@ -21,7 +21,7 @@ export function classifyResult(url: string): Platform | null {
   if (/(^|\.)instagram\.com$/.test(h) && /^\/(reel|reels|p)\/[^/]+/.test(u.pathname)) return 'instagram';
   if (/(^|\.)youtube\.com$/.test(h) && /^\/(shorts\/|watch)/.test(u.pathname)) return 'youtube';
   if (/(^|\.)youtu\.be$/.test(h) && u.pathname.length > 1) return 'youtube';
-  if (/(^|\.)xiaohongshu\.com$/.test(h) && /\/(explore|discovery\/item)\//i.test(u.pathname)) return 'xiaohongshu';
+  if (/(^|\.)(xiaohongshu|rednote)\.com$/.test(h) && /\/(explore|discovery\/item)\//i.test(u.pathname)) return 'xiaohongshu';
   return null;
 }
 

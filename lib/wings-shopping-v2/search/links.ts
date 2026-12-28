@@ -85,6 +85,20 @@ export function normalizeLink(url: string): GoodLink | null {
   return null;
 }
 
+/**
+ * 첫 화면에 넣은 글 → 시작할 영상 주소. 링크가 없으면 null.
+ * 더우인·샤오홍슈는 공유 문구·짧은 링크·해외판 주소를 영상 주소로 바꾸고, 다른 곳은 넣은 주소 그대로 쓴다
+ */
+export async function readStartUrl(text: string): Promise<string | null> {
+  const link = extractLinks(text)[0];
+  if (!link) return null;
+  if (/^https?:\/\/([^/]+\.)?(douyin|iesdouyin|xiaohongshu|rednote|xhslink)\.com\//i.test(link)) {
+    const real = await expandShortLink(link);
+    return (real && normalizeLink(real)?.url) || link;
+  }
+  return /^https?:\/\/\S+$/.test(text.trim()) ? text.trim() : link;
+}
+
 export const LINK_HELP = '더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크만 넣을 수 있어요.';
 
 /** 붙여 넣은 글 → 쓸 수 있는 링크들과 못 쓰는 링크들 (짧은 링크는 따라가서 바꾼다) */

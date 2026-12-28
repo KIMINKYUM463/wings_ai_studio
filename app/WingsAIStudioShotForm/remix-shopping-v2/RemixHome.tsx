@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { extractLinks } from '@/lib/wings-shopping-v2/search/links';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { api, frameUrl } from '@/lib/wings-shopping-v2/client';
@@ -27,7 +28,7 @@ function platformOf(url: string): string | null {
   if (/tiktok/.test(url)) return '틱톡';
   if (/instagram/.test(url)) return '인스타그램';
   if (/douyin/.test(url)) return '더우인';
-  if (/xiaohongshu|xhslink/.test(url)) return '샤오홍슈';
+  if (/xiaohongshu|rednote|xhslink/.test(url)) return '샤오홍슈';
   return null;
 }
 
@@ -44,7 +45,7 @@ export default function RemixHome() {
       .catch(() => setItems([]));
   }, []);
   const platform = platformOf(url);
-  const valid = /^https?:\/\//.test(url.trim());
+  const valid = extractLinks(url).length > 0;
   // 오른쪽 리믹스 장면: 샘플 쇼츠(public/remix-home)에서 캡처한 장면이 재료로 날아와 휴대폰 속 완성 영상이 된다
   const covers = HERO_FRAMES;
 

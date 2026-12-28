@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createProject, dataDir, listProjects, updateProject } from '@/lib/wings-shopping-v2/store';
 import { hasLiveJob, runAnalyze } from '@/lib/wings-shopping-v2/pipeline';
 import { schedulePurge } from '@/lib/wings-shopping-v2/retention';
+import { readStartUrl } from '@/lib/wings-shopping-v2/search/links';
 import { err } from '@/lib/wings-shopping-v2/api';
 import { isStoryMode } from '@/lib/wings-shopping-v2/types';
 import { currentOwnerId, MULTI_USER } from '@/lib/wings-shopping-v2/request-ctx';
@@ -31,10 +32,10 @@ export async function GET() {
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { url?: string; mode?: string; item?: string };
-  const url = body.url?.trim();
+  const url = typeof body.url === 'string' ? await readStartUrl(body.url.slice(0, 5000)) : null;
   // item: 참고 영상 없이 품목명으로 시작 (윙스팜AI Lite)
   const item = body.item?.trim().slice(0, 40);
-  if (!item && (!url || !/^https?:\/\//.test(url))) return err('영상 URL 또는 품목명을 입력하세요');
+  if (!item && !url) return err('영상 URL 또는 품목명을 입력하세요');
   // Lite 는 농수산물 전용: 링크로 아무 영상이나 시작하지 못하게 품목명만 받는다 (품목은 analyzeItem 이 농수산물인지 확인)
   if (!item && (await currentOwnerId())?.startsWith('lite-')) return err('Lite 에서는 농수산물 품목명으로만 시작할 수 있어요');
   const p = item
