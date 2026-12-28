@@ -5,6 +5,7 @@
  */
 
 import type { SerpVideoRow } from "@/lib/serpapi-product-search"
+import { isFree400, keepSuccessful, retryFree400 } from "@/lib/tikhub-free-retry"
 import { bestBitRates } from "@/lib/wings-shopping-v2/search/bit-rate"
 
 const BASE = "https://api.tikhub.io"
@@ -54,12 +55,15 @@ export function tikhubErrorMessage(e: unknown): string {
   }
   if (status === 401 || status === 403) return "TikHub API 키가 올바르지 않습니다"
   if (status === 400) {
-    return "TikHub 일시 오류(400). 샤오홍슈는 TikHub 서버가 가끔 실패합니다. 다른 플랫폼으로 진행하거나 잠시 후 다시 검색하세요"
+    return "TikHub 서버가 지금 응답하지 않습니다(400). 여러 번 다시 시도했지만 실패했습니다. 실패한 요청은 요금이 없습니다. 5~10분 뒤 다시 시도하거나 다른 영상으로 진행하세요"
   }
   return `TikHub 요청 실패 (${status || (e instanceof Error ? e.message.slice(0, 80) : "알 수 없음")})`
 }
 
-async function call(key: string, pathAndQuery: string, body?: unknown): Promise<unknown> {
+/** 모든 TikHub 요청의 입구. 요금 없는 400 만 자동으로 다시 시도한다 */
+const call = (key: string, pathAndQuery: string, body?: unknown) => retryFree400(() => callOnce(key, pathAndQuery, body))
+
+async function callOnce(key: string, pathAndQuery: string, body?: unknown): Promise<unknown> {
   const res = await fetch(`${BASE}${pathAndQuery}`, {
     method: body ? "POST" : "GET",
     headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
@@ -331,9 +335,7 @@ export function searchDouyinOnTikhub(key: string, keywords: string[], page = 0):
   )
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
-
-/** 小红书 search_notes. 400은 TikHub 쪽 일시 장애가 많아 파라미터 폴백 + 재시도 */
+/** 小红书 search_notes. 400 재시도는 call 이 한다. 그래도 400 이면 다른 검색 조건으로 (키·잔액 오류는 바로 멈춤) */
 async function callXhsSearchNotes(key: string, keyword: string, page: number): Promise<unknown> {
   const attempts: Array<Record<string, string | number>> = [
     { keyword, page, sort_type: "general", note_type: "不限", source: "explore_feed", ai_mode: 0 },
@@ -342,21 +344,14 @@ async function callXhsSearchNotes(key: string, keyword: string, page: number): P
   ]
   let lastErr: unknown
   for (const params of attempts) {
-    for (let retry = 0; retry < 2; retry++) {
-      try {
-        return await call(key, `/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`)
-      } catch (e) {
-        lastErr = e
-        const status = e instanceof TikhubError ? e.status : 0
-        if (status === 400 && retry === 0) {
-          await sleep(600 + Math.floor(Math.random() * 400))
-          continue
-        }
-        break
-      }
+    try {
+      return await call(key, `/api/v1/xiaohongshu/app_v2/search_notes?${qs(params)}`)
+    } catch (e) {
+      if (!isFree400(e)) throw e
+      lastErr = e
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error("Xiaohongshu search failed")
+  throw lastErr
 }
 
 /** 小红书에서 영상 노트만 검색. 검색 응답에 mp4가 없는 노트는 상세 조회로 채운다 */
@@ -392,26 +387,14 @@ export function searchYoutubeShortsOnTikhub(key: string, keywords: string[]): Pr
   )
 }
 
-/**
- * 샤오홍슈 노트 상세. TikHub 가 400(요금 없음)을 자주 내서 400 일 때만 두 번 더 시도하고,
- * 그래도 안 되면 주소의 xsec_token 으로 다른 창구를 쓴다. 키·잔액 오류 등은 다시 요청하지 않는다
- */
+/** 샤오홍슈 노트 상세. 400(요금 없음)이 계속되면 주소의 xsec_token 으로 다른 창구를 쓴다 */
 async function fetchXhsNote(key: string, noteId: string, token?: string | null): Promise<unknown> {
-  const paths = [`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`]
-  if (token) paths.push(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`)
-  let last: unknown
-  for (const path of paths) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (attempt > 0) await new Promise((r) => setTimeout(r, 1500 * attempt))
-      try {
-        return await call(key, path)
-      } catch (e) {
-        if (!(e instanceof TikhubError) || e.status !== 400) throw e
-        last = e
-      }
-    }
+  try {
+    return await call(key, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`)
+  } catch (e) {
+    if (!token || !isFree400(e)) throw e
+    return call(key, `/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`)
   }
-  throw last
 }
 
 async function resolveXhsVideoUrl(key: string, noteId: string): Promise<string | undefined> {
@@ -471,6 +454,7 @@ export async function resolveTikhubVideo(key: string, rawUrl: string): Promise<S
         }
       }
     } catch (e) {
+      if (!isFree400(e)) throw e
       lastError = e
     }
   }
@@ -513,18 +497,22 @@ export async function collectTikhubShoppingCandidates(
     analysis.serpPriorityQueries?.tiktok,
     analysis.searchQueries?.tiktok?.length ? analysis.searchQueries.tiktok : name ? [name] : []
   )
-  const [dy, xh, tt] = await Promise.all([
-    douyin.length ? searchDouyinOnTikhub(token, douyin) : Promise.resolve({ rows: [], httpCalls: 0, keywordsUsed: [], warnings: [] }),
-    xhs.length ? searchXiaohongshuOnTikhub(token, xhs) : Promise.resolve({ rows: [], httpCalls: 0, keywordsUsed: [], warnings: [] }),
-    tiktok.length ? searchTiktokOnTikhub(token, tiktok) : Promise.resolve({ rows: [], httpCalls: 0, keywordsUsed: [], warnings: [] }),
-  ])
+  // 한 플랫폼이 실패해도 나머지 결과는 살린다
+  const results = await keepSuccessful(
+    [
+      ...(douyin.length ? [searchDouyinOnTikhub(token, douyin)] : []),
+      ...(xhs.length ? [searchXiaohongshuOnTikhub(token, xhs)] : []),
+      ...(tiktok.length ? [searchTiktokOnTikhub(token, tiktok)] : []),
+    ],
+    (e) => console.warn("[tikhub]", e instanceof Error ? e.message : e)
+  )
   const seen = new Set<string>()
   const rows: SerpVideoRow[] = []
-  for (const row of [...dy.rows, ...xh.rows, ...tt.rows]) {
+  for (const row of results.flatMap((r) => r.rows)) {
     const id = row.url.trim().toLowerCase()
     if (!id || seen.has(id)) continue
     seen.add(id)
     rows.push(row)
   }
-  return { rows, httpCalls: dy.httpCalls + xh.httpCalls + tt.httpCalls }
+  return { rows, httpCalls: results.reduce((sum, r) => sum + r.httpCalls, 0) }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { resolveDirectVideoUrl } from '@/lib/wings-shopping-v2/search/tikhub';
+import { resolveDirectVideoUrl, TikhubError, tikhubReason } from '@/lib/wings-shopping-v2/search/tikhub';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -21,6 +21,6 @@ export async function GET(req: Request) {
     cache.set(url, { src, at: Date.now() });
     return NextResponse.json({ src });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 502 });
+    return NextResponse.json({ error: e instanceof TikhubError ? `TikHub ${tikhubReason(e)}` : e instanceof Error ? e.message : String(e) }, { status: 502 });
   }
 }

@@ -366,8 +366,8 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
   const jobs: Promise<SearchResult[]>[] = [
     tag('douyin', runKeywordsInTurn('douyin', q.douyin.slice(0, PER_PLATFORM_QUERIES), searchDouyinOnce)),
     tag('xiaohongshu', runKeywordsInTurn('xiaohongshu', q.xiaohongshu.slice(0, PER_PLATFORM_QUERIES), searchXhsNotesOnce)),
-    tag('tiktok', runKeywordsInTurn('tiktok', q.tiktok.slice(0, PER_PLATFORM_QUERIES), async (keyword) => {
-      const res = await call(`/api/v1/tiktok/app/v3/fetch_video_search_result?${qs({ keyword, offset: 0, count: 20, sort_type: 0, publish_time: 0 })}`);
+    tag('tiktok', runKeywordsInTurn('tiktok', q.tiktok.slice(0, PER_PLATFORM_QUERIES), async (keyword, deadline) => {
+      const res = await callFree400(deadline, `/api/v1/tiktok/app/v3/fetch_video_search_result?${qs({ keyword, offset: 0, count: 20, sort_type: 0, publish_time: 0 })}`);
       return extractAwemes(res).map((a) => ({
         platform: 'tiktok' as const, url: `https://www.tiktok.com/@${a.authorId ?? 'user'}/video/${a.id}`, title: a.desc || 'TikTok 영상', thumbnail: a.cover, author: a.author,
       }));
@@ -399,25 +399,30 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
 export async function resolveDirectVideoUrl(url: string): Promise<{ url: string; urls?: string[]; referer: string } | null> {
   const c = parseContentId(url);
   if (!c || !key()) return null;
+  // 400(무료 실패)만 다시 시도하고 예비 창구로 넘어간다. 키·잔액 오류는 다시 요청하지 않는다
+  const deadline = Date.now() + LINK_BUDGET_MS;
   if (c.platform === 'douyin') {
-    let urls = findPlayUrls(await call(`/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`).catch(() => null));
-    if (!urls.length) urls = findPlayUrls(await call(`/api/v1/douyin/web/fetch_one_video?${qs({ aweme_id: c.id })}`));
+    let urls = findPlayUrls(await callFree400(deadline, `/api/v1/douyin/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`).catch((e) => { if (is400(e)) return null; throw e; }));
+    if (!urls.length) urls = findPlayUrls(await callFree400(deadline, `/api/v1/douyin/web/fetch_one_video?${qs({ aweme_id: c.id })}`));
     return urls.length ? { url: urls[0]!, urls, referer: 'https://www.douyin.com/' } : null;
   }
   if (c.platform === 'tiktok') {
-    const urls = findPlayUrls(await call(`/api/v1/tiktok/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`));
+    const urls = findPlayUrls(await callFree400(deadline, `/api/v1/tiktok/app/v3/fetch_one_video?${qs({ aweme_id: c.id })}`));
     return urls.length ? { url: urls[0]!, urls, referer: 'https://www.tiktok.com/' } : null;
   }
-  // 샤오홍슈: app_v2 상세가 400 을 자주 내서, 실패하면 web_v3 상세(검색 결과의 xsec_token 필요)로 한 번 더
-  let u: string | undefined;
+  const u = findXhsVideoUrl(await fetchXhsNote(url, c.id, deadline));
+  return u ? { url: u, referer: 'https://www.xiaohongshu.com/' } : null;
+}
+
+/** 샤오홍슈 상세: app_v2 가 400 을 자주 내서, 계속 400 이면 web_v3 상세(xsec_token 필요)로 */
+async function fetchXhsNote(url: string, noteId: string, deadline: number): Promise<unknown> {
   try {
-    u = findXhsVideoUrl(await call(`/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`));
+    return await callFree400(deadline, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: noteId })}`);
   } catch (e) {
     const token = xsecTokenOf(url);
-    if (!token) throw e;
-    u = findXhsVideoUrl(await call(`/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`));
+    if (!token || !is400(e)) throw e;
+    return callFree400(deadline, `/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: noteId, xsec_token: token })}`);
   }
-  return u ? { url: u, referer: 'https://www.xiaohongshu.com/' } : null;
 }
 
 /** 링크 정보 가져오기에서 무료 재시도를 이어 가는 최대 시간 */
@@ -437,15 +442,7 @@ export async function fetchLinkInfo(url: string): Promise<{ title?: string; auth
       const a = extractAwemes(res).find((x) => x.id === c.id) ?? extractAwemes(res)[0];
       return { title: a?.desc || undefined, author: a?.author, cover: a?.cover, directUrl: findPlayUrls(res)[0] };
     }
-    let res: unknown;
-    try {
-      res = await callFree400(deadline, `/api/v1/xiaohongshu/app_v2/get_video_note_detail?${qs({ note_id: c.id })}`);
-    } catch (e) {
-      const token = xsecTokenOf(url);
-      // 400(무료 실패)일 때만 예비 경로로. 키·잔액 오류 등은 다시 요청하지 않는다
-      if (!token || !is400(e)) throw e;
-      res = await callFree400(deadline, `/api/v1/xiaohongshu/web_v3/fetch_note_detail?${qs({ note_id: c.id, xsec_token: token })}`);
-    }
+    const res = await fetchXhsNote(url, c.id, deadline);
     const n = extractXhsNotes(res)[0];
     return { title: n?.title && n.title !== '샤오홍슈 영상' ? n.title : undefined, author: n?.author, cover: n?.cover ?? findXhsImage(res), directUrl: findXhsVideoUrl(res) };
   } catch (e) {

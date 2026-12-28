@@ -2,6 +2,7 @@
 import fs from "node:fs/promises"
 import { readFileSync } from "node:fs"
 import path from "node:path"
+import { retryFree400 } from "@/lib/tikhub-free-retry"
 import { tikhubApiKey } from "@/lib/wings-shopping-v2/tikhub-key"
 import {
   computeHot,
@@ -97,14 +98,16 @@ async function discoverMeta(account: string, fetchImpl: Fetch): Promise<Discover
 }
 
 /** TikHub 인스타 릴스 목록 (계정당 1요청, 문서상 0.002 USD/요청). 키는 쇼핑숏폼 v2 와 같은 TikHub 키 */
-async function discoverTikhub(account: string, fetchImpl: Fetch): Promise<DiscoveredMedia[]> {
+const discoverTikhub = (account: string, fetchImpl: Fetch) => retryFree400(() => discoverTikhubOnce(account, fetchImpl))
+
+async function discoverTikhubOnce(account: string, fetchImpl: Fetch): Promise<DiscoveredMedia[]> {
   const res = await fetchImpl(`https://api.tikhub.io/api/v1/instagram/v2/fetch_user_reels?${new URLSearchParams({ username: account })}`, {
     headers: { Authorization: `Bearer ${tikhubApiKey()}` },
     signal: AbortSignal.timeout(30_000),
   })
   if (res.status === 402) throw new Error("TikHub 잔액이 부족해요 (한도)")
   if (res.status === 401 || res.status === 403) throw new Error("TikHub 키가 만료됐거나 잘못됐어요")
-  if (!res.ok) throw new Error(`TikHub 응답 오류 (${res.status})`)
+  if (!res.ok) throw Object.assign(new Error(`TikHub 응답 오류 (${res.status})`), { status: res.status })
   return tikhubItems(await res.json()).map(mediaFromTikhub).filter((m): m is DiscoveredMedia => m !== null)
 }
 
