@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { type NextRequest, NextResponse } from "next/server"
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -12,7 +13,7 @@ async function callOpenAIWithRetry(requestBody: any, apiKey?: string, maxRetries
   
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${GPT_API_KEY}`,

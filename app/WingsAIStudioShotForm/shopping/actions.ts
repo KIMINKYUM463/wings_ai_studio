@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { fetchNaverTrendingKeywordsForCategory } from "@/lib/shotform-naver-datalab"
 import type { ThumbnailHookingText } from "@/lib/shotform-mvp-thumbnail"
 import {
@@ -652,7 +653,7 @@ async function generateProductActionPromptWithAI(
       "다른 배경과 구도로 제품을 사용하는 장면"
     ]
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1575,7 +1576,7 @@ export async function generateShoppingScript(
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1763,7 +1764,7 @@ export async function analyzeScriptParts(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1868,7 +1869,7 @@ export async function refineImagePromptWithCustomInput(
     console.log("[Shopping] 원본 프롬프트:", originalPrompt.substring(0, 100))
     console.log("[Shopping] 추가 프롬프트:", customPrompt)
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1948,7 +1949,7 @@ export async function generateImagePromptsFromScript(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2121,7 +2122,7 @@ async function analyzeProductAndGeneratePrompts(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2719,7 +2720,7 @@ export async function generateYouTubeMetadata(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,

@@ -1,6 +1,8 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { fetchGemini } from "@/lib/gemini-fetch"
+import { liveImageModel, realisticImageInput, REALISTIC_IMAGE_MODEL, runReplicateImage } from "@/lib/replicate-image"
 
 const thumbnailCache = new Map<string, string>()
 
@@ -39,7 +41,7 @@ async function generateTopicsFromCustomTopic(customTopic: string, apiKey: string
 
 주제 목록:`
   
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -651,7 +653,7 @@ export async function generateTopics(
 
     userPrompt += `위 조건에 맞는 주제 15개를 불릿포인트 형식으로 생성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1704,7 +1706,7 @@ export async function improveScriptPlan(currentScript: string, improvementReques
   try {
     console.log("[v0] 대본 개선 요청 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1758,7 +1760,7 @@ export async function analyzeScriptPlan(script: string, apiKey?: string) {
   try {
     console.log("[v0] 대본 분석 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1877,7 +1879,7 @@ ${scriptPlan}
 
 대본 초안은 3,000자~5,000자 정도로 작성하세요.`
 
-        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+        const response = await fetchOpenAiChat({
           method: "POST",
           headers: {
             Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2042,46 +2044,7 @@ export async function generateDoctorImage(selectedType: "clinic" | "podcast" | "
 
     console.log("[v0] 생성할 프롬프트:", doctorPrompt.substring(0, 100) + "...")
 
-    const response = await fetch("https://api.replicate.com/v1/models/google/imagen-3-fast/predictions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
-        "Content-Type": "application/json",
-        Prefer: "wait",
-      },
-      body: JSON.stringify({
-        input: {
-          prompt: doctorPrompt,
-          aspect_ratio: "16:9",
-          safety_filter_level: "block_medium_and_above",
-        },
-      }),
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error("[v0] Replicate API 오류:", errorText)
-      throw new Error(`Replicate API 호출 실패: ${response.status}`)
-    }
-
-    const result = await response.json()
-    console.log("[v0] API 응답:", JSON.stringify(result).substring(0, 200))
-
-    let imageUrl = ""
-
-    if (result.output && Array.isArray(result.output) && result.output.length > 0) {
-      imageUrl = result.output[0]
-    } else if (result.output && typeof result.output === "string") {
-      imageUrl = result.output
-    } else if (result.urls && result.urls.get) {
-      imageUrl = result.urls.get
-    } else {
-      throw new Error(`예상치 못한 API 응답 형식: ${JSON.stringify(result)}`)
-    }
-
-    if (!imageUrl || typeof imageUrl !== "string" || !imageUrl.startsWith("http")) {
-      throw new Error(`유효하지 않은 이미지 URL: ${imageUrl}`)
-    }
+    const imageUrl = await runReplicateImage(REALISTIC_IMAGE_MODEL, realisticImageInput(doctorPrompt), REPLICATE_API_TOKEN)
 
     console.log("[v0] 이미지 생성 완료, URL:", imageUrl)
 
@@ -2194,7 +2157,7 @@ JSON 형식으로만 응답:
   "titles": ["제목1", "제목2", "제목3", "제목4", "제목5"]
 }`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2353,7 +2316,7 @@ JSON 형식으로만 응답:
   "uploadTags": ["태그1", "태그2", ...]
 }`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2542,7 +2505,7 @@ Korean hashtags: ${description.hashtags}
 Korean upload tags (comma-separated): ${description.uploadTags.join(", ")}`
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2690,7 +2653,7 @@ ${durationMinutes && durationMinutes > 20 ? `⚠️ 이 영상은 ${durationMinu
 
     console.log(`[v0] 📝 ${partName} 생성 시작 (시도 ${attempt + 1}/${maxRetries}, 목표: ${partTargetChars.toLocaleString()}자, 토큰: ${currentMaxTokens.toLocaleString()})`)
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3216,7 +3179,7 @@ ${scriptPlan}
 위 규칙을 정확히 따라서 반드시 26,000자 이상의 완전한 대본을 작성해주세요. 
 자연스럽게 흘러가는 대본을 만들되, 절대로 짧게 작성하지 마세요!`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -3944,7 +3907,7 @@ ${customPrompt}
 완전히 달라집니다!`
       }
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${CHATGPT_API_KEY}`,
@@ -4434,7 +4397,7 @@ export async function generateImagePrompt(
     // 16:9 비율 강제 추가 (프롬프트에 포함)
     const systemPromptWithAspect = `${systemPrompt}\n\n중요: 반드시 16:9 비율(aspect ratio)로 이미지를 생성하도록 프롬프트에 명시하세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,
@@ -4688,7 +4651,7 @@ export async function generateImageWithReplicate(
   aspectRatio: "16:9" | "9:16" | "1:1" | "21:9" = "16:9",
   imageStyle?: string,
   sceneDescription?: string,
-  selectedModel?: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "google/imagen-4-fast"
+  selectedModel?: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "prunaai/z-image-turbo"
 ): Promise<string> {
   try {
     const REPLICATE_API_TOKEN = replicateApiKey || process.env.REPLICATE_API_TOKEN
@@ -4700,11 +4663,11 @@ export async function generateImageWithReplicate(
     // 이미지 스타일에 따라 모델 선택 (사용자가 선택한 모델이 있으면 우선 사용)
     let model = "black-forest-labs/flux-schnell"
     if (selectedModel) {
-      model = selectedModel
+      model = liveImageModel(selectedModel)
     } else if (imageStyle === "stickman-animation" || imageStyle === "animation2" || imageStyle === "animation3") {
       model = "prunaai/hidream-l1-fast"
     } else if (imageStyle === "realistic" || imageStyle === "realistic2") {
-      model = "google/imagen-4-fast"
+      model = REALISTIC_IMAGE_MODEL
     }
 
     // 프롬프트 그대로 사용 (이미지 프롬프트 생성에서 완성된 프롬프트 사용)
@@ -4872,16 +4835,8 @@ export async function generateImageWithReplicate(
           image_format: "png",
         },
       }
-    } else if (model === "google/imagen-4-fast") {
-      // imagen-4-fast 모델용 입력 형식 (16:9 비율)
-      requestBody = {
-        input: {
-          prompt: finalPrompt,
-          aspect_ratio: "16:9",
-          num_inference_steps: 4,
-          output_format: "png",
-        },
-      }
+    } else if (model === REALISTIC_IMAGE_MODEL) {
+      requestBody = { input: realisticImageInput(finalPrompt, aspectRatio) }
     } else {
       // flux-schnell 모델용 입력 형식 (negative prompt는 프롬프트에 결합)
       // 각 스타일별로 negative prompt 생성
@@ -4916,64 +4871,9 @@ export async function generateImageWithReplicate(
     
     console.log("[v0] Replicate API 요청 body:", JSON.stringify(requestBody, null, 2))
 
-    const response = await fetch(`https://api.replicate.com/v1/models/${model}/predictions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
-        "Content-Type": "application/json",
-        Prefer: "wait",
-      },
-      body: JSON.stringify(requestBody),
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error("[v0] Replicate API 오류:", errorText)
-      throw new Error(`Replicate API 호출 실패: ${response.status} - ${errorText}`)
-    }
-
-    const data = await response.json()
-
-    if (data.status === "succeeded" && data.output && data.output.length > 0) {
-      const imageUrl = Array.isArray(data.output) ? data.output[0] : data.output
-      console.log("[v0] Replicate 이미지 생성 완료:", imageUrl)
-      return imageUrl
-    } else if (data.status === "processing" || data.status === "starting") {
-      // 폴링 방식으로 결과 확인
-      const predictionId = data.id
-      let attempts = 0
-      const maxAttempts = 60 // 최대 60초 대기
-
-      while (attempts < maxAttempts) {
-        await new Promise((resolve) => setTimeout(resolve, 1000)) // 1초 대기
-
-        const statusResponse = await fetch(`https://api.replicate.com/v1/predictions/${predictionId}`, {
-          headers: {
-            Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
-          },
-        })
-
-        if (!statusResponse.ok) {
-          throw new Error(`상태 확인 실패: ${statusResponse.status}`)
-        }
-
-        const statusData = await statusResponse.json()
-
-        if (statusData.status === "succeeded" && statusData.output && statusData.output.length > 0) {
-          const imageUrl = Array.isArray(statusData.output) ? statusData.output[0] : statusData.output
-          console.log("[v0] Replicate 이미지 생성 완료 (폴링):", imageUrl)
-          return imageUrl
-        } else if (statusData.status === "failed") {
-          throw new Error(`이미지 생성 실패: ${statusData.error || "알 수 없는 오류"}`)
-        }
-
-        attempts++
-      }
-
-      throw new Error("이미지 생성 시간 초과")
-    } else {
-      throw new Error(`이미지 생성 실패: ${data.error || "알 수 없는 오류"}`)
-    }
+    const imageUrl = await runReplicateImage(model, requestBody.input, REPLICATE_API_TOKEN)
+    console.log("[v0] Replicate 이미지 생성 완료:", imageUrl)
+    return imageUrl
   } catch (error) {
     console.error("[v0] Replicate 이미지 생성 실패:", error)
     throw error
@@ -5009,7 +4909,7 @@ export async function generateCustomPrompt(koreanDescription: string, apiKey?: s
 
 중요: 16:9 비율에 최적화된 프롬프트를 생성하세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -5057,7 +4957,7 @@ export async function extractKeywordsFromScript(script: string, apiKey?: string)
   try {
     console.log("[v0] 대본에서 키워드 추출 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -5527,7 +5427,7 @@ export async function extractTopicFromScript(script: string, apiKey?: string): P
   try {
     console.log("[v0] 대본에서 주제 추출 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -5977,7 +5877,7 @@ export async function analyzeBenchmarkScript(script: string, apiKey?: string): P
 ${script}`
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -6016,6 +5916,312 @@ ${script}`
     return content.trim()
   } catch (error) {
     console.error("[analyzeBenchmarkScript] 분석 실패:", error)
+    throw error
+  }
+}
+
+export async function recommendContentType(
+  topic: string,
+  category: string,
+  apiKey?: string
+): Promise<"A" | "B" | "C" | "D"> {
+  const GEMINI_API_KEY = apiKey || process.env.GEMINI_API_KEY
+
+  if (!GEMINI_API_KEY) {
+    throw new Error("Gemini API 키가 설정되지 않았습니다.")
+  }
+
+  try {
+    const systemPrompt = `당신은 유튜브 콘텐츠 기획 전문가입니다.
+
+주어진 주제를 분석하여, 가장 적합한 콘텐츠 구조 타입을 추천해야 합니다.
+
+[콘텐츠 타입 설명]
+- Type A. 단일 서사 심층형: 하나의 사건, 인물, 역사적 이야기를 깊이 있게 다루는 구조. 기승전결 + 감정 곡선 중심.
+- Type B. 컴필레이션 / 목록형: 하나의 대주제 아래 3~5개의 사례를 나열하는 구조. 각 사례는 미니 스토리 구조.
+- Type C. 다각도 탐구형: 하나의 대상을 여러 관점으로 분석하는 구조. 논리적 흐름 + 점층적 몰입 중심.
+- Type D. 이야기형 (옛날이야기/민담): "옛날 옛날에..." 형식의 재미있는 이야기 구조. 등장인물 중심, 에세이 형식 절대 금지.
+
+[출력 형식]
+반드시 다음 중 하나만 출력하세요:
+- Type A
+- Type B
+- Type C
+- Type D
+
+추가 설명이나 다른 텍스트는 절대 포함하지 마세요. 오직 "Type A", "Type B", "Type C" 중 하나만 출력하세요.`
+
+    const userPrompt = `[주제]: ${topic}
+[카테고리]: ${category}
+
+위 주제에 가장 적합한 콘텐츠 타입을 추천해주세요.`
+
+    const response = await fetchGemini(
+      GEMINI_API_KEY,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: systemPrompt },
+                { text: userPrompt },
+              ],
+            },
+          ],
+        }),
+      }
+    )
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(`Gemini API 오류: ${response.status} - ${errorText}`)
+    }
+
+    const data = await response.json()
+    const content = data.candidates?.[0]?.content?.parts?.[0]?.text || ""
+
+    if (!content) {
+      throw new Error("AI 응답이 비어있습니다.")
+    }
+
+    // 응답에서 타입 추출
+    const trimmedContent = content.trim()
+    if (trimmedContent.includes("Type A")) {
+      return "A"
+    } else if (trimmedContent.includes("Type B")) {
+      return "B"
+    } else if (trimmedContent.includes("Type C")) {
+      return "C"
+    } else if (trimmedContent.includes("Type D")) {
+      return "D"
+    } else {
+      // 기본값으로 Type A 반환
+      console.warn("[콘텐츠 타입 추천] 응답을 파싱할 수 없어 기본값 Type A 반환:", trimmedContent)
+      return "A"
+    }
+  } catch (error) {
+    console.error("[콘텐츠 타입 추천] 오류:", error)
+    // 오류 시 기본값으로 Type A 반환
+    return "A"
+  }
+}
+
+export async function translatePromptToKorean(
+  englishPrompt: string,
+  openaiApiKey: string
+): Promise<string> {
+  if (!openaiApiKey) {
+    throw new Error("OpenAI API 키가 필요합니다.")
+  }
+
+  try {
+    const response = await fetchOpenAiChat({
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${openaiApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: "당신은 이미지 프롬프트 번역 전문가입니다. 주어진 영어 이미지 생성 프롬프트를 자연스러운 한글로 번역해주세요. 이미지 생성에 필요한 시각적 묘사를 그대로 유지하면서 한글로 표현해주세요. 프롬프트만 번역하고 설명은 추가하지 마세요.",
+          },
+          {
+            role: "user",
+            content: `다음 영어 이미지 프롬프트를 한글로 번역해주세요:\n\n${englishPrompt}`,
+          },
+        ],
+        max_tokens: 1000,
+        temperature: 0.7,
+      }),
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(`OpenAI API 호출 실패: ${response.status} - ${errorText}`)
+    }
+
+    const data = await response.json()
+    const koreanPrompt = data.choices?.[0]?.message?.content
+
+    if (!koreanPrompt) {
+      throw new Error("프롬프트 번역에 실패했습니다.")
+    }
+
+    return koreanPrompt.trim()
+  } catch (error) {
+    console.error("[Longform] 프롬프트 한글 번역 실패:", error)
+    throw error
+  }
+}
+
+export async function generateHookingVideoPrompt(
+  topic: string,
+  script?: string,
+  geminiApiKey?: string
+): Promise<string> {
+  const GEMINI_API_KEY = geminiApiKey || process.env.GEMINI_API_KEY
+
+  if (!GEMINI_API_KEY) {
+    throw new Error("Gemini API 키가 필요합니다.")
+  }
+
+  try {
+    const systemPrompt = `당신은 소라2(Sora 2)용 15초 영상 프롬프트 전문가입니다. 주제와 대본을 바탕으로 시각적으로 매력적인 15초 영상 프롬프트를 영어로 작성해주세요.
+
+요구사항:
+- 15초 영상에 최적화
+- 주제를 시각적으로 표현
+- 카메라 움직임, 조명, 구도 상세히 기술
+- 영어로 작성
+- 프롬프트 2개를 번호 없이 줄바꿈으로 구분하여 출력
+- 설명 없이 프롬프트만 출력`
+
+    const userPrompt = script
+      ? `주제: ${topic}\n\n대본:\n${script}\n\n위 주제와 대본을 바탕으로 소라2용 15초 영상 프롬프트를 2개 작성해주세요.`
+      : `주제: ${topic}\n\n위 주제를 바탕으로 소라2용 15초 영상 프롬프트를 2개 작성해주세요.`
+
+    const response = await fetchGemini(
+      GEMINI_API_KEY,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                {
+                  text: `${systemPrompt}\n\n${userPrompt}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.7,
+            topK: 40,
+            topP: 0.95,
+            maxOutputTokens: 8192,
+          },
+        }),
+      }
+    )
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(`Gemini API 호출 실패: ${response.status} - ${errorText}`)
+    }
+
+    const data = await response.json()
+    const prompt = data.candidates?.[0]?.content?.parts?.[0]?.text
+
+    if (!prompt) {
+      throw new Error("프롬프트 생성에 실패했습니다.")
+    }
+
+    return prompt.trim()
+  } catch (error) {
+    console.error("[Hooking Video] 프롬프트 생성 실패:", error)
+    throw error
+  }
+}
+
+export async function summarizeScriptForShorts(
+  script: string,
+  duration: 0.5 | 1 | 2 | 3,
+  openaiApiKey?: string
+): Promise<string> {
+  // 내부적으로 항상 제공된 API 키 사용 (사용자 입력 무시)
+  // 사용자가 제공한 API 키 사용 (없으면 환경 변수에서 가져오기)
+  const GPT_API_KEY = openaiApiKey || process.env.GPT_API_KEY || process.env.OPENAI_API_KEY || process.env.CHATGPT_API_KEY
+
+  if (!GPT_API_KEY) {
+    throw new Error("OpenAI API 키가 설정되지 않았습니다.")
+  }
+
+  if (!script || script.trim().length === 0) {
+    throw new Error("대본이 없습니다.")
+  }
+
+  try {
+    const durationText = duration === 0.5 ? "30초" : duration === 1 ? "1분" : duration === 2 ? "2분" : "3분"
+    // 한글 TTS 기준: 분당 약 300자 (초당 약 5자)
+    const targetCharCount = duration === 0.5 ? 150 : duration === 1 ? 300 : duration === 2 ? 600 : 900
+    // 한글은 1자당 약 2-3토큰이 필요하므로, 목표 글자수에 충분한 토큰 할당 (여유있게 4배)
+    const maxTokens = Math.ceil(targetCharCount * 4) // 1분: 1200, 2분: 2400, 3분: 3600
+    // gpt-4o-mini의 max_completion_tokens는 최대 16384이므로, 이를 초과하지 않도록 제한
+    const finalMaxTokens = Math.min(16384, Math.max(maxTokens, 2000))
+
+    const response = await fetchOpenAiChat({
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${GPT_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [
+          {
+            role: "system",
+            content: `당신은 쇼츠 콘텐츠 전문가입니다. 주어진 롱폼 대본을 ${durationText} 길이의 쇼츠에 맞게 요약해주세요.
+
+⚠️⚠️⚠️ 매우 중요한 요구사항:
+- 정확히 ${durationText} 분량의 쇼츠 대본을 작성하세요
+- 목표 글자 수: 정확히 ${targetCharCount}자 내외 (±10% 허용)
+- 최소 글자 수: ${Math.floor(targetCharCount * 0.9)}자 이상
+- 최대 글자 수: ${Math.ceil(targetCharCount * 1.1)}자 이하
+- 절대로 ${Math.floor(targetCharCount * 0.9)}자 미만으로 작성하지 마세요
+- 절대로 ${Math.ceil(targetCharCount * 1.1)}자 초과로 작성하지 마세요
+
+요구사항:
+- 핵심 내용만 간결하게 요약
+- 시청자의 관심을 끄는 흥미로운 내용 우선
+- 자연스러운 문장으로 연결
+- 문단 구분 없이 연속된 텍스트로 작성
+- 각 문장은 10-20자 내외로 짧게 작성
+- 대본 끝에 글자수나 메타 정보를 추가하지 마세요
+- 오직 대본 내용만 작성하세요`,
+          },
+          {
+            role: "user",
+            content: `다음 롱폼 대본을 정확히 ${durationText} 길이(${targetCharCount}자 내외)의 쇼츠 대본으로 요약해주세요:\n\n${script}`,
+          },
+        ],
+        max_tokens: finalMaxTokens,
+        temperature: 0.7,
+      }),
+    })
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      throw new Error(`API 호출 실패: ${response.status} ${JSON.stringify(errorData)}`)
+    }
+
+    const data = await response.json()
+    let summarizedScript = data.choices[0]?.message?.content?.trim()
+
+    if (!summarizedScript) {
+      throw new Error("요약된 대본을 생성할 수 없습니다.")
+    }
+
+    // 괄호 안의 글자수 제거 (예: "(150자)", "(300자)", "(글자수: 150자)" 등)
+    summarizedScript = summarizedScript.replace(/\([^)]*글자[^)]*\)/gi, "")
+    summarizedScript = summarizedScript.replace(/\([^)]*\d+자[^)]*\)/gi, "")
+    summarizedScript = summarizedScript.replace(/\[[^\]]*글자[^\]]*\]/gi, "")
+    summarizedScript = summarizedScript.replace(/\[[^\]]*\d+자[^\]]*\]/gi, "")
+    // 공백 정리
+    summarizedScript = summarizedScript.replace(/\s+/g, " ").trim()
+
+    return summarizedScript
+  } catch (error) {
+    console.error("[Longform] 대본 요약 실패:", error)
     throw error
   }
 }

@@ -1,5 +1,6 @@
 /** MVP·쇼핑숏폼 공용 — Replicate nano-banana-pro 썸네일 생성 */
 
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import type { ProductAnalysis } from "@/lib/shotform-auto-edit-types"
 import type { MvpScriptStyleState } from "@/lib/mvp-studio-types"
 
@@ -358,7 +359,7 @@ export async function rewriteThumbnailLayerText(
   const contextHint = buildThumbnailHookingUserPrompt({ ...ctx, productName })
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -424,7 +425,7 @@ export async function generateThumbnailHookingText(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -560,7 +561,7 @@ export async function generateStoryThumbnailCopy(
     : ""
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,

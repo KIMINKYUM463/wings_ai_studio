@@ -2,6 +2,7 @@
  * MVP 테스트 — 제품 URL → 중국어 키워드 → Apify 小红书 영상 검색
  */
 
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import { searchXiaohongshuOnApify } from "@/lib/apify-product-search"
 import {
   rowRelevanceText,
@@ -78,7 +79,7 @@ export async function extractChineseKeywordsForXhs(args: {
 }): Promise<XhsKeywordExtraction> {
   const { url, title, description, apiKey } = args
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

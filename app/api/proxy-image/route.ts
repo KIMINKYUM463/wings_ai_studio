@@ -65,7 +65,10 @@ export async function GET(req: NextRequest) {
   }
 
   const ref = upstreamReferer(target.hostname)
-  const upstream = await fetch(target.toString(), {
+  let upstream: Response
+  let buf: ArrayBuffer
+  try {
+    upstream = await fetch(target.toString(), {
     headers: {
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -73,11 +76,16 @@ export async function GET(req: NextRequest) {
       ...(ref ? { Referer: ref, Origin: "https://www.xiaohongshu.com" } : {}),
     },
     next: { revalidate: 3600 },
-  })
-  if (!upstream.ok) {
-    return NextResponse.json({ error: `이미지를 가져오지 못했습니다 (${upstream.status})` }, { status: 502 })
+      signal: AbortSignal.timeout(20_000),
+    })
+    if (!upstream.ok) {
+      return NextResponse.json({ error: `이미지를 가져오지 못했습니다 (${upstream.status})` }, { status: 502 })
+    }
+    buf = await upstream.arrayBuffer()
+  } catch (e) {
+    console.warn(`[proxy-image] ${target.hostname} 연결 실패:`, e instanceof Error ? e.message : e)
+    return NextResponse.json({ error: "이미지 서버가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요." }, { status: 504 })
   }
-  const buf = await upstream.arrayBuffer()
   const type = upstream.headers.get("content-type") || "image/jpeg"
   return new NextResponse(buf, {
     status: 200,

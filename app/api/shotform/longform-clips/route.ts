@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { fetchYoutubeTranscriptTimed } from "@/lib/youtube-transcript"
 
@@ -179,7 +180,7 @@ ${timeline.slice(0, 14000)}
   ]
 }`
 
-    const aiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+    const aiRes = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,

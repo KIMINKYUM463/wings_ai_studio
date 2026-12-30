@@ -178,6 +178,12 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error("[TTSMaker] 오류:", error)
+    if (error instanceof Error && error.message.includes("USER_QUOTA_NOT_EXIST")) {
+      return NextResponse.json(
+        { error: "TTSMaker 사용량이 남아 있지 않습니다. TTSMaker에서 이용권을 확인하거나 다른 목소리를 선택해 주세요." },
+        { status: 402 },
+      )
+    }
     return NextResponse.json(
       {
         error: error instanceof Error ? error.message : "TTS 생성에 실패했습니다.",

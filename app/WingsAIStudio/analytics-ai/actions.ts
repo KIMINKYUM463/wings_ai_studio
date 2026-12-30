@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 async function fileToBase64(file: File): Promise<string> {
   const bytes = await file.arrayBuffer()
   const buffer = Buffer.from(bytes)
@@ -13,7 +14,7 @@ export async function analyzeShortMetrics(script: string, metricsImage: File, th
     const metricsBase64 = await fileToBase64(metricsImage)
     const thumbnailBase64 = await fileToBase64(thumbnail)
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -126,7 +127,7 @@ export async function analyzeLongMetrics(script: string, metricsImage: File, thu
     const metricsBase64 = await fileToBase64(metricsImage)
     const thumbnailBase64 = await fileToBase64(thumbnail)
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

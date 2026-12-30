@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { STORY_TITLE_FORMULAS } from "@/app/WingsAIStudioShotForm/story-shopping/story-title-formulas"
 import { guardStoryApiRequest } from "@/lib/story-shopping-security"
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "OpenAI API 키가 필요합니다." }, { status: 503 })
     }
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

@@ -18,6 +18,9 @@ interface AnalyzedVideo {
   baselineViewCount: number
 }
 
+const withStatus = (message: string, status: number) => Object.assign(new Error(message), { status })
+const notFound = (message: string) => withStatus(message, 404)
+
 /** 평균 대비 비율(1=평균)을 0~100 점수로 변환. 1→50, 4→약 90, 0.25→약 10 */
 function ratioToScore(ratio: number): number {
   if (!(ratio > 0)) return 0
@@ -68,7 +71,7 @@ async function getChannelData(channelId: string, youtubeApiKey: string): Promise
   const channelData = await channelResponse.json()
 
   if (!channelData.items || channelData.items.length === 0) {
-    throw new Error("채널을 찾을 수 없습니다.")
+    throw notFound("채널을 찾을 수 없습니다.")
   }
 
   const channel = channelData.items[0]
@@ -293,8 +296,9 @@ async function resolveChannelId(input: string, youtubeApiKey: string): Promise<s
 
   // URL 패턴이 아니면 채널명으로 간주하고 검색
   console.log("[Channel ID Resolution] 채널명으로 검색 시도:", channelSearchTerm)
+  let searchResponse: Response | null = null
   try {
-    const searchResponse = await fetch(
+    searchResponse = await fetch(
       `https://www.googleapis.com/youtube/v3/search?part=snippet&type=channel&q=${encodeURIComponent(channelSearchTerm)}&maxResults=5&key=${youtubeApiKey}`
     )
     
@@ -315,7 +319,17 @@ async function resolveChannelId(input: string, youtubeApiKey: string): Promise<s
     console.error("[Channel ID Resolution] 채널 검색 실패:", error)
   }
 
-  throw new Error("채널을 찾을 수 없습니다. 채널 ID, URL 또는 정확한 채널명을 입력해주세요.")
+  // 한도 초과·키 오류인데 "채널이 없다"고 알리지 않게
+  if (!searchResponse?.ok) {
+    const detail = await searchResponse?.json().catch(() => null)
+    const reason: string = detail?.error?.errors?.[0]?.reason ?? ""
+    if (/quota|rateLimit/i.test(reason)) {
+      throw withStatus("YouTube 검색 사용 한도를 넘었습니다. 채널 주소(@이름)를 넣거나 내일 다시 시도해 주세요.", 429)
+    }
+    throw withStatus(`YouTube에서 채널을 검색하지 못했습니다: ${detail?.error?.message || searchResponse?.status || "연결 실패"}`, 502)
+  }
+
+  throw notFound("채널을 찾을 수 없습니다. 채널 ID, URL 또는 정확한 채널명을 입력해주세요.")
 }
 
 /**
@@ -373,12 +387,15 @@ export async function POST(request: NextRequest) {
       },
     })
   } catch (error) {
-    console.error("[Channel Analysis] 오류:", error)
+    const status = (error as { status?: number })?.status ?? 500
+    // 없는 채널을 넣은 것은 프로그램 오류가 아님
+    if (status === 404) console.warn("[Channel Analysis] 없는 채널:", (error as Error).message)
+    else console.error("[Channel Analysis] 오류:", error)
     return NextResponse.json(
       {
         error: `채널 분석 실패: ${error instanceof Error ? error.message : String(error)}`,
       },
-      { status: 500 }
+      { status }
     )
   }
 }

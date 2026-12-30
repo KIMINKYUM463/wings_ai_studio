@@ -14,6 +14,18 @@ export function geminiErrorText(status: number, message: string): string {
   return `Gemini 오류 (${status}): ${message.slice(0, 200)}`
 }
 
+/** OpenAI 오류를 사용자가 풀 수 있는 말로 */
+export function openAiErrorText(status: number, message: string): string {
+  if (status === 401) return "OpenAI API 키가 올바르지 않아요. 설정에서 키를 확인해 주세요."
+  if (status === 429) {
+    return /quota|billing/i.test(message)
+      ? "OpenAI 잔액이 부족해요. OpenAI에서 충전하거나 설정에 Gemini API 키를 넣어 주세요."
+      : "OpenAI 요청이 몰렸어요. 잠시 뒤 다시 눌러 주세요."
+  }
+  if (status >= 500) return "OpenAI가 지금 붐벼요. 잠시 뒤 다시 눌러 주세요."
+  return `OpenAI 오류 (${status}): ${message.slice(0, 200)}`
+}
+
 export async function callGemini(
   apiKey: string,
   messages: ChatMessage[],
@@ -43,11 +55,11 @@ export async function callGemini(
         generationConfig: { maxOutputTokens: maxTokens, responseMimeType: "application/json" },
       }),
     },
-    { tier, quick: true }
+    { tier, quick: true, timeoutMs: 60_000 }
   )
   if (res.ok) return readAnswer(await res.json())
   const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
-  throw Object.assign(new Error(geminiErrorText(res.status, body?.error?.message ?? "")), { status: 502 })
+  throw Object.assign(new Error(geminiErrorText(res.status, body?.error?.message ?? "")), { status: 502, timedOut: res.status === 504 })
 }
 
 function readAnswer(json: { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }): Record<string, unknown> {

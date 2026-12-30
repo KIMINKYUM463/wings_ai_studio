@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextResponse, type NextRequest } from "next/server"
 
 export const runtime = "nodejs"
@@ -71,7 +72,7 @@ ${JSON.stringify(products)}
 응답 형식:
 {"items":[{"productId":"상품 ID","popularityReason":"인기 이유","videoHook":"첫 3초 훅","videoConcept":"영상 구성"}]}`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

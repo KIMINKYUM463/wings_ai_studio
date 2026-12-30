@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import { fetchImageAsVisionDataUrl } from "@/lib/shotform-coupang-product-meta"
 
 export type CoupangDetailInsights = {
@@ -67,7 +68,7 @@ export async function extractCoupangDetailInsights(opts: {
     image_url: { url, detail: (i < 4 ? "high" : "low") as "high" | "low" },
   }))
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${opts.openaiApiKey}`,

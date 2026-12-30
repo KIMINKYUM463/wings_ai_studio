@@ -2008,9 +2008,8 @@ ${blogTopPosts.map((post, idx) => `${idx + 1}. 제목: ${post.title}\n   설명:
 이제 위 패턴 중 가장 적합한 1개를 선택하여 제목을 생성하세요.`
 
         const titleMsg = await anthropic.messages.create({
-          model: "claude-opus-4-5-20251101",
+          model: "claude-opus-5-6",
           max_tokens: 200,
-          temperature: 1,
           messages: [
             {
               role: "user",
@@ -2918,9 +2917,8 @@ ${analysisContext}`
       setGenerationProgress(60)
       
       const msg = await anthropic.messages.create({
-        model: "claude-opus-4-5-20251101",
+        model: "claude-opus-5-6",
         max_tokens: 20000,
-        temperature: 1,
         messages: [
           {
             role: "user",
@@ -5584,9 +5582,8 @@ ${generatedGuide}
 이제 위 패턴 중 가장 적합한 1개를 선택하여 제목을 생성하세요.`
 
                                 const titleMsg = await anthropic.messages.create({
-                                  model: "claude-opus-4-5-20251101",
+                                  model: "claude-opus-5-6",
                                   max_tokens: 200,
-                                  temperature: 1,
                                   messages: [
                                     {
                                       role: "user",

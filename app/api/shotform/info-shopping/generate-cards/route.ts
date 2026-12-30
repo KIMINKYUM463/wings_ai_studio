@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { SHOTFORM_COPY_MODEL } from "@/lib/shotform-ai-models"
 
@@ -247,7 +248,7 @@ export async function POST(request: NextRequest) {
     ].join("\n")
 
     const requestCards = async (): Promise<ParsedCards> => {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,

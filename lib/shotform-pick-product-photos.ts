@@ -2,6 +2,7 @@
  * 갤러리·리뷰 사진 후보 중 제품이 잘 보이는 컷을 AI로 선정
  */
 
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import { fetchImageAsVisionDataUrl } from "@/lib/shotform-coupang-product-meta"
 
 export type PickProductPhotosResult = {
@@ -92,7 +93,7 @@ ${onlyClearlyVisible
   }
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,

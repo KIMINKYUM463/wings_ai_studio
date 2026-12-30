@@ -1,5 +1,7 @@
 "use server"
 
+import { REALISTIC_IMAGE_MODEL, realisticImageInput } from "@/lib/replicate-image"
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 export async function generateShortsTopics(category: "wisdom" | "health" | "self_improvement" | "society" | "history" | "space" | "fortune" | "psychology" | "custom", apiKey?: string, customTopic?: string) {
   // 사용자가 제공한 API 키 사용 (없으면 환경 변수에서 가져오기)
   const GPT_API_KEY = apiKey || process.env.GPT_API_KEY || process.env.OPENAI_API_KEY || process.env.CHATGPT_API_KEY
@@ -21,7 +23,7 @@ export async function generateShortsTopics(category: "wisdom" | "health" | "self
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -169,7 +171,7 @@ export async function generateShortsScriptPlan(topic: string, apiKey?: string) {
 
     const userPrompt = `주제: ${topic}\n\n위 주제로 쇼츠에 최적화된 대본 기획안을 생성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -273,7 +275,7 @@ export async function generateShortsScript(topic: string, duration: 15 | 30 | 60
 섹션 헤더나 제목 없이 순수한 대본 내용만 작성해주세요.
 반드시 마지막에 "구독과 좋아요 부탁드립니다"를 포함해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -334,7 +336,7 @@ export async function improveShortsScript(currentScript: string, improvementRequ
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -487,7 +489,7 @@ ${script.substring(0, 1500)}...
 주제 "${topic}"의 핵심 키워드를 line2에 반드시 포함시켜야 합니다.
 line1은 꾸며주는 말(후킹 문구)만, line2는 핵심 내용(주제 키워드 + 실제 내용)으로 작성해야 합니다.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -696,7 +698,7 @@ ${historyStyle ? `이미지 스타일: ${getImageStyleName(historyStyle)}` : ""}
 
 프롬프트만 작성하고 설명은 추가하지 마세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -791,7 +793,7 @@ export async function generateImageWithReplicate(
   aspectRatio: "16:9" | "9:16" | "1:1" = "1:1",
   imageStyle?: string,
   sceneDescription?: string,
-  selectedModel?: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "black-forest-labs/flux-pro" | "google/imagen-4-fast"
+  selectedModel?: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "black-forest-labs/flux-pro" | "prunaai/z-image-turbo"
 ): Promise<string> {
   if (!replicateApiKey) {
     throw new Error("Replicate API 키가 필요합니다.")
@@ -855,14 +857,8 @@ export async function generateImageWithReplicate(
         num_inference_steps: 8, // 16에서 8로 줄여서 더 빠르게 생성
         image_format: "png",
       }
-    } else if (model === "google/imagen-4-fast") {
-      inputBody = {
-        prompt: finalPrompt,
-        aspect_ratio: "1:1",
-        num_inference_steps: 4,
-        output_format: "png",
-        negative_prompt: "text, letters, words, typography, font, fonts, English text, Korean text, Korean characters, Chinese text, Chinese characters, Hanja, Japanese text, Japanese characters, Kanji, Hiragana, Katakana, Arabic text, Cyrillic text, numbers, digits, numerals, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, roman numerals, arabic numerals, logos, watermarks, signs, labels, badges, inscriptions, engravings, captions, subtitles, writing, characters, symbols, glyphs, punctuation, text overlay, text on image, any text, no text, text-free, lettering, calligraphy, handwriting, printed text, digital text, street signs, shop signs, name tags, price tags, banners, posters, book covers, magazine covers, newspaper, documents, papers, pages, screens, displays, monitors, phones, tablets, computers, TV",
-      }
+    } else if (model === REALISTIC_IMAGE_MODEL) {
+      inputBody = realisticImageInput(finalPrompt, "1:1")
     } else if (model === "black-forest-labs/flux-schnell") {
       // flux-schnell은 더 빠른 모델이므로 기본 설정 사용
       inputBody = {

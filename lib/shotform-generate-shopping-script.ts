@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import { SHOTFORM_COPY_MODEL } from "@/lib/shotform-ai-models"
 import { hookFormulaPromptBlock } from "@/lib/shopping-hook-formulas"
 import { looksLikeDescriptiveSceneNarration } from "@/lib/shotform-cut-narration"
@@ -123,7 +124,7 @@ async function repairDirectionLeakScenes(opts: {
   spokenScript: string
   scenes: GeneratedShoppingScene[]
 }): Promise<{ spokenScript: string; scenes: GeneratedShoppingScene[] } | null> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${opts.openaiApiKey}`,
@@ -227,7 +228,7 @@ export async function expandShortNarrations(opts: {
   const voiceRule =
     opts.voiceRule || "말투(친근한 구어체 해요체)·장면별 역할(첫 장면 훅, 마지막 장면 CTA)"
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${opts.openaiApiKey}`,
@@ -307,7 +308,7 @@ export async function generateShoppingScriptFromTemplate(opts: {
     extraNotes: opts.extraNotes,
   })
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${opts.openaiApiKey}`,

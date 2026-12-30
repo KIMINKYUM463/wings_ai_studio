@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { guardStoryApiRequest } from "@/lib/story-shopping-security"
 import { analyzeStoryMarketVideo } from "@/lib/story-market-intelligence"
@@ -61,7 +62,7 @@ async function createGlobalSearchQueries(productName: string): Promise<string[]>
   if (!openAiKey) return fallback
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openAiKey}`,
@@ -160,7 +161,7 @@ async function buildCcKeywordSets(
   if (!openAiKey) return fallback
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openAiKey}`,

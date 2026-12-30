@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import path from "path"
 import type {
   AutoEditTargetDuration,
@@ -328,7 +329,7 @@ const PRESENTER_PICK_DESC =
   /카메라.*응시|카메라를?\s*바라보며|바라보며\s*(말|설명|소개)|인물.?소개|口播|露脸|talking.?head|립싱크|lip\s*sync|직접\s*소개|对着镜头/i
 
 async function openaiJson<T>(apiKey: string, system: string, user: string, maxTokens = 2000): Promise<T> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

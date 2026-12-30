@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { type NextRequest, NextResponse } from "next/server"
 import {
   applyPlatformOutputsToMeta,
@@ -53,7 +54,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "나레이션 대본이 없습니다. 3단계 스크립트를 확인해 주세요." }, { status: 400 })
     }
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

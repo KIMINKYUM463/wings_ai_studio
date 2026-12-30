@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { GoogleGenerativeAI } from "@google/generative-ai"
 
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
 
     if (openaiApiKey) {
       try {
-        const analysisResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+        const analysisResponse = await fetchOpenAiChat({
           method: "POST",
           headers: {
             Authorization: `Bearer ${openaiApiKey}`,
@@ -272,7 +273,7 @@ Provide extremely detailed and precise information about ALL visual design eleme
       // OpenAI로 먼저 시도
       if (openaiApiKey && !useGeminiFallback) {
         try {
-          const translationResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+          const translationResponse = await fetchOpenAiChat({
             method: "POST",
             headers: {
               Authorization: `Bearer ${openaiApiKey}`,

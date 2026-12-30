@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import type {
   ActionScene,
   AutoEditAnalysisMode,
@@ -476,7 +477,7 @@ export async function refineActionScenesWithOpenAi(args: {
     content_type: f.content_type,
   }))
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

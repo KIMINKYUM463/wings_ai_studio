@@ -1,3 +1,5 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
+
 /** MVP 테스트 — 쇼핑숏폼 레퍼런스 분석 (중국어 키워드·후킹·구조) */
 
 export type MvpExtendedAnalysis = {
@@ -24,7 +26,7 @@ export async function runMvpExtendedAnalysis(args: {
 }): Promise<MvpExtendedAnalysis> {
   const { url, platform, title, author, transcript, productName, category, apiKey } = args
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

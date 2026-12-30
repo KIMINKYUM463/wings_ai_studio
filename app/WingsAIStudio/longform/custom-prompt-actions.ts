@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 /**
  * 한글 프롬프트를 이미지 스타일에 맞는 영어 프롬프트로 변환하는 함수
  * 이미지 스타일과 커스텀 스타일 프롬프트를 반영합니다.
@@ -76,7 +77,7 @@ ${historicalContext ? `\n시대적 배경: ${historicalContext} (이 시대적 �
 
 ${koreanPrompt}`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,

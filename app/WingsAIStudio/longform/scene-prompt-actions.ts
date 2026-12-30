@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { fetchGemini } from "@/lib/gemini-fetch"
 import { getEnvApiKey } from "@/lib/api-keys"
 
@@ -103,7 +104,7 @@ ${contextText.substring(0, 2000)}
 시대적 배경이 명확하지 않으면 "contemporary" 또는 "modern era"로 표시하세요.
 영어로만 답변하고, 다른 설명은 하지 마세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${actualApiKey}`,
@@ -296,7 +297,7 @@ ${(imageStyle === "realistic" || imageStyle === "realistic2") && realisticCharac
   let content: string
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${actualApiKey}`,
@@ -958,7 +959,7 @@ If the image contains text, speech bubbles, or readable symbols, the result is i
 `
       } else if (imageStyle === "realistic" || imageStyle === "realistic2") {
         styleInfo = `스타일: ${styleName}
-모델: google/imagen-4-fast
+모델: prunaai/z-image-turbo
 해상도: 16:9
 Inference Steps: 4
 
@@ -1091,7 +1092,7 @@ ${imageStyle === "realistic" || imageStyle === "realistic2" ? "Inference Steps�
       let content: string
 
       try {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${actualApiKey}`,

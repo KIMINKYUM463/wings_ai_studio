@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import type {
   EditPlan,
   MixInfo,
@@ -52,7 +53,7 @@ export type PrecisionScriptSceneBlueprint = {
 export const PRECISION_SCRIPT_TONE = "쇼핑숏폼·정밀"
 
 async function openaiJson<T>(apiKey: string, system: string, user: string, maxTokens = 2800): Promise<T> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { useState, useRef, useEffect, type PointerEvent as ReactPointerEvent } from "react"
 import { promptLikelyShowsPerson } from "@/lib/shotform-person-consistency"
 import { sceneClipTime, scenePushInScale } from "@/lib/shotform-scene-motion"
@@ -730,12 +731,6 @@ const SHOPPING_VIDEO_MODEL_META: Record<
     label: "Seedance 1 Pro Fast",
     description:
       "bytedance/seedance-1-pro-fast · 이미지→영상 · 장면 대사 길이 비례",
-    maxDuration: 12,
-  },
-  "seedance-1.5-pro": {
-    label: "Seedance 1.5 Pro",
-    description:
-      "bytedance/seedance-1.5-pro · 무음 · 720p · 4~12초",
     maxDuration: 12,
   },
   veo: {
@@ -2769,7 +2764,7 @@ export default function AiShoppingVer2Page() {
         return
       }
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -11612,9 +11607,6 @@ PRODUCT LOCK: Use the attached reference product only. Keep identical color, cut
                       <SelectContent>
                         <SelectItem value="seedance-1-pro-fast">
                           Seedance 1 Pro Fast (Replicate · ver1)
-                        </SelectItem>
-                        <SelectItem value="seedance-1.5-pro">
-                          Seedance 1.5 Pro (무음 · 720p)
                         </SelectItem>
                         <SelectItem value="p-video-draft">
                           P-Video 720p Draft ($0.005/초)

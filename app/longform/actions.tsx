@@ -1,5 +1,8 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
+import { realisticImageInput, REALISTIC_IMAGE_MODEL, runReplicateImage } from "@/lib/replicate-image"
+
 const thumbnailCache = new Map<string, string>()
 
 async function delay(ms: number) {
@@ -494,7 +497,7 @@ export async function generateTopics(
 
     userPrompt += `위 조건에 맞는 주제 15개를 불릿포인트 형식으로 생성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -889,7 +892,7 @@ ${keywords ? `키워드: ${keywords}\n` : ''}${duration ? `영상 길이: ${dura
     console.log("[v0] 대본 기획 API 호출 시작")
     console.log("[v0] 대본 기획 파라미터:", { topic, category, keywords, duration, hasBenchmark: !!benchmarkScript })
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1008,7 +1011,7 @@ export async function improveScriptPlan(currentScript: string, improvementReques
   try {
     console.log("[v0] 대본 개선 요청 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1062,7 +1065,7 @@ export async function analyzeScriptPlan(script: string, apiKey?: string) {
   try {
     console.log("[v0] 대본 분석 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1162,7 +1165,7 @@ ${scriptPlan}
 
 대본 초안은 3,000자~5,000자 정도로 작성하세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1286,46 +1289,7 @@ export async function generateDoctorImage(selectedType: "clinic" | "podcast" | "
 
     console.log("[v0] 생성할 프롬프트:", doctorPrompt.substring(0, 100) + "...")
 
-    const response = await fetch("https://api.replicate.com/v1/models/google/imagen-3-fast/predictions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
-        "Content-Type": "application/json",
-        Prefer: "wait",
-      },
-      body: JSON.stringify({
-        input: {
-          prompt: doctorPrompt,
-          aspect_ratio: "16:9",
-          safety_filter_level: "block_medium_and_above",
-        },
-      }),
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error("[v0] Replicate API 오류:", errorText)
-      throw new Error(`Replicate API 호출 실패: ${response.status}`)
-    }
-
-    const result = await response.json()
-    console.log("[v0] API 응답:", JSON.stringify(result).substring(0, 200))
-
-    let imageUrl = ""
-
-    if (result.output && Array.isArray(result.output) && result.output.length > 0) {
-      imageUrl = result.output[0]
-    } else if (result.output && typeof result.output === "string") {
-      imageUrl = result.output
-    } else if (result.urls && result.urls.get) {
-      imageUrl = result.urls.get
-    } else {
-      throw new Error(`예상치 못한 API 응답 형식: ${JSON.stringify(result)}`)
-    }
-
-    if (!imageUrl || typeof imageUrl !== "string" || !imageUrl.startsWith("http")) {
-      throw new Error(`유효하지 않은 이미지 URL: ${imageUrl}`)
-    }
+    const imageUrl = await runReplicateImage(REALISTIC_IMAGE_MODEL, realisticImageInput(doctorPrompt), REPLICATE_API_TOKEN)
 
     console.log("[v0] 이미지 생성 완료, URL:", imageUrl)
 
@@ -1436,7 +1400,7 @@ JSON 형식으로만 응답:
   "titles": ["제목1", "제목2", "제목3", "제목4", "제목5"]
 }`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1575,7 +1539,7 @@ JSON 형식으로만 응답:
   "uploadTags": ["태그1", "태그2", ...]
 }`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1687,7 +1651,7 @@ ${previousParts ? `이미 작성된 부분:\n${previousParts}\n\n` : ""}
 
   console.log(`[v0] 📝 ${partName} 생성 시작 (목표: ${partTargetChars.toLocaleString()}자, 토큰: ${maxTokens.toLocaleString()})`)
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1731,7 +1695,7 @@ ${previousParts ? `이미 작성된 부분:\n${previousParts}\n\n` : ""}
       const retryMaxTokens = Math.min(100000, Math.ceil(maxTokens * 1.5))
       console.log(`[v0] 🔄 ${partName} 재시도 (토큰: ${retryMaxTokens.toLocaleString()})`)
       
-      const retryResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const retryResponse = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2182,7 +2146,7 @@ ${scriptPlan}
 위 규칙을 정확히 따라서 반드시 26,000자 이상의 완전한 대본을 작성해주세요. 
 자연스럽게 흘러가는 대본을 만들되, 절대로 짧게 작성하지 마세요!`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2629,7 +2593,7 @@ ${customPrompt}
 완전히 달라집니다!`
       }
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${CHATGPT_API_KEY}`,
@@ -3115,7 +3079,7 @@ export async function generateImagePrompt(
     // 16:9 비율 강제 추가 (프롬프트에 포함)
     const systemPromptWithAspect = `${systemPrompt}\n\n중요: 반드시 16:9 비율(aspect ratio)로 이미지를 생성하도록 프롬프트에 명시하세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3293,64 +3257,9 @@ export async function generateImageWithReplicate(
     
     console.log("[v0] Replicate API 요청 body:", JSON.stringify(requestBody, null, 2))
 
-    const response = await fetch("https://api.replicate.com/v1/models/black-forest-labs/flux-schnell/predictions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
-        "Content-Type": "application/json",
-        Prefer: "wait",
-      },
-      body: JSON.stringify(requestBody),
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error("[v0] Replicate API 오류:", errorText)
-      throw new Error(`Replicate API 호출 실패: ${response.status} - ${errorText}`)
-    }
-
-    const data = await response.json()
-
-    if (data.status === "succeeded" && data.output && data.output.length > 0) {
-      const imageUrl = Array.isArray(data.output) ? data.output[0] : data.output
-      console.log("[v0] Replicate 이미지 생성 완료:", imageUrl)
-      return imageUrl
-    } else if (data.status === "processing" || data.status === "starting") {
-      // 폴링 방식으로 결과 확인
-      const predictionId = data.id
-      let attempts = 0
-      const maxAttempts = 60 // 최대 60초 대기
-
-      while (attempts < maxAttempts) {
-        await new Promise((resolve) => setTimeout(resolve, 1000)) // 1초 대기
-
-        const statusResponse = await fetch(`https://api.replicate.com/v1/predictions/${predictionId}`, {
-          headers: {
-            Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
-          },
-        })
-
-        if (!statusResponse.ok) {
-          throw new Error(`상태 확인 실패: ${statusResponse.status}`)
-        }
-
-        const statusData = await statusResponse.json()
-
-        if (statusData.status === "succeeded" && statusData.output && statusData.output.length > 0) {
-          const imageUrl = Array.isArray(statusData.output) ? statusData.output[0] : statusData.output
-          console.log("[v0] Replicate 이미지 생성 완료 (폴링):", imageUrl)
-          return imageUrl
-        } else if (statusData.status === "failed") {
-          throw new Error(`이미지 생성 실패: ${statusData.error || "알 수 없는 오류"}`)
-        }
-
-        attempts++
-      }
-
-      throw new Error("이미지 생성 시간 초과")
-    } else {
-      throw new Error(`이미지 생성 실패: ${data.error || "알 수 없는 오류"}`)
-    }
+    const imageUrl = await runReplicateImage("black-forest-labs/flux-schnell", requestBody.input, REPLICATE_API_TOKEN)
+    console.log("[v0] Replicate 이미지 생성 완료:", imageUrl)
+    return imageUrl
   } catch (error) {
     console.error("[v0] Replicate 이미지 생성 실패:", error)
     throw error
@@ -3386,7 +3295,7 @@ export async function generateCustomPrompt(koreanDescription: string, apiKey?: s
 
 중요: 16:9 비율에 최적화된 프롬프트를 생성하세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -3433,7 +3342,7 @@ export async function extractKeywordsFromScript(script: string) {
   try {
     console.log("[v0] 대본에서 키워드 추출 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -3607,6 +3516,83 @@ export async function generateAIThumbnail(
     return imageUrl
   } catch (error) {
     console.error("[Longform] AI 썸네일 생성 실패:", error)
+    throw error
+  }
+}
+
+export async function generateIntroPrompt(
+  scriptText: string,
+  imageStyle: string,
+  openaiApiKey: string
+): Promise<string> {
+  if (!openaiApiKey) {
+    throw new Error("OpenAI API 키가 필요합니다.")
+  }
+
+  try {
+    // 그림체별 스타일 가이드
+    const styleGuides: Record<string, string> = {
+      "stickman-animation": "스틱맨 애니메이션 스타일, 간단하고 깔끔한 선으로 표현, 밝고 경쾌한 색상",
+      "realistic": "실사 스타일, 고품질 사진 같은 현실적인 이미지, 전문적인 느낌",
+      "realistic2": "실사 스타일 2, 더욱 세밀하고 정교한 현실적인 이미지",
+      "animation2": "애니메이션 스타일 2, 부드럽고 아름다운 애니메이션, 생동감 있는 색상",
+      "animation3": "유럽풍 그래픽 노블 스타일, 우아하고 세련된 그래픽, 고급스러운 느낌",
+    }
+
+    const styleGuide = styleGuides[imageStyle] || styleGuides["stickman-animation"]
+
+    const systemPrompt = `당신은 15초 인트로 영상을 만들기 위한 프롬프트 전문가입니다. 주어진 대본을 바탕으로 15초 분량의 인트로 영상을 만들 수 있는 상세한 프롬프트를 작성해주세요.
+
+요구사항:
+- 15초 영상에 최적화된 프롬프트
+- 대본의 핵심 내용을 시각적으로 표현
+- ${styleGuide}
+- 인트로 영상에 적합한 역동적이고 매력적인 장면
+- 시선을 끌 수 있는 강렬한 첫 인상
+- 16:9 비율에 최적화
+- 영상의 흐름과 리듬을 고려한 장면 구성
+
+프롬프트는 한국어로 작성하되, 이미지 생성에 필요한 구체적인 시각적 묘사를 포함해야 합니다.`
+
+    const userPrompt = `다음 대본을 기반으로 15초 인트로 영상 프롬프트를 생성해주세요:
+
+대본:
+${scriptText}
+
+위 대본의 핵심 내용을 담은 15초 인트로 영상 프롬프트를 작성해주세요.`
+
+    const response = await fetchOpenAiChat({
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${openaiApiKey}`,
+      },
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        temperature: 0.7,
+        max_tokens: 1000,
+      }),
+    })
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}))
+      throw new Error(`OpenAI API 오류: ${response.status} ${JSON.stringify(errorData)}`)
+    }
+
+    const data = await response.json()
+    const generatedPrompt = data.choices[0]?.message?.content?.trim()
+
+    if (!generatedPrompt) {
+      throw new Error("프롬프트 생성에 실패했습니다.")
+    }
+
+    return generatedPrompt
+  } catch (error) {
+    console.error("[인트로 생성기] 프롬프트 생성 실패:", error)
     throw error
   }
 }

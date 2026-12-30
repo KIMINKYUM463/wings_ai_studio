@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextResponse, type NextRequest } from "next/server"
 import { photoLabel } from "@/lib/travel-shorts/caption-marks"
 import type { TravelPhoto, TravelScene } from "@/lib/travel-shorts/types"
@@ -36,7 +37,7 @@ import {
 } from "@/lib/travel-shorts/may/script"
 import { PHOTO_PICK_PROMPT } from "@/lib/travel-shorts/photo-pick"
 import { LOCALIZE_PROMPT, getTravelLang, parseLocalized } from "@/lib/travel-shorts/langs"
-import { callGemini, type ChatMessage, type ChatPart } from "@/lib/travel-shorts/gemini"
+import { callGemini, openAiErrorText, type ChatMessage, type ChatPart } from "@/lib/travel-shorts/gemini"
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, type ClipShot } from "@/lib/travel-shorts/clip-shot"
@@ -200,7 +201,9 @@ async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number, 
   if (opts.pro && keys.gemini) {
     try {
       return await callGemini(keys.gemini, messages, maxTokens, "pro")
-    } catch {
+    } catch (e) {
+      // 모든 모델이 답이 없으면 또 기다려도 300초 제한에 걸려 통째로 끊김
+      if (isTimedOut(e) && !keys.openai) throw e
       // 아래 평소 경로로
     }
   }
@@ -209,18 +212,22 @@ async function callAi(keys: AiKeys, messages: ChatMessage[], maxTokens: number, 
       return await callOpenAi(keys.openai, messages, maxTokens)
     } catch (e) {
       if (!keys.gemini) throw e
+      console.warn("[travel-shorts] OpenAI 실패, Gemini 로:", e instanceof Error ? e.message : e)
     }
   }
   // Gemini 는 가끔 깨진 JSON 을 줘서 한 번 더 시도
   try {
     return await callGemini(keys.gemini!, messages, maxTokens)
-  } catch {
+  } catch (e) {
+    if (isTimedOut(e)) throw e
     return callGemini(keys.gemini!, messages, maxTokens)
   }
 }
 
+const isTimedOut = (e: unknown) => Boolean((e as { timedOut?: boolean })?.timedOut)
+
 async function callOpenAi(apiKey: string, messages: unknown[], maxTokens: number) {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -230,10 +237,14 @@ async function callOpenAi(apiKey: string, messages: unknown[], maxTokens: number
       response_format: { type: "json_object" },
       messages,
     }),
+    signal: AbortSignal.timeout(60_000),
+  }).catch((e: unknown) => {
+    if ((e as Error)?.name !== "TimeoutError") throw e
+    return new Response("timeout", { status: 504 })
   })
   if (!res.ok) {
     const errText = await res.text().catch(() => "")
-    throw Object.assign(new Error(`OpenAI 오류 (${res.status}): ${errText.slice(0, 200)}`), { status: 502 })
+    throw Object.assign(new Error(openAiErrorText(res.status, errText)), { status: 502 })
   }
   const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
   const content = json.choices?.[0]?.message?.content
@@ -736,6 +747,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "알 수 없는 요청입니다." }, { status: 400 })
   } catch (e) {
     const status = (e as { status?: number }).status ?? 500
+    console.error("[travel-shorts] 요청 실패:", e instanceof Error ? e.message : e)
+    if (e instanceof SyntaxError) return NextResponse.json({ error: "AI 답이 깨져서 왔어요. 다시 눌러 주세요." }, { status: 502 })
     return NextResponse.json({ error: e instanceof Error ? e.message : "요청 실패" }, { status })
   }
 }

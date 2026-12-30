@@ -1,5 +1,7 @@
 "use server"
 
+import { REALISTIC_IMAGE_MODEL, realisticImageInput } from "@/lib/replicate-image"
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { fetchGemini } from "@/lib/gemini-fetch"
 import Anthropic from "@anthropic-ai/sdk"
 
@@ -139,7 +141,7 @@ RENDERING_STYLE: hyperrealistic photorealistic rendering, 8K ultra-detailed, sha
       },
     ]
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -265,7 +267,7 @@ CHARACTER_ANCHOR: Korean warrior wearing dark blue traditional armor with gold t
       },
     ]
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -343,7 +345,7 @@ CHARACTER_DESCRIPTION: [인물에 대한 상세 설명 (인물이 없으면 "non
 인물 정보를 파악할 수 없으면 "CHARACTER_TYPE: none, CHARACTER_DESCRIPTION: none"로 응답하세요.`
 
       try {
-        const characterResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+        const characterResponse = await fetchOpenAiChat({
           method: "POST",
           headers: {
             Authorization: `Bearer ${openaiApiKey}`,
@@ -416,7 +418,7 @@ PERIOD: [시대적 배경을 영어로 표현]
 - 시대를 파악할 수 없으면 "PERIOD: unspecified period"로 응답하세요.`
 
       try {
-        const periodResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+        const periodResponse = await fetchOpenAiChat({
           method: "POST",
           headers: {
             Authorization: `Bearer ${openaiApiKey}`,
@@ -585,7 +587,7 @@ ${characterInfo.type === "foreign" ? "프롬프트에 'Western', 'Caucasian', 'E
 ${historyStyle === "realistic" || historyStyle === "realistic2" ? "\n⚠️ 실사화 스타일 특별 지시: 이미지에 자막, 캡션, 텍스트 오버레이, 배경 텍스트 등 어떤 형태의 텍스트도 절대 포함하지 마세요. 순수한 시각적 이미지만 생성하세요." : ""}
 프롬프트만 작성하고 설명은 추가하지 마세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -871,7 +873,7 @@ SETTING: ${historicalPeriod ? `${historicalPeriod} ` : ""}${category === "health
 ACTION: ${category === "health" ? "practicing wellness" : category === "wisdom" ? "contemplating" : "in action"}`
 
         try {
-          const extractionResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+          const extractionResponse = await fetchOpenAiChat({
             method: "POST",
             headers: {
               Authorization: `Bearer ${openaiApiKey}`,
@@ -1110,7 +1112,7 @@ ${historyStyle ? `역사 스타일: ${historyStyle}` : ""}
 
 프롬프트만 작성하고 설명은 추가하지 마세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -1176,7 +1178,7 @@ export async function generateCustomPrompt(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -1230,7 +1232,7 @@ export async function translatePromptToKorean(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -1348,7 +1350,7 @@ ${historicalContext ? `\n시대적 배경: ${historicalContext} (이 시대적 �
 
 ${koreanPrompt}`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -1541,7 +1543,7 @@ export async function generateImageWithReplicate(
   aspectRatio: "16:9" | "9:16" | "1:1" = "16:9",
   imageStyle?: string,
   sceneDescription?: string,
-  selectedModel?: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "black-forest-labs/flux-pro" | "google/imagen-4-fast"
+  selectedModel?: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "black-forest-labs/flux-pro" | "prunaai/z-image-turbo"
 ): Promise<string> {
   if (!replicateApiKey) {
     throw new Error("Replicate API 키가 필요합니다.")
@@ -1647,14 +1649,8 @@ export async function generateImageWithReplicate(
         num_inference_steps: 16,
         image_format: "png",
       }
-    } else if (model === "google/imagen-4-fast") {
-      // imagen-4-fast 모델용 입력 형식 (16:9 비율)
-      inputBody = {
-        prompt: finalPrompt,
-        aspect_ratio: "16:9",
-        num_inference_steps: 4,
-        output_format: "png",
-      }
+    } else if (model === REALISTIC_IMAGE_MODEL) {
+      inputBody = realisticImageInput(finalPrompt, "16:9")
     } else {
       // flux-pro/flux-schnell 모델용 입력 형식 (1360x768로 통일)
       // 실사화 스타일일 때는 negative prompt 추가
@@ -1895,7 +1891,7 @@ export async function generateTopicsFromCustomTopic(customTopic: string, apiKey:
 
 주제 목록:`
   
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -2063,7 +2059,7 @@ export async function generateTopics(
     const customTopicText = customTopic ? `\n직접 입력한 주제: ${customTopic}` : ""
     const finalPrompt = `다음 카테고리에 해당하는 다양한 스타일의 롱폼 비디오 주제 15개를 생성해주세요:\n\n카테고리 설명: ${categoryPrompt}${keywordsText}${customTopicText}\n\n요구사항:\n- 주제 15개를 반드시 생성해주세요\n- 다양한 스타일을 골고루 섞어서 생성하세요:\n  * 교훈형 (인생의 교훈, 깨달음) - 2-3개\n  * 호기심 유발형 (미스터리, 비밀, 숨겨진 이야기) - 2-3개\n  * 실용 팁형 (How-to, 꿀팁, 방법론) - 2-3개\n  * 스토리/인물형 (인물 중심, 사건 중심) - 2-3개\n  * 트렌드 분석형 (최신 이슈, 변화) - 1-2개\n  * 비교/대조형 (A vs B, 차이점) - 1-2개\n  * 과학/지식 설명형 (원리, 배경 지식) - 1-2개\n  * 감동/공감형 (인간적 이야기) - 1-2개\n- 교훈형에만 치우치지 말고 위 스타일들을 다양하게 섞어서 생성하세요\n- 각 주제는 한 줄로 간결하게 작성\n- 번호 형식: 1. 주제명\n- 사과 메시지나 설명 없이 주제만 작성\n\n주제 목록:`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2172,7 +2168,7 @@ export async function generateTrendingTopics(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3237,7 +3233,7 @@ ${scriptPlan}
 위 개요를 기반으로 유튜브 대본을 작성해주세요. 대본 분량은 핵심으로 작성하고, 대본 작성 후 "제작자 노트" 섹션을 별도로 만들어서 위 요구사항들을 어디에 어떻게 적용했는지 체크리스트로 보여줘.`
     }
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3401,7 +3397,7 @@ ${truncatedSentenceStart ? `끊어진 문장의 시작:\n"${truncatedSentenceSta
 5. 목표 글자수(약 ${partTargetChars}자)는 참고용이며, 목표보다 조금 넘어가도 상관없습니다. 완전한 문장으로 끝나는 것이 가장 중요합니다.
 6. 절대로 글자수를 맞추기 위해 문장을 중간에 끊지 마세요.`
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3480,7 +3476,7 @@ async function generateAndValidateScriptPart(
 - 절대로 글자수를 맞추기 위해 문장을 중간에 끊지 마세요. 반드시 완전한 문장으로 끝나야 합니다.
 - 이전 내용과 자연스럽게 연결되어야 합니다.`
     
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3868,16 +3864,17 @@ ${scriptDraft}
  */
 export async function improveScriptPlan(
   scriptPlan: string,
-  improvementRequest: string
+  improvementRequest: string,
+  apiKey?: string
 ): Promise<string> {
-  const GPT_API_KEY = process.env.GPT_API_KEY || process.env.OPENAI_API_KEY || process.env.CHATGPT_API_KEY
+  const GPT_API_KEY = apiKey || process.env.GPT_API_KEY || process.env.OPENAI_API_KEY || process.env.CHATGPT_API_KEY
 
   if (!GPT_API_KEY) {
     throw new Error("GPT API 키가 설정되지 않았습니다.")
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3932,7 +3929,7 @@ export async function analyzeScriptPlan(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -4215,7 +4212,7 @@ export async function generateYouTubeTitles(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -4282,7 +4279,7 @@ export async function generateThumbnailText(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -4397,7 +4394,7 @@ export async function generateYouTubeDescription(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -4626,7 +4623,7 @@ Korean hashtags: ${description.hashtags}
 Korean upload tags (comma-separated): ${description.uploadTags.join(", ")}`
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -4718,7 +4715,7 @@ export async function summarizeScriptForShorts(
     // gpt-4o-mini의 max_completion_tokens는 최대 16384이므로, 이를 초과하지 않도록 제한
     const finalMaxTokens = Math.min(16384, Math.max(maxTokens, 2000))
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -4811,7 +4808,7 @@ async function analyzeThumbnailStyle(
     const imageType = blob.type || 'image/jpeg'
     const mimeType = imageType.split('/')[1] || 'jpeg'
 
-    const analysisResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const analysisResponse = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -5885,7 +5882,7 @@ export async function generateHookingVideoPrompt(
             temperature: 0.7,
             topK: 40,
             topP: 0.95,
-            maxOutputTokens: 1024,
+            maxOutputTokens: 8192,
           },
         }),
       }
@@ -6026,7 +6023,7 @@ export async function extractTopicFromScript(script: string, apiKey?: string): P
   try {
     console.log("[v0] 대본에서 주제 추출 시작")
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -6476,7 +6473,7 @@ export async function analyzeBenchmarkScript(script: string, apiKey?: string): P
 ${script}`
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,

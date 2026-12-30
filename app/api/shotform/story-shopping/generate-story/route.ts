@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import type { StoryNarrationStyle } from "@/app/WingsAIStudioShotForm/story-shopping/story-types"
 import {
@@ -231,7 +232,7 @@ ${marketReferenceSummary}
 - 조회수가 높다는 이유만으로 문장, 장면 순서, 고유 표현을 복제하지 않는다.`
       : ""
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -342,7 +343,7 @@ JSON만 출력:
     const tooLong = narrationChars > targetCharacters * 1.2
     const tooShort = narrationChars < targetCharacters * 0.85
     if (tooLong || tooShort || directionCount >= Math.ceil(rawScenes.length / 2)) {
-      const repairResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const repairResponse = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${apiKey}`,

@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 
 /**
@@ -48,7 +49,7 @@ export async function POST(request: NextRequest) {
   "seoElements": ["SEO 요소1", "SEO 요소2", ...]
 }`
 
-      const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const openaiResponse = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
