@@ -432,10 +432,9 @@ export async function renderTemplatePreview(t: Template, d: TemplateData, captio
   const dir = path.dirname(out);
   await fs.mkdir(dir, { recursive: true });
   // 같은 미리보기를 동시에 두 번 요청해도 서로 파일을 지우거나 덜 만든 그림을 읽지 않게, 따로 만들고 다 되면 이름을 바꿈
-  const ext = path.extname(out);
-  const tmp = path.join(dir, `${path.basename(out, ext)}.${crypto.randomBytes(4).toString('hex')}`);
-  const assFile = `${tmp}.ass`;
-  const tmpOut = `${tmp}${ext}`;
+  // (이름을 템플릿 문자열로 이어 붙이면 Vercel 이 프로젝트 전체를 함수에 넣어 250MB 한도를 넘으므로 replace 로 만듦)
+  const tmpOut = out.replace(/\.[^.]+$/, (ext) => `.${crypto.randomBytes(4).toString('hex')}${ext}`);
+  const assFile = tmpOut.replace(/\.[^.]+$/, '.ass');
   // 포스터 인트로 템플릿은 첫 화면(큰 제목)을 미리보기로 보여준다
   const base = buildTemplateAss(t, d, [{ text: caption, start: 0, end: 5 }], 5);
   await fs.writeFile(assFile, extraLines.length ? `${base.replace(/\n*$/, '\n')}${extraLines.join('\n')}\n` : base, 'utf8');
