@@ -4,8 +4,8 @@ import { CLIP_MODELS, CLIP_WAYS, clipSecondsFor, clipWayOf, clipWon } from "../.
 import { freeMotions } from "../../lib/travel-shorts/scene-edit.ts"
 
 test("영상 방식: 만드는 초만큼 값을 원으로 보여 줌", () => {
-  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id, 5)), [0, 40, 110, 180, 360])
-  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id, 3)), [0, 20, 70, 110, 220])
+  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id, 5)), [0, 40, 70, 110, 180, 360])
+  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id, 3)), [0, 20, 40, 70, 110, 220])
   assert.equal(clipWon("save", 35), 250)
 })
 

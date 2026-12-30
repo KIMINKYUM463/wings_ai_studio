@@ -616,7 +616,7 @@ export function TravelPhotosStep({
           </div>
           <fieldset className="mt-4">
             <legend className="text-[14px] font-bold text-[#0e1016]">만드는 방식</legend>
-            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {CLIP_WAYS.map((w) => (
                 <label
                   key={w.id}
