@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { registerHooks } from "node:module"
-import { geminiQuotaMessage, geminiVoiceFailure, readGeminiVoiceError } from "../../lib/gemini-voice-error.ts"
+import { GeminiVoiceError, geminiQuotaMessage, geminiVoiceFailure, readGeminiVoiceError, retryMinuteLimit } from "../../lib/gemini-voice-error.ts"
 
 test("구글 한도 오류에서 하루 한도와 분당 한도를 구분함", () => {
   const quota = (quotaId: string) => ({ message: "You exceeded your current quota", details: [{ violations: [{ quotaId }] }] })
@@ -99,4 +99,64 @@ test("여행 숏폼: 하루 한도면 기다리지 않고 바로 안내함", asy
   assert.ok(calls.length <= 3, "장면마다 한 번 넘게 요청하지 않음")
   answer = () => ok
   assert.equal((await buildTravelAudio(variant, voice)).durationSec, 12)
+})
+
+const minuteLimit = (retrySec: number) => ({ status: 429, body: { error: "음성 요청이 잠깐 몰렸어요.", status: 429, daily: false, limit: 10, retrySec } })
+
+test("분당 한도: 구글이 알려 준 시간만큼 기다렸다 다시 하고, 세 번 넘게는 안 기다림", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] })
+  const settle = async (p: Promise<unknown>) => {
+    let end = false
+    p.then(() => (end = true), () => (end = true))
+    const from = Date.now()
+    for (let i = 0; i < 1000 && !end; i += 1) {
+      await new Promise((r) => setImmediate(r))
+      if (!end) t.mock.timers.tick(1000)
+    }
+    return (Date.now() - from) / 1000
+  }
+  const limit = () => new GeminiVoiceError("한도", { status: 429, daily: false, retrySec: 40 })
+  let n = 0
+  const good = retryMinuteLimit(async () => { if (n++ < 1) throw limit(); return "됨" })
+  const waited = await settle(good)
+  assert.equal(await good, "됨")
+  assert.ok(waited >= 41 && waited <= 43, `${waited}초`)
+
+  n = 0
+  const never = retryMinuteLimit(async () => { n += 1; throw limit() })
+  await settle(never)
+  await assert.rejects(never, /한도/)
+  assert.equal(n, 4)
+
+  for (const failure of [{ status: 429, daily: true }, { status: 400, daily: false }]) {
+    n = 0
+    const now = retryMinuteLimit(async () => { n += 1; throw new GeminiVoiceError("바로", failure) })
+    assert.equal(await settle(now), 0)
+    await assert.rejects(now, /바로/)
+    assert.equal(n, 1)
+  }
+
+  n = 0
+  const stopped = retryMinuteLimit(async () => { n += 1; throw limit() }, () => false)
+  await settle(stopped)
+  await assert.rejects(stopped, /한도/)
+  assert.equal(n, 1)
+
+  // 여행 숏폼: 1분에 10번만 받아 주는 구글을 흉내 내 장면 24개를 끝까지 만듦
+  const { buildTravelAudio } = await import("../../lib/travel-shorts/audio.ts")
+  const accepted: number[] = []
+  answer = () => {
+    const now = Date.now()
+    const recent = accepted.filter((at) => now - at < 60_000)
+    if (recent.length >= 10) return minuteLimit(Math.ceil((recent[0]! + 60_000 - now) / 1000))
+    accepted.push(now)
+    return ok
+  }
+  const many = { ...(variant as object), scenes: Array.from({ length: 24 }, (_, i) => ({ photoId: `p${i}`, line: `${i}번 장면이에요`, motion: "push-in" })) } as never
+  const labels: string[] = []
+  const built = buildTravelAudio(many, voice, (label) => labels.push(label))
+  await settle(built)
+  assert.equal((await built).durationSec, 72)
+  assert.ok(labels.some((l) => /1분 한도 때문에 \d+초 기다리는 중/.test(l)))
+  answer = () => ok
 })

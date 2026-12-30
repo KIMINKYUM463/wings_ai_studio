@@ -75,6 +75,29 @@ export class GeminiVoiceError extends Error {
   }
 }
 
+const MAX_LIMIT_WAITS = 3
+
+/**
+ * 분당 한도에 걸리면 구글이 알려 준 시간만큼 기다렸다가 다시 요청함 (한 문장에 세 번까지).
+ * 하루 한도와 다른 오류는 기다려도 안 풀리므로 바로 던짐.
+ * @param onWait 기다리는 동안 1초쯤마다 남은 초를 받음. false 를 돌려주면 그만 기다리고 오류를 던짐
+ */
+export async function retryMinuteLimit<T>(run: () => Promise<T>, onWait?: (leftSec: number) => boolean | void): Promise<T> {
+  for (let waits = 0; ; waits += 1) {
+    try {
+      return await run()
+    } catch (e) {
+      if (!(e instanceof GeminiVoiceError) || !e.quota || e.daily || waits === MAX_LIMIT_WAITS) throw e
+      // 예전 서버는 시간을 안 알려 줌. 분당 한도라 60초면 풀림
+      const until = Date.now() + (Math.min(e.failure.retrySec ?? 30, 60) + 1) * 1000
+      for (let left = until - Date.now(); left > 0; left = until - Date.now()) {
+        if (onWait?.(Math.ceil(left / 1000)) === false) throw e
+        await new Promise((r) => setTimeout(r, Math.min(1000, left)))
+      }
+    }
+  }
+}
+
 /** 이미 만든 장면을 건너뛰는 화면에서, 한도 안내에 그 말을 덧붙임 */
 export function resumableQuotaError(e: unknown): unknown {
   return e instanceof GeminiVoiceError && e.quota ? new GeminiVoiceError(geminiQuotaMessage(e.failure, true), e.failure) : e

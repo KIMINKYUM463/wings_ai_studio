@@ -1,7 +1,7 @@
 /** 장면별 TTS → 하나의 WAV + 장면 시간표 (브라우저 전용) */
 
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
-import { GeminiVoiceError } from "@/lib/gemini-voice-error"
+import { GeminiVoiceError, retryMinuteLimit } from "@/lib/gemini-voice-error"
 import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
 import { travelBgmSrc, travelBgmVolume } from "@/lib/travel-shorts/bgm"
 import { captionStarts, speechText } from "@/lib/travel-shorts/caption-sync"
@@ -108,16 +108,18 @@ const RETRY_WAIT_MS = 15_000
 /** 자막이 말보다 아주 조금 먼저 떠야 같이 나오는 것으로 느껴짐 */
 const CAPTION_LEAD_SEC = 0.04
 
-/** 기다리면 풀릴 수 있는 한도인지. 하루 한도는 기다려도 안 풀림 */
+/** 제미나이 말고 다른 음성 서비스의 한도 오류. 제미나이는 retryMinuteLimit 이 맡음 */
 const worthWaiting = (e: unknown) =>
-  e instanceof GeminiVoiceError ? e.quota && !e.daily : e instanceof Error && /429|RESOURCE_EXHAUSTED/.test(e.message)
+  !(e instanceof GeminiVoiceError) && e instanceof Error && /429|RESOURCE_EXHAUSTED/.test(e.message)
 
-/** 글 한 덩이를 읽힘. 분당 한도(429)에 걸리면 기다렸다 두 번까지 다시 */
-async function speak(text: string, voice: TravelVoiceSettings): Promise<AudioBuffer> {
+type OnWait = (leftSec: number) => boolean | void
+
+/** 글 한 덩이를 읽힘. 분당 한도(429)에 걸리면 기다렸다 다시 */
+async function speak(text: string, voice: TravelVoiceSettings, onWait?: OnWait): Promise<AudioBuffer> {
   let url = ""
   for (let tries = 0; !url; tries += 1) {
     try {
-      url = await synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed })
+      url = await retryMinuteLimit(() => synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed }), onWait)
     } catch (e) {
       if (tries === 2 || !worthWaiting(e)) throw e
       await new Promise((r) => setTimeout(r, RETRY_WAIT_MS))
@@ -131,9 +133,9 @@ async function speak(text: string, voice: TravelVoiceSettings): Promise<AudioBuf
 }
 
 /** 장면 하나를 읽고, 자막 조각마다 말이 시작되는 시각을 잼. 앞뒤 무음과 긴 쉼은 자름 */
-async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings): Promise<{ url: string; cues: CaptionCue[] }> {
+async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings, onWait?: OnWait): Promise<{ url: string; cues: CaptionCue[] }> {
   const chunks = splitCaption(scene.line)
-  const raw = await speak(speechText(chunks), voice)
+  const raw = await speak(speechText(chunks), voice, onWait)
   const starts = captionStarts(raw.getChannelData(0), raw.sampleRate, chunks)
   let buf: AudioBuffer
   let at: number[]
@@ -144,7 +146,7 @@ async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings): Promi
   } else {
     // 쉼표에서 안 쉬는 목소리: 조각마다 따로 읽혀 이어 붙이면 시각을 확실히 알 수 있음
     const parts: AudioBuffer[] = []
-    for (const c of chunks) parts.push(trimAudioBuffer(await speak(c, voice)))
+    for (const c of chunks) parts.push(trimAudioBuffer(await speak(c, voice, onWait)))
     buf = new AudioBuffer({ length: parts.reduce((n, p) => n + p.length, 0), numberOfChannels: 1, sampleRate: raw.sampleRate })
     at = []
     let n = 0
@@ -174,17 +176,22 @@ export async function buildTravelAudio(
   const cues: CaptionCue[][] = []
   const reading = new Set<number>()
   const done = new Set<number>()
-  const report = () =>
-    onStatus?.(`장면 ${done.size}/${scenes.length} 완성`, { reading: [...reading].sort((a, b) => a - b), done: [...done] })
+  const report = (wait = "") =>
+    onStatus?.(`장면 ${done.size}/${scenes.length} 완성${wait}`, { reading: [...reading].sort((a, b) => a - b), done: [...done] })
   let next = 0
   let failed = false
+  // 다른 장면이 이미 실패했으면 끝까지 기다리지 않고 바로 그만둠
+  const onWait = (sec: number) => {
+    if (!failed) report(` · 1분 한도 때문에 ${sec}초 기다리는 중`)
+    return !failed
+  }
   const worker = async () => {
     while (next < scenes.length && !failed) {
       const i = next++
       reading.add(i)
       report()
       try {
-        const made = await sceneVoice(scenes[i]!, voice)
+        const made = await sceneVoice(scenes[i]!, voice, onWait)
         urls[i] = made.url
         cues[i] = made.cues
       } catch (e) {

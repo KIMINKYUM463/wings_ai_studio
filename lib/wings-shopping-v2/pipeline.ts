@@ -31,7 +31,7 @@ async function withCustomStructure(o: SsulScriptOptions): Promise<SsulScriptOpti
 import { canonicalUrl, ensureSearchQueries, sameVideo, searchVideos } from './search/search';
 import { resolveThumbnail, saveThumbnail } from './search/thumbnails';
 import { defaultVoice, listVoices, synthesize as tts, voiceStyle } from './tts';
-import { GeminiVoiceError, resumableQuotaError } from '../gemini-voice-error';
+import { GeminiVoiceError, resumableQuotaError, retryMinuteLimit } from '../gemini-voice-error';
 
 import {
   PAD,
@@ -521,11 +521,18 @@ export function runTts(id: string, extraKeys?: ExtraTtsKeys) {
       const hash = ttsHash(b.text, voiceId, speed);
       const out = `tts/${b.id}.mp3`;
       if (b.tts?.textHash === hash && (await exists(rel(id, b.tts.file)))) continue;
-      // 하루 한도는 기다려도 안 풀리므로 더 요청하지 않고, 예전 목소리만 비운다
-      if (quota?.daily) { await dropStaleTts(id, b.id); continue; }
-      await progress(`음성 생성 중... (${i + 1}/${beats.length})`, i / beats.length);
+      // 하루 한도거나 기다려도 안 풀린 한도면 더 요청하지 않고, 예전 목소리만 비운다
+      if (quota) { await dropStaleTts(id, b.id); continue; }
       try {
-        const r = await tts(b.text, voiceId, speed, { prev: beats[i - 1]?.text, next: beats[i + 1]?.text, style: voiceStyle(p.mode), lang: p.lang }, rel(id, out));
+        const r = await retryMinuteLimit(async () => {
+          await progress(`음성 생성 중... (${i + 1}/${beats.length})`, i / beats.length);
+          try {
+            return await tts(b.text, voiceId, speed, { prev: beats[i - 1]?.text, next: beats[i + 1]?.text, style: voiceStyle(p.mode), lang: p.lang }, rel(id, out));
+          } catch (e) {
+            if (e instanceof GeminiVoiceError && e.quota && !e.daily) await progress(`Gemini 1분 한도가 풀리길 기다리는 중... (${i + 1}/${beats.length}) 자동으로 이어서 만들어요`, i / beats.length);
+            throw e;
+          }
+        });
         await updateProject(id, (x) => {
           const t = x.script?.beats.find((y) => y.id === b.id);
           if (t && t.text === b.text) t.tts = { file: out, duration: r.duration, alignment: r.alignment, textHash: hash };
