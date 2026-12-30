@@ -51,7 +51,7 @@ import {
 } from "./travel-ui";
 import { TravelClipReview } from "./TravelClipReview";
 import { TravelRedrawPanel } from "./TravelRedrawPanel";
-import { clipSecondsById, redoQuality, type TravelClips } from "./use-travel-clips";
+import { type TravelClips } from "./use-travel-clips";
 import type { TravelRedraw } from "./use-travel-redraw";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
@@ -252,10 +252,7 @@ export function TravelPhotosStep({
   const picked = photos.filter((p) => chosen.includes(p.id) && !p.video && !clips.working.includes(p.id));
 
   const way = clipWayOf(project);
-  const clipSecs = clipSecondsById(project);
-  const pickedSec = picked.reduce((sum, p) => sum + clipSecs.get(p.id)!, 0);
   const redoing = photos.filter((p) => isAiClip(p) && p.review?.redo);
-  const redoWon = redoing.reduce((sum, p) => sum + clipWon(redoQuality(way, p), clipSecs.get(p.id)!), 0);
   const [freeNote, setFreeNote] = useState("");
 
   const makePicked = () => {
@@ -613,7 +610,7 @@ export function TravelPhotosStep({
               {picked.length
                 ? way === "free"
                   ? `고른 ${picked.length}장에 무료 효과 넣기`
-                  : `고른 ${picked.length}장 영상으로 만들기 (약 ${clipWon(way, pickedSec).toLocaleString()}원)`
+                  : `고른 ${picked.length}장 영상으로 만들기`
                 : making
                   ? `${making}장 만드는 중`
                   : "영상으로 만들 사진을 고르세요"}
@@ -671,7 +668,6 @@ export function TravelPhotosStep({
           <TravelClipReview
             photos={photos}
             busy={making > 0}
-            won={redoWon}
             open={reviewing}
             onOpen={setReviewing}
             onReview={(id, review) => update((p) => patchTravelPhoto(p, id, { review }))}

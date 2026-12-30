@@ -36,7 +36,6 @@ function ClipThumb({ video }: { video: Blob }) {
 export function TravelClipReview({
   photos,
   busy,
-  won,
   open,
   onOpen,
   onReview,
@@ -46,8 +45,6 @@ export function TravelClipReview({
   /** 장면에 쓰인 사진 (순서대로) */
   photos: TravelPhoto[];
   busy: boolean;
-  /** 「다시 만들기」로 고른 영상을 다시 만드는 값(원) */
-  won: number;
   open: boolean;
   onOpen: (open: boolean) => void;
   onReview: (photoId: string, review: Review) => void;
@@ -139,7 +136,7 @@ export function TravelClipReview({
           </ul>
           <Button type="button" disabled={busy || !redoCount} onClick={onRedo} className={`${btnInk} mt-4`}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            {redoCount ? `고른 영상 ${redoCount}개 다시 만들기 (약 ${won.toLocaleString()}원)` : "다시 만들 영상을 고르세요"}
+            {redoCount ? `고른 영상 ${redoCount}개 다시 만들기` : "다시 만들 영상을 고르세요"}
           </Button>
         </>
       ) : null}
