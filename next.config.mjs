@@ -11,9 +11,11 @@ const V2_UNAVAILABLE = Boolean(process.env.VERCEL) && !V2_ENGINE_URL
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // 서버 코드에서 클라우드 PC 를 바로 부를 때 쓰는 주소 (내 PC 에서는 빈 값)
+  env: { WINGS_V2_ENGINE: V2_ENGINE_URL },
   serverExternalPackages: ["ffmpeg-static", "ffprobe-static", "@google/genai"],
   experimental: {
-    serverComponentsExternalPackages: ["ffmpeg-static", "ffprobe-static", "@google/genai", "@napi-rs/canvas"],
+    serverComponentsExternalPackages: ["ffmpeg-static", "ffprobe-static", "@google/genai", "@napi-rs/canvas", "playwright"],
     serverActions: {
       bodySizeLimit: "50mb",
     },

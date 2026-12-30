@@ -1,3 +1,4 @@
+import { isSabangHost } from "@/lib/sabang/host"
 /** 클라이언트·서버 공용 — 재가공 URL 타입·감지 (Node/sharp 의존 없음) */
 
 export type MvpReprocessPlatform = "youtube" | "tiktok"
@@ -45,7 +46,8 @@ export function reprocessVideoPlayUrl(videoUrl: string): string {
       host.includes("googlevideo.com") ||
       host.includes("tiktokcdn") ||
       host.includes("tiktokv.com") ||
-      host.includes("muscdn.com")
+      host.includes("muscdn.com") ||
+      isSabangHost(host)
     ) {
       return `/api/proxy-video?url=${encodeURIComponent(url)}`
     }

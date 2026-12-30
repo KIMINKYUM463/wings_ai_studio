@@ -16,7 +16,7 @@ import {
   segmentScaleCropFilter,
   segmentScalePadFilter,
 } from "@/lib/shotform-edit-segment-clamp"
-import { fetchUpstreamVideo } from "@/lib/video-upstream-fetch"
+import { openVideo } from "@/lib/open-video"
 
 function ffmpegBin(): string {
   return resolveFfmpegPath()
@@ -39,7 +39,7 @@ function assertMp4Buffer(buf: Buffer, label: string): void {
 }
 
 export async function downloadSourceVideo(sourceUrl: string, destPath: string): Promise<void> {
-  const res = await fetchUpstreamVideo(sourceUrl)
+  const res = await openVideo(sourceUrl)
   const buf = Buffer.from(await res.arrayBuffer())
   assertMp4Buffer(buf, "원본 영상")
   await fs.writeFile(destPath, buf)

@@ -3,6 +3,7 @@ import { normalizeYoutubeUrl } from '../media/ytdlp';
 import { tikhubApiKey } from '../tikhub-key';
 import { youtubeApiKey } from '../youtube-key';
 import { searchTikhub } from './tikhub';
+import { sabangOn } from '@/lib/sabang';
 import { cachedSearch } from './result-cache';
 
 export const sameVideo = (a: string, b: string) => canonicalUrl(a) === canonicalUrl(b);
@@ -174,7 +175,7 @@ export async function searchVideos(
   limit = 4,
 ): Promise<SearchResult[]> {
   const ytKey = youtubeApiKey();
-  const tikhub = !!tikhubApiKey();
+  const tikhub = !!tikhubApiKey() || sabangOn();
   const hasWeb = Boolean(process.env.SERPER_API_KEY || process.env.PERPLEXITY_API_KEY);
 
   if (!ytKey) {

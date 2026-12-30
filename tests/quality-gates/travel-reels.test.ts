@@ -1,18 +1,16 @@
-// maystudio 8cb9f02 tests/reels.test.ts 를 node:test 로 옮김 (+ 단계·TikHub 변환·숙소 집계)
+// maystudio 8cb9f02 tests/reels.test.ts 를 node:test 로 옮김 (+ 단계·숙소 집계)
 import test from "node:test"
 import assert from "node:assert/strict"
 import {
   computeHot,
   emptyReelStore,
   hotTier,
-  mediaFromTikhub,
   mergeMedia,
   parseAccounts,
   pruneReels,
   reelCode,
   stayMatcher,
   staysFromMapRows,
-  tikhubItems,
 } from "../../lib/travel-shorts/reels.ts"
 
 const H = 3_600_000
@@ -83,16 +81,6 @@ test("캡션에 지도 숙소 이름이 있으면 그 숙소로 잇는다", () =
   const stayOf = stayMatcher(["서해금빛열차 온돌 기차여행", "이제"])
   assert.equal(stayOf("요즘 서해금빛열차 온돌기차여행 진짜 좋아요"), "서해금빛열차 온돌 기차여행")
   assert.equal(stayOf("이제 겨울이에요"), "") // 4자 미만 이름은 잇지 않는다
-})
-
-test("TikHub 인스타 릴스 응답을 같은 모양으로 바꾼다", () => {
-  const res = { code: 200, data: { items: [{ media: { pk: "1", code: "AbC", taken_at: T0 / 1000, play_count: 1234, like_count: 5, comment_count: 6, caption: { text: "숙소 " } } }, { media: {} }] } }
-  const items = tikhubItems(res).map(mediaFromTikhub).filter(Boolean)
-  assert.equal(items.length, 1)
-  const store = emptyReelStore()
-  assert.equal(mergeMedia(store, "a", items as never, T0 + H), 1)
-  assert.deepEqual(store.reels["1"].snaps[0], [T0 + H, 1234, 5, 6])
-  assert.equal(store.reels["1"].code, "AbC")
 })
 
 test("지도 줄을 extract-stay-map.py 처럼 숙소 랭킹으로 묶는다", () => {

@@ -2,12 +2,13 @@ import type { SearchResult } from '../types';
 import { bestBitRates } from './bit-rate';
 import { tikhubApiKey } from '../tikhub-key';
 import { cachedSearch } from './result-cache';
+import { SABANG_ONLY, sabangOn, sabangReason, searchApiFetch } from '@/lib/sabang';
+import { freeLinkVideo } from '@/lib/free-link-video';
 
 /**
  * TikHub (https://api.tikhub.io) — 더우인·샤오홍슈·TikTok 검색과 원본 영상 주소.
  * 응답 구조가 엔드포인트·버전마다 달라서, 응답 전체를 훑어 aweme(더우인/TikTok)·note(샤오홍슈) 객체를 찾는다.
  */
-const BASE = 'https://api.tikhub.io';
 const PER_PLATFORM_QUERIES = 2; // 검색어 수 × 플랫폼 = 요청 수(=비용)
 
 type Obj = Record<string, unknown>;
@@ -167,7 +168,7 @@ export function parseContentId(url: string): { platform: 'douyin' | 'tiktok' | '
 }
 
 function key(): string | undefined {
-  return tikhubApiKey() || undefined;
+  return tikhubApiKey() || (sabangOn() ? SABANG_ONLY : undefined);
 }
 
 export class TikhubError extends Error {
@@ -179,18 +180,21 @@ export class TikhubError extends Error {
 const LABEL = { douyin: '더우인', xiaohongshu: '샤오홍슈', tiktok: 'TikTok' } as const;
 
 function warningFor(platform: keyof typeof LABEL, e: unknown): string {
-  return `${LABEL[platform]}: TikHub ${tikhubReason(e)}`;
+  // 사방의 안내문에는 플랫폼 이름이 이미 들어 있다
+  const sabang = e instanceof TikhubError ? sabangReason(e.status, e.message) : undefined;
+  return sabang ?? `${LABEL[platform]}: TikHub ${tikhubReason(e)}`;
 }
 
 /** TikHub 오류를 사용자에게 보여 줄 한국어 이유로 바꾼다 */
 export function tikhubReason(e: unknown): string {
   const status = e instanceof TikhubError ? e.status : e instanceof OutOfTime ? 400 : 0;
   const detail = e instanceof Error ? e.message : '';
-  return status === 402 ? '잔액이 부족합니다 (유료 충전 필요)'
+  return sabangReason(status, detail)
+    ?? (status === 402 ? '잔액이 부족합니다 (유료 충전 필요)'
     : /expired|过期|만료/i.test(detail) ? 'API 키가 만료되었습니다. TikHub에서 새 키를 발급받아 설정에 다시 저장하세요'
     : status === 401 || status === 403 ? 'API 키를 거부했습니다. 설정의 TikHub 키를 다시 확인하고 저장한 뒤 다시 검색하세요'
     : status === 400 ? `서버가 지금 응답하지 않습니다(400). 여러 번 다시 시도했지만 실패했습니다. 실패한 요청은 요금이 없습니다. 해결: ① 5~10분 뒤 「다시 찾기」를 누르면 실패한 것만 무료로 다시 찾습니다 ② 급하면 지금 나온 YouTube·TikTok 영상으로 진행하세요 ③ 계속 실패하면 검색어를 더 짧은 중국어로 바꿔 보세요`
-    : `요청 실패 (${status || (e instanceof Error ? e.message.slice(0, 60) : '알 수 없음')})`;
+    : `요청 실패 (${status || (e instanceof Error ? e.message.slice(0, 60) : '알 수 없음')})`);
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -272,12 +276,7 @@ async function searchDouyinOnce(keyword: string, deadline: number): Promise<Sear
 
 /** 요청 1번. 재시도는 callFree400(400 전용, 무료)만 한다. */
 async function call(pathAndQuery: string, init?: { body: unknown }): Promise<unknown> {
-  const res = await fetch(`${BASE}${pathAndQuery}`, {
-    method: init ? 'POST' : 'GET',
-    headers: { Authorization: `Bearer ${key()}`, 'content-type': 'application/json' },
-    body: init ? JSON.stringify(init.body) : undefined,
-    signal: AbortSignal.timeout(45_000),
-  });
+  const res = await searchApiFetch(pathAndQuery, key(), init?.body);
   if (!res.ok) throw new TikhubError(res.status, (await res.text().catch(() => '')).slice(0, 300));
   return res.json();
 }
@@ -395,10 +394,13 @@ export async function searchTikhub(q: CnQueries, onWarn?: (message: string) => v
   });
 }
 
-/** 더우인·TikTok·샤오홍슈 URL → 내려받을 수 있는 원본 mp4 주소 (+ CDN이 요구하는 Referer) */
-export async function resolveDirectVideoUrl(url: string): Promise<{ url: string; urls?: string[]; referer: string } | null> {
+/** 더우인·TikTok·샤오홍슈 URL → 내려받을 수 있는 원본 mp4 주소 (+ CDN이 요구하는 Referer). 공개 페이지(무료)를 먼저 본다 */
+export async function resolveDirectVideoUrl(url: string, skipFree = false): Promise<{ url: string; urls?: string[]; referer: string } | null> {
   const c = parseContentId(url);
-  if (!c || !key()) return null;
+  if (!c) return null;
+  const free = skipFree ? null : await freeLinkVideo(url);
+  if (free) return { url: free.urls[0]!, urls: free.urls, referer: free.referer };
+  if (!key()) return null;
   // 400(무료 실패)만 다시 시도하고 예비 창구로 넘어간다. 키·잔액 오류는 다시 요청하지 않는다
   const deadline = Date.now() + LINK_BUDGET_MS;
   if (c.platform === 'douyin') {
@@ -438,12 +440,15 @@ async function fetchXhsNote(url: string, noteId: string, deadline: number): Prom
 const LINK_BUDGET_MS = 20_000;
 
 /**
- * 직접 넣은 더우인·샤오홍슈 링크의 정보 (제목·표지·재생 주소). 요청 1번(유료)으로 다 받아
+ * 직접 넣은 더우인·샤오홍슈 링크의 정보 (제목·표지·재생 주소). 공개 페이지(무료)를 먼저 보고, 안 되면 요청 1번(유료)으로 다 받아
  * 재생 주소를 저장해 두므로, 나중에 내려받을 때 다시 부르지 않는다. 실패하면 null (링크는 그래도 담는다)
  */
 export async function fetchLinkInfo(url: string): Promise<{ title?: string; author?: string; cover?: string; directUrl?: string } | null> {
   const c = parseContentId(url);
-  if (!c || c.platform === 'tiktok' || !key()) return null;
+  if (!c || c.platform === 'tiktok') return null;
+  const free = await freeLinkVideo(url);
+  if (free) return { title: free.title, author: free.author, cover: free.cover, directUrl: free.urls[0] };
+  if (!key()) return null;
   const deadline = Date.now() + LINK_BUDGET_MS;
   try {
     if (c.platform === 'douyin') {

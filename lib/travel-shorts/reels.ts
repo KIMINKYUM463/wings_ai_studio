@@ -1,5 +1,5 @@
 // maystudio 8cb9f02 src/lib/reels.ts 에서 가져옴
-// (+ public/travel-map.html 의 인기/추이대기 단계, scripts/extract-stay-map.py 의 숙소 집계, TikHub 응답 변환은 여기서 추가)
+// (+ public/travel-map.html 의 인기/추이대기 단계, scripts/extract-stay-map.py 의 숙소 집계 는 여기서 추가)
 /**
  * 릴스 스냅샷과 "오늘 터진 릴스" 계산. 순수 함수만 — 수집기(reel-collector.ts)가 채우고, 화면은 computeHot() 결과를 읽는다.
  * node:test 가 직접 불러오므로 `@/` import 를 쓰지 말 것.
@@ -32,7 +32,7 @@ export type ReelStore = {
 
 export const emptyReelStore = (): ReelStore => ({ reels: {}, runs: 0 });
 
-/** One media object from Business Discovery (TikHub 응답도 mediaFromTikhub 로 이 모양으로 바꾼다). */
+/** One media object from Business Discovery. */
 export type DiscoveredMedia = {
   id: string;
   caption?: string;
@@ -195,39 +195,6 @@ export function stayMatcher(names: string[]): (caption: string) => string {
     const text = squash(caption);
     return keys.find(([key]) => text.includes(key))?.[1] ?? "";
   };
-}
-
-/** Instagram private API 모양(TikHub /api/v1/instagram/v2/fetch_user_reels 의 data.items[])을 Business Discovery 모양으로. */
-export function mediaFromTikhub(raw: unknown): DiscoveredMedia | null {
-  const it = (raw && typeof raw === "object" && "media" in raw ? (raw as { media: unknown }).media : raw) as Record<string, any> | null;
-  if (!it || typeof it !== "object") return null;
-  const code = typeof it.code === "string" ? it.code : "";
-  const id = String(it.pk ?? it.id ?? code);
-  const views = [it.play_count, it.ig_play_count, it.view_count, it.video_view_count].find((n) => typeof n === "number");
-  const takenAt = typeof it.taken_at === "number" ? it.taken_at * 1000 : Date.parse(String(it.taken_at ?? ""));
-  if (!code || !id || !Number.isFinite(takenAt)) return null;
-  const caption = typeof it.caption === "string" ? it.caption : it.caption?.text;
-  return {
-    id,
-    caption: typeof caption === "string" ? caption : "",
-    permalink: `https://www.instagram.com/reel/${code}/`,
-    timestamp: new Date(takenAt).toISOString(),
-    media_product_type: "REELS",
-    like_count: typeof it.like_count === "number" ? it.like_count : undefined,
-    comments_count: typeof it.comment_count === "number" ? it.comment_count : undefined,
-    view_count: views,
-    thumbnail_url: it.image_versions2?.candidates?.[0]?.url ?? it.thumbnail_url ?? undefined,
-  };
-}
-
-/** TikHub 응답에서 items 배열을 찾는다 (data.items / data.data.items / items). */
-export function tikhubItems(res: unknown): unknown[] {
-  let cur: any = res;
-  for (let i = 0; i < 3 && cur && typeof cur === "object"; i++) {
-    if (Array.isArray(cur.items)) return cur.items;
-    cur = cur.data;
-  }
-  return [];
 }
 
 /** 숙소여행지도의 숙소 한 줄 (public/travel-map.html `let DATA = [...]` 의 원소, 필요한 칸만). */

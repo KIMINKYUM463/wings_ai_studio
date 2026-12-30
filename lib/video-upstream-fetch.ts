@@ -1,5 +1,7 @@
 /** xhscdn·douyin 등 CDN 영상 upstream fetch (proxy-video와 동일 로직) */
 
+import { isSabangHost } from "./sabang/host.ts"
+
 const ALLOWED_HOST_SUFFIXES = [
   ".douyinvod.com",
   ".ixigua.com",
@@ -23,7 +25,22 @@ const ALLOWED_HOST_SUFFIXES = [
 ]
 
 export function isAllowedVideoHost(hostname: string): boolean {
-  return ALLOWED_HOST_SUFFIXES.some((s) => hostname.endsWith(s))
+  return ALLOWED_HOST_SUFFIXES.some((s) => hostname.endsWith(s)) || isSabangHost(hostname)
+}
+
+const OWN_HOSTS = ["wingsaistudio.com", "www.wingsaistudio.com", process.env.VERCEL_URL]
+
+/** 윙스 서버가 받아 둔 유튜브 영상 (/api/wings-shopping-v2/youtube) */
+function isOwnYoutubeFile(u: URL): boolean {
+  if (!/^\/api\/wings-shopping-v2\/youtube\/[0-9a-f]{32}\.mp4$/.test(u.pathname)) return false
+  return u.protocol === "https:" ? OWN_HOSTS.includes(u.host) : !process.env.VERCEL && u.hostname === "localhost"
+}
+
+/** 프록시로 열어도 되는 주소인지. 안 되면 까닭을 돌려준다 */
+export function videoTargetError(target: URL): string | null {
+  if (isOwnYoutubeFile(target)) return null
+  if (target.protocol !== "https:") return "https URL만 허용합니다."
+  return isAllowedVideoHost(target.hostname) ? null : `허용되지 않은 영상 호스트: ${target.hostname}`
 }
 
 export function upstreamReferer(hostname: string): string {
@@ -63,12 +80,8 @@ export async function fetchUpstreamVideo(
   } catch {
     throw new Error("잘못된 영상 URL입니다.")
   }
-  if (target.protocol !== "https:") {
-    throw new Error("https URL만 허용합니다.")
-  }
-  if (!isAllowedVideoHost(target.hostname)) {
-    throw new Error(`허용되지 않은 영상 호스트: ${target.hostname}`)
-  }
+  const denied = videoTargetError(target)
+  if (denied) throw new Error(denied)
 
   const hostname = target.hostname
   const referer = upstreamReferer(hostname)

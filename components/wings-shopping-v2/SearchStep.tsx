@@ -1,6 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import { readCopiedLinks } from '@/lib/copied-links';
 import { xhsSearchUrl } from '@/lib/wings-shopping-v2/search/links';
 import type { Project } from '@/lib/wings-shopping-v2/types';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
@@ -28,15 +29,20 @@ function platformOf(url: string): string {
 export default function SearchStep({ project, setProject, refresh, goNext }: StepProps) {
   const [tab, setTab] = useState<(typeof TABS)[number]>('all');
   const [linkOpen, setLinkOpen] = useState(false);
-  const [guideOpen, setGuideOpen] = useState(false);
+  const [guide, setGuide] = useState<'douyin' | 'xiaohongshu' | null>(null);
   const [linkText, setLinkText] = useState('');
+  const linkBox = useRef<HTMLTextAreaElement>(null);
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkNote, setLinkNote] = useState<{ ok: string[]; bad: { link: string; reason: string }[] } | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const job = project.jobs.search;
   const running = job?.state === 'running';
   const results = project.searchResults ?? [];
-  const shown = tab === 'all' ? results : results.filter((r) => r.platform === tab);
+  // 샤오홍슈가 비면 같은 중국 영상이 많은 더우인·TikTok 을 앞에 (직접 넣은 영상은 늘 맨 앞)
+  const searched = results.some((r) => !r.manual);
+  const noXhs = searched && !results.some((r) => r.platform === 'xiaohongshu');
+  const rank = (r: (typeof results)[number]) => (r.manual ? 0 : r.platform === 'douyin' ? 1 : r.platform === 'tiktok' ? 2 : 3);
+  const shown = tab !== 'all' ? results.filter((r) => r.platform === tab) : noXhs ? [...results].sort((a, b) => rank(a) - rank(b)) : results;
   const selected = new Set(project.selected);
   const queries = project.analysis?.searchQueries;
   const keywords = [...new Set([...(queries?.youtube ?? []), ...(queries?.tiktok ?? [])])].slice(0, 6);
@@ -50,14 +56,21 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
     setProject({ ...project, selected: next });
     setProject(await patchProject(project.id, { selected: next }));
   }
-  async function addLinks(e: React.FormEvent) {
-    e.preventDefault();
-    if (!linkText.trim() || linkBusy) return;
+  async function pasteCopied() {
+    if (linkBusy) return;
+    setLinkOpen(true);
+    const { links, error } = await readCopiedLinks();
+    if (!error) return addLinks(links.join('\n'));
+    setLinkNote({ ok: [], bad: [{ link: '', reason: error }] });
+    linkBox.current?.focus();
+  }
+  async function addLinks(text: string) {
+    if (!text.trim() || linkBusy) return;
     setLinkBusy(true);
     setLinkNote(null);
     try {
       const r = await api<LinkReply>(`/api/wings-shopping-v2/projects/${project.id}/links`, {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: linkText }),
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }),
       });
       setProject(r.project);
       const ok: string[] = [];
@@ -65,7 +78,7 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
       if (r.already) ok.push(`이미 목록에 있던 영상 ${r.already}개는 담기만 했어요.`);
       if (r.noInfo) ok.push(`그중 ${r.noInfo}개는 지금 제목·미리보기 그림을 못 불러와서 그림 없이 넣었어요. 영상은 다음 단계에서 내려받을 때 다시 가져와요.`);
       setLinkNote({ ok, bad: r.failed });
-      if (!r.failed.length) setLinkText('');
+      setLinkText(r.failed.length ? text : '');
       if (r.added || r.already) setTab('all');
     } catch (error) {
       setLinkNote({ ok: [], bad: [{ link: '', reason: error instanceof Error ? error.message : '링크를 넣지 못했어요. 잠시 뒤 다시 해 주세요.' }] });
@@ -108,22 +121,25 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
       </header>
 
       {linkOpen && (
-        <form onSubmit={addLinks} className="border-b border-line bg-panel-2/40 px-6 py-5 md:px-8">
+        <form onSubmit={(e) => { e.preventDefault(); void addLinks(linkText); }} className="border-b border-line bg-panel-2/40 px-6 py-5 md:px-8">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="link-text" className="text-sm font-bold text-text">영상 링크 붙여 넣기</label>
-            <button type="button" onClick={() => setGuideOpen(true)} className="text-sm font-semibold text-[var(--amber)] underline-offset-2 hover:underline">
+            <button type="button" onClick={() => setGuide('douyin')} className="text-sm font-semibold text-[var(--amber)] underline-offset-2 hover:underline">
               링크 복사하는 법 보기 →
             </button>
           </div>
-          <textarea id="link-text" rows={3} value={linkText} onChange={(e) => setLinkText(e.target.value)} disabled={linkBusy}
+          <textarea ref={linkBox} id="link-text" rows={3} value={linkText} onChange={(e) => setLinkText(e.target.value)} disabled={linkBusy}
             placeholder={'더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크를 붙여 넣으세요.\n복사한 글(한국어·중국어가 섞인 공유 문구) 그대로 넣어도 돼요. 여러 개는 줄을 바꿔서.'}
             className="field mt-2 w-full resize-y text-sm" />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button className="btn btn-primary" disabled={linkBusy || !linkText.trim()}>{linkBusy ? '링크 확인 중...' : '추가하기'}</button>
+            <button type="button" className="btn btn-ghost" disabled={linkBusy} onClick={pasteCopied}>복사한 링크 가져오기</button>
             <span className="text-xs text-muted">넣은 영상은 「담은 영상」에 바로 담기고, 다음 단계에서 장면별 클립으로 나뉘어 영상 만들 때 쓰여요.</span>
           </div>
           {xhsKeyword && (
-            <p className="mt-2 text-xs text-muted">샤오홍슈에서 직접 찾기: 샤오홍슈에 로그인 → 마음에 드는 영상 열기 → 공유 → 「링크 복사」 → 위 칸에 붙여 넣기</p>
+            <p className="mt-2 text-xs text-muted">샤오홍슈에서 직접 찾기: 샤오홍슈에 로그인 → 마음에 드는 영상 열기 → 공유 → 「링크 복사」 → 여기로 돌아와 「복사한 링크 가져오기」{' '}
+              <button type="button" onClick={() => setGuide('xiaohongshu')} className="font-semibold text-[var(--amber)] underline-offset-2 hover:underline">샤오홍슈 로그인 방법 보기 →</button>
+            </p>
           )}
           {linkNote && (
             <div className="mt-3 space-y-1 text-sm" role="status">
@@ -137,7 +153,7 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
           )}
         </form>
       )}
-      {guideOpen && <LinkGuideModal onClose={() => setGuideOpen(false)} />}
+      {guide && <LinkGuideModal start={guide} onClose={() => setGuide(null)} />}
 
       <div className="px-6 py-6 md:px-8">
         {running ? (
@@ -165,6 +181,13 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
               <ul className="mb-4 flex flex-col gap-1 rounded-xl bg-[color-mix(in_srgb,var(--amber)_8%,white)] px-4 py-2.5 text-sm text-text" role="status">
                 {project.searchWarnings.map((w) => <li key={w}>{w}</li>)}
               </ul>
+            )}
+            {noXhs && xhsKeyword && (
+              <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-line px-4 py-3">
+                <p className="min-w-0 flex-1 basis-64 text-sm text-text">샤오홍슈 영상은 없어서 더우인·TikTok 영상을 먼저 보여 드려요. 샤오홍슈 영상이 필요하면 직접 찾아 링크를 복사해 오세요.</p>
+                <a className="btn btn-ghost" href={xhsSearchUrl(xhsKeyword)} target="_blank" rel="noreferrer" onClick={() => setLinkOpen(true)}>샤오홍슈에서 직접 찾기 ↗</a>
+                <button type="button" className="btn btn-ghost" disabled={linkBusy} onClick={pasteCopied}>복사한 링크 가져오기</button>
+              </div>
             )}
             <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="플랫폼">
               {TABS.map((t) => {

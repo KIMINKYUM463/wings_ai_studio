@@ -11,7 +11,7 @@ import { resolveTikhubKey, resolveTikhubVideo, tikhubErrorMessage } from "@/lib/
 
 export const maxDuration = 300
 
-/** POST — 도우인·샤오홍슈·TikTok URL(최대 MAX_AUTO_EDIT_VIDEOS개) → TikHub로 원본 mp4·메타 */
+/** POST — 도우인·샤오홍슈·TikTok URL(최대 MAX_AUTO_EDIT_VIDEOS개) → 원본 mp4·메타 (공개 페이지에서 무료로, 안 되면 TikHub) */
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
@@ -31,13 +31,6 @@ export async function POST(req: NextRequest) {
     if (urls.length > MAX_AUTO_EDIT_VIDEOS) {
       return NextResponse.json({ error: `한 번에 최대 ${MAX_AUTO_EDIT_VIDEOS}개 URL만 처리할 수 있습니다.` }, { status: 400 })
     }
-    if (!tikhubKey) {
-      return NextResponse.json(
-        { error: "URL 해석에 TikHub API 키가 필요합니다. ShotForm 설정에 저장해 주세요." },
-        { status: 400 }
-      )
-    }
-
     const items: MvpResolvedUrlItem[] = await Promise.all(
       urls.map(async (inputUrl): Promise<MvpResolvedUrlItem> => {
         // 샤오홍슈·더우인 짧은 링크·해외판(rednote.com) 주소를 영상 주소로 바꾼다

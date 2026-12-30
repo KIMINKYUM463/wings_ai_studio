@@ -107,6 +107,14 @@ export async function readStartUrl(text: string): Promise<string | null> {
 /** 샤오홍슈 검색 화면 주소. 해외판(rednote.com)은 화면이 한국어로 나오고 구글 계정으로 로그인할 수 있다 */
 export const xhsSearchUrl = (keyword: string) => `https://www.rednote.com/search_result?keyword=${encodeURIComponent(keyword.trim())}`;
 
+/** 샤오홍슈 로그인 순서 (2026-12-30 rednote.com 로그인 창 기준) */
+export const XHS_LOGIN_STEPS = [
+  '「샤오홍슈에서 직접 찾기」를 누르면 새 창에 로그인 칸이 떠요. 안 뜨면 왼쪽의 빨간 「로그인」을 누르세요.',
+  '「Google로 계속하기」를 누르고 평소 쓰는 구글 계정을 고르세요. Apple 계정이나 전화번호로도 할 수 있어요.',
+  '처음이면 가입 안내가 나올 수 있어요. 화면에 나오는 대로 마치세요.',
+  '검색 결과가 보이면 위쪽의 「동영상」을 눌러 영상만 보세요. 검색 결과가 안 보이면 「샤오홍슈에서 직접 찾기」를 다시 누르세요.',
+];
+
 export const LINK_HELP = '더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크만 넣을 수 있어요.';
 
 /** 붙여 넣은 글 → 쓸 수 있는 링크들과 못 쓰는 링크들 (짧은 링크는 따라가서 바꾼다) */

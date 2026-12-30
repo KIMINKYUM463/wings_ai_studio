@@ -43,7 +43,9 @@ export function xhsVideoProxy(url: string): string {
   const raw = normalizeMediaUrl(url)
   if (!raw.startsWith("http")) return ""
   try {
-    const host = new URL(raw).hostname
+    const { hostname: host, pathname } = new URL(raw)
+    // 윙스가 받아 둔 유튜브 영상은 같은 사이트에서 바로 연다
+    if (pathname.startsWith("/api/wings-shopping-v2/youtube/")) return pathname
     if (
       host.endsWith(".xhscdn.com") ||
       host.endsWith(".xhscdn.net") ||

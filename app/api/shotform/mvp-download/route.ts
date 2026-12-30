@@ -9,7 +9,8 @@ import { resolveTikhubKey, resolveTikhubVideo, tikhubErrorMessage } from "@/lib/
 
 export const maxDuration = 300
 
-const TIKHUB_NOTE_URL_RE = /douyin\.com|xiaohongshu\.com|rednote\.com|xhslink\.com|tiktok\.com|youtube\.com|youtu\.be/i
+const TIKHUB_NOTE_URL_RE = /douyin\.com|xiaohongshu\.com|rednote\.com|xhslink\.com|tiktok\.com/i
+const YOUTUBE_RE = /youtube\.com|youtu\.be/i
 
 function apifyTokenFromBody(body: Record<string, unknown>): string {
   return (
@@ -103,7 +104,7 @@ export async function POST(req: NextRequest) {
         } catch {
           downloadUrl = direct
         }
-      } else if (tikhubKey && TIKHUB_NOTE_URL_RE.test(pageUrl)) {
+      } else if (YOUTUBE_RE.test(pageUrl) || TIKHUB_NOTE_URL_RE.test(pageUrl)) {
         try {
           const resolved = await resolveTikhubVideo(tikhubKey, pageUrl)
           if (resolved?.videoUrl) {
@@ -115,7 +116,8 @@ export async function POST(req: NextRequest) {
         } catch (e) {
           error = tikhubErrorMessage(e)
         }
-        if (!downloadUrl && detectReprocessUrlPlatform(pageUrl)) {
+        // 유튜브는 위에서 무료 방법을 다 써 봤다
+        if (!downloadUrl && !YOUTUBE_RE.test(pageUrl) && detectReprocessUrlPlatform(pageUrl)) {
           ;({ downloadUrl, refreshedVideoUrl, error } = await resolveViaReprocess(apifyToken, pageUrl))
         }
       } else if (detectReprocessUrlPlatform(pageUrl)) {

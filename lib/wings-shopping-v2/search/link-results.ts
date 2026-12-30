@@ -20,7 +20,7 @@ async function oembed(link: GoodLink): Promise<{ title?: string; author?: string
 }
 
 /**
- * 직접 넣은 링크 → 검색 결과 카드. 더우인·샤오홍슈만 TikHub 를 1번 부르고(재생 주소까지 받아 둠),
+ * 직접 넣은 링크 → 검색 결과 카드. 더우인·샤오홍슈는 공개 페이지(무료)에서, 안 되면 TikHub 1번으로 재생 주소까지 받아 두고,
  * 유튜브·TikTok·인스타그램은 무료 방법만 쓴다. infoOk=false 면 제목·그림 없이 담은 것.
  */
 export async function linkToResult(projectDir: string, link: GoodLink): Promise<{ result: SearchResult; infoOk: boolean }> {

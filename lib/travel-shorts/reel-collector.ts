@@ -2,18 +2,14 @@
 import fs from "node:fs/promises"
 import { readFileSync } from "node:fs"
 import path from "node:path"
-import { retryFree400 } from "@/lib/tikhub-free-retry"
-import { tikhubApiKey } from "@/lib/wings-shopping-v2/tikhub-key"
 import {
   computeHot,
   emptyReelStore,
-  mediaFromTikhub,
   mergeMedia,
   parseAccounts,
   pruneReels,
   stayMatcher,
   staysFromMapRows,
-  tikhubItems,
   type DiscoveredMedia,
   type HotFeed,
   type MapRow,
@@ -97,20 +93,6 @@ async function discoverMeta(account: string, fetchImpl: Fetch): Promise<Discover
   return body.business_discovery?.media?.data ?? []
 }
 
-/** TikHub 인스타 릴스 목록 (계정당 1요청, 문서상 0.002 USD/요청). 키는 쇼핑숏폼 v2 와 같은 TikHub 키 */
-const discoverTikhub = (account: string, fetchImpl: Fetch) => retryFree400(() => discoverTikhubOnce(account, fetchImpl))
-
-async function discoverTikhubOnce(account: string, fetchImpl: Fetch): Promise<DiscoveredMedia[]> {
-  const res = await fetchImpl(`https://api.tikhub.io/api/v1/instagram/v2/fetch_user_reels?${new URLSearchParams({ username: account })}`, {
-    headers: { Authorization: `Bearer ${tikhubApiKey()}` },
-    signal: AbortSignal.timeout(30_000),
-  })
-  if (res.status === 402) throw new Error("TikHub 잔액이 부족해요 (한도)")
-  if (res.status === 401 || res.status === 403) throw new Error("TikHub 키가 만료됐거나 잘못됐어요")
-  if (!res.ok) throw Object.assign(new Error(`TikHub 응답 오류 (${res.status})`), { status: res.status })
-  return tikhubItems(await res.json()).map(mediaFromTikhub).filter((m): m is DiscoveredMedia => m !== null)
-}
-
 const META_FILE = path.join(DATA_DIR, "travel-reels-meta.json")
 type MetaCreds = { token: string; igUserId: string; username?: string; savedAt?: string }
 
@@ -140,10 +122,8 @@ export function metaAccount(): { username: string; savedAt?: string } | null {
   return c ? { username: c.username ?? "", savedAt: c.savedAt } : null
 }
 
-export function reelSource(): "meta" | "tikhub" | "none" {
-  if (metaCreds()) return "meta"
-  return tikhubApiKey() ? "tikhub" : "none"
-}
+/** 돈이 드는 TikHub 는 쓰지 않는다 */
+export const reelSource = (): "meta" | "none" => (metaCreds() ? "meta" : "none")
 
 let running: Promise<ReelStore> | null = null
 
@@ -152,14 +132,12 @@ export function collectReels(accounts = watchedAccounts(), fetchImpl: Fetch = fe
   running ??= (async () => {
     const store = await loadReelStore()
     try {
-      const source = reelSource()
-      if (source === "none") throw new Error("메타 연결 키(TRAVEL_REELS_META_TOKEN·TRAVEL_REELS_IG_USER_ID) 또는 TikHub 키가 필요해요.")
+      if (reelSource() === "none") throw new Error("인스타를 모으려면 메타 연결이 필요해요 (무료). 메타 키를 붙여 넣어 주세요.")
       if (!accounts.length) throw new Error("지켜볼 인스타 계정을 넣어 주세요.")
-      const discover = source === "meta" ? discoverMeta : discoverTikhub
       const failed: NonNullable<ReelStore["failed"]> = []
       for (const account of accounts) {
         try {
-          mergeMedia(store, account, await discover(account, fetchImpl), now)
+          mergeMedia(store, account, await discoverMeta(account, fetchImpl), now)
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           failed.push({ account, error: message })

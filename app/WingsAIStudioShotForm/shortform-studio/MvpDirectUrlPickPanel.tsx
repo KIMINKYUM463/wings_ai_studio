@@ -1,8 +1,9 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { ExternalLink, Link2, Loader2, Plus } from "lucide-react"
+import { ClipboardPaste, ExternalLink, Link2, Loader2, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { readCopiedLinks } from "@/lib/copied-links"
 import {
   MAX_AUTO_EDIT_VIDEOS,
   type AutoEditPick,
@@ -90,11 +91,10 @@ export function MvpDirectUrlPickPanel({
     [onUrlTextChange, slotCount, onResolvedChange, onPicksClear]
   )
 
-  const runResolve = useCallback(async () => {
+  const runResolve = useCallback(async (text: string) => {
     onError?.(null)
     onResolvedChange([])
 
-    const text = activeUrlText()
     if (!text.trim()) {
       onError?.("도우인·샤오홍슈·TikTok 영상 URL을 입력해 주세요.")
       return
@@ -149,7 +149,24 @@ export function MvpDirectUrlPickPanel({
     } finally {
       setLoading(false)
     }
-  }, [activeUrlText, onPicksReady, onError, onResolvedChange])
+  }, [onPicksReady, onError, onResolvedChange])
+
+  const pasteCopied = async () => {
+    onError?.(null)
+    const { links, error } = await readCopiedLinks()
+    const before = parseMvpDirectUrls(activeUrlText())
+    const fresh = links.filter((u) => !before.includes(u))
+    if (error || before.length + fresh.length > MAX_AUTO_EDIT_VIDEOS) {
+      onError?.(error ?? `영상은 최대 ${MAX_AUTO_EDIT_VIDEOS}개까지 넣을 수 있어요. 칸을 비운 뒤 다시 눌러 주세요.`)
+      return
+    }
+    const text = [...before, ...fresh].join("\n")
+    lastEmittedTextRef.current = text
+    setSlots(mvpDirectUrlSlotsFromText(text))
+    setSlotCount(mvpDirectUrlVisibleSlotCount(text))
+    onUrlTextChange(text)
+    await runResolve(text)
+  }
 
   const visibleSlots = slots.slice(0, slotCount)
   const canAddSlot = slotCount < MAX_AUTO_EDIT_VIDEOS
@@ -178,6 +195,15 @@ export function MvpDirectUrlPickPanel({
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={disabled || loading}
+          onClick={() => void pasteCopied()}
+          className={cn(studio.btnGhost, "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs disabled:opacity-50")}
+        >
+          <ClipboardPaste className="h-3.5 w-3.5" />
+          복사한 링크 가져오기
+        </button>
         {canAddSlot ? (
           <button
             type="button"
@@ -194,7 +220,7 @@ export function MvpDirectUrlPickPanel({
         <button
           type="button"
           disabled={disabled || loading || !hasUrlInput}
-          onClick={() => void runResolve()}
+          onClick={() => void runResolve(activeUrlText())}
           className={cn(
             studio.btnPrimary,
             "inline-flex items-center gap-2 px-4 py-2 text-sm font-medium disabled:opacity-50"
@@ -213,7 +239,7 @@ export function MvpDirectUrlPickPanel({
           )}
         </button>
         <span className="text-xs text-slate-500">
-          해석 후 하단 「AI 리믹스」 실행 · 도우인·TikTok은 소스 검색 토큰 권장 · 최대 {MAX_AUTO_EDIT_VIDEOS}개
+          해석 후 하단 「AI 리믹스」 실행 · TikTok은 소스 검색 토큰 권장 · 최대 {MAX_AUTO_EDIT_VIDEOS}개
         </span>
       </div>
 

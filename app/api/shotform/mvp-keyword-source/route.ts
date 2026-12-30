@@ -1,12 +1,12 @@
 import { type NextRequest, NextResponse } from "next/server"
 import {
-  MVP_XHS_PLATFORM_RETRY_MAX,
   runMvpKeywordPlatformSearch,
   runMvpKeywordSourceSearch,
-  type MvpKeywordPlatform,
-} from "@/lib/shotform-mvp-keyword-source"
+} from "@/lib/shotform-mvp-keyword-search"
+import { MVP_XHS_PLATFORM_RETRY_MAX, type MvpKeywordPlatform } from "@/lib/shotform-mvp-keyword-source"
 import { resolveCnSearchKeywords, type KoZhKeywordPair } from "@/lib/shotform-xhs-ko-zh-keywords"
 import { resolveTikhubKey } from "@/lib/tikhub"
+import { youtubeApiKey } from "@/lib/wings-shopping-v2/youtube-key"
 
 export const maxDuration = 800
 
@@ -45,24 +45,18 @@ function parsePlatform(raw: unknown): MvpKeywordPlatform | null {
   return typeof raw === "string" ? (PLATFORM_ALIASES[raw.trim().toLowerCase()] ?? null) : null
 }
 
-/** POST — 한국어 키워드 → 中文 변환 → 抖音·小红书(中文)·TikTok·YouTube(한국어) TikHub 동시 검색 */
+/** POST — 한국어 키워드 → 中文 변환 → 抖音·小红书(中文)·TikTok·YouTube(한국어) 동시 검색 */
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
     const tikhubKey = resolveTikhubKey(body.tikhubApiKey)
+    const youtubeKey = (typeof body.youtubeApiKey === "string" && body.youtubeApiKey.trim()) || youtubeApiKey()
     const openaiApiKey = openaiKeyFromBody(body)
 
     const koInputs = parseKeywordInputs(body)
     if (!koInputs.length) {
       return NextResponse.json({ error: "키워드를 입력해 주세요." }, { status: 400 })
     }
-    if (!tikhubKey) {
-      return NextResponse.json(
-        { error: "TikHub API 키가 필요합니다. ShotForm 설정에 TikHub API 키를 저장해 주세요." },
-        { status: 400 }
-      )
-    }
-
     let keywordPairs: KoZhKeywordPair[] = []
     let searchQueries: string[] = []
 
@@ -101,6 +95,7 @@ export async function POST(req: NextRequest) {
         searchQueries,
         keywordPairs,
         tikhubKey,
+        youtubeKey,
         maxAttempts,
       })
       return NextResponse.json({
@@ -116,6 +111,7 @@ export async function POST(req: NextRequest) {
       searchQueries,
       keywordPairs,
       tikhubKey,
+      youtubeKey,
     })
 
     return NextResponse.json(result)

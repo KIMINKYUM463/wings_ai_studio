@@ -1,14 +1,15 @@
 /**
- * TikHub (https://api.tikhub.io) — 抖音·小红书·TikTok·YouTube Shorts 검색 + 워터마크 없는 원본 mp4 주소.
+ * TikHub (https://api.tikhub.io) — 抖音·小红书·TikTok 검색 + 워터마크 없는 원본 mp4 주소.
  * 응답 구조가 엔드포인트·버전마다 달라서, 응답 전체를 훑어 aweme(抖音/TikTok)·note(小红书) 객체를 찾는다.
  * 서버 전용.
  */
 
 import type { SerpVideoRow } from "@/lib/serpapi-product-search"
+import { SABANG_ONLY, sabangOn, sabangReason, searchApiFetch } from "@/lib/sabang"
 import { isFree400, keepSuccessful, retryFree400 } from "@/lib/tikhub-free-retry"
+import { resolveYoutubeFree } from "@/lib/youtube-shorts-free"
+import { freeLinkVideo } from "@/lib/free-link-video"
 import { bestBitRates } from "@/lib/wings-shopping-v2/search/bit-rate"
-
-const BASE = "https://api.tikhub.io"
 
 export type TikhubPlatform = "douyin" | "xiaohongshu" | "tiktok" | "youtube"
 
@@ -34,7 +35,7 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const toHttps = (u: string) => u.replace(/^http:\/\//i, "https://")
 
 export function resolveTikhubKey(fromClient?: unknown): string {
-  return (typeof fromClient === "string" && fromClient.trim()) || process.env.TIKHUB_API_KEY || ""
+  return (typeof fromClient === "string" && fromClient.trim()) || process.env.TIKHUB_API_KEY || (sabangOn() ? SABANG_ONLY : "")
 }
 
 export class TikhubError extends Error {
@@ -49,6 +50,8 @@ export class TikhubError extends Error {
 export function tikhubErrorMessage(e: unknown): string {
   const status = e instanceof TikhubError ? e.status : 0
   const detail = e instanceof Error ? e.message : ""
+  const sabang = sabangReason(status, detail)
+  if (sabang) return sabang
   if (status === 402) return "TikHub 잔액이 부족합니다 (충전 필요)"
   if (/expired|过期|만료/i.test(detail)) {
     return "TikHub API 키가 만료되었습니다. TikHub에서 새 키를 발급받아 설정에 다시 저장해 주세요."
@@ -64,13 +67,7 @@ export function tikhubErrorMessage(e: unknown): string {
 const call = (key: string, pathAndQuery: string, body?: unknown) => retryFree400(() => callOnce(key, pathAndQuery, body))
 
 async function callOnce(key: string, pathAndQuery: string, body?: unknown): Promise<unknown> {
-  const res = await fetch(`${BASE}${pathAndQuery}`, {
-    method: body ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
-    body: body ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(45_000),
-    cache: "no-store",
-  })
+  const res = await searchApiFetch(pathAndQuery, key, body)
   if (!res.ok) throw new TikhubError(res.status, (await res.text().catch(() => "")).slice(0, 200))
   return res.json()
 }
@@ -196,63 +193,6 @@ export function findPlayUrl(res: unknown): string | undefined {
     }
   })
   return found
-}
-
-/** "68K views" · "1.2M" · "474" → 숫자 */
-function parseCount(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null
-  if (typeof v !== "string") return null
-  const m = /([\d.,]+)\s*([KMB])?/i.exec(v)
-  if (!m) return null
-  const n = Number(m[1]!.replace(/,/g, ""))
-  const mul = ({ K: 1e3, M: 1e6, B: 1e9 } as Record<string, number>)[(m[2] ?? "").toUpperCase()] ?? 1
-  return Number.isFinite(n) ? Math.round(n * mul) : null
-}
-
-const youtubeShortUrl = (id: string) => `https://www.youtube.com/shorts/${id}`
-
-/** YouTube Shorts 검색 응답 → 행 (재생 주소는 별도 조회가 필요해 videoUrl은 빈 값) */
-export function extractYoutubeShortRows(res: unknown): SerpVideoRow[] {
-  const out = new Map<string, SerpVideoRow>()
-  walk(res, (o) => {
-    const id = o.video_id
-    if (typeof id !== "string" || typeof o.title !== "string") return
-    if (!out.has(id)) {
-      const thumb = (Array.isArray(o.thumbnails) ? o.thumbnails : []).find(
-        (t): t is Obj => isObj(t) && typeof t.url === "string"
-      )
-      out.set(id, {
-        platform: "youtube",
-        title: o.title.trim() || "YouTube Shorts",
-        thumbnail: thumb ? String(thumb.url) : `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-        videoUrl: "",
-        url: youtubeShortUrl(id),
-        author: typeof o.author === "string" ? o.author : "",
-        contentLength: "short",
-        durationSec: null,
-        likeCount: null,
-        viewCount: parseCount(o.view_count),
-      })
-    }
-    return true
-  })
-  return [...out.values()]
-}
-
-/** 리믹스는 원본 소리를 쓰지 않으므로 영상 전용 H.264 mp4 를 우선 (1080p → 720p → 480p → 합본 360p) */
-const YOUTUBE_ITAG_PREFERENCE = ["137", "136", "135", "22", "18"]
-
-function pickYoutubeStream(res: unknown): { videoUrl: string; durationSec: number | null } | null {
-  const byItag = new Map<string, string>()
-  let durationSec: number | null = null
-  walk(res, (o) => {
-    if ((typeof o.itag === "number" || typeof o.itag === "string") && typeof o.url === "string" && o.url) {
-      byItag.set(String(o.itag), o.url)
-    }
-    if (durationSec == null && o.length_seconds != null) durationSec = parseCount(o.length_seconds)
-  })
-  const itag = YOUTUBE_ITAG_PREFERENCE.find((i) => byItag.has(i))
-  return itag ? { videoUrl: byItag.get(itag)!, durationSec } : null
 }
 
 export function parseTikhubContentId(url: string): { platform: TikhubPlatform; id: string } | null {
@@ -381,12 +321,6 @@ export function searchTiktokOnTikhub(key: string, keywords: string[], page = 0):
   )
 }
 
-export function searchYoutubeShortsOnTikhub(key: string, keywords: string[]): Promise<TikhubSearchResult> {
-  return searchEach(keywords, async (keyword) =>
-    extractYoutubeShortRows(await call(key, `/api/v1/youtube/web_v2/get_shorts_search_v2?${qs({ keyword })}`))
-  )
-}
-
 /** 샤오홍슈 노트 상세. 400(요금 없음)이 계속될 때만 다음 창구로 (web_v3 는 주소의 xsec_token 이 있을 때만) */
 async function fetchXhsNote(key: string, noteId: string, token?: string | null): Promise<unknown> {
   const paths = [
@@ -414,7 +348,36 @@ async function resolveXhsVideoUrl(key: string, noteId: string): Promise<string |
 export async function resolveTikhubVideo(key: string, rawUrl: string): Promise<SerpVideoRow | null> {
   const url = await expandShortLink(rawUrl)
   const c = parseTikhubContentId(url)
-  if (!c || !key) return null
+  if (!c) return null
+  if (c.platform === "youtube") {
+    const { videoUrl } = await resolveYoutubeFree(c.id).catch((e: unknown) => {
+      throw new TikhubError(428, JSON.stringify({ message: e instanceof Error ? e.message : String(e) })) // 428 = 이 문장을 그대로 보여 준다
+    })
+    return {
+      platform: "youtube",
+      title: "YouTube Shorts",
+      thumbnail: `https://i.ytimg.com/vi/${c.id}/hqdefault.jpg`,
+      author: "",
+      url: `https://www.youtube.com/shorts/${c.id}`,
+      contentLength: "short",
+      videoUrl,
+      durationSec: null,
+    }
+  }
+  const free = c.platform === "tiktok" ? null : await freeLinkVideo(url)
+  if (free) {
+    const token = c.platform === "xiaohongshu" ? new URL(url).searchParams.get("xsec_token") : null
+    return {
+      platform: c.platform,
+      title: free.title ?? (c.platform === "douyin" ? "抖音 영상" : "小红书 영상"),
+      thumbnail: free.cover ?? "",
+      author: free.author ?? "",
+      url: c.platform === "douyin" ? `https://www.douyin.com/video/${c.id}` : `https://www.xiaohongshu.com/explore/${c.id}${token ? `?${qs({ xsec_token: token })}` : ""}`,
+      contentLength: "short",
+      videoUrl: free.urls[0]!,
+      durationSec: null,
+    }
+  }
   if (c.platform === "xiaohongshu") {
     const res = await fetchXhsNote(key, c.id, new URL(url).searchParams.get("xsec_token"))
     const videoUrl = findXhsVideoUrl(res)
@@ -425,21 +388,6 @@ export async function resolveTikhubVideo(key: string, rawUrl: string): Promise<S
       url: `https://www.xiaohongshu.com/explore/${c.id}`,
       videoUrl,
     } as SerpVideoRow
-  }
-  if (c.platform === "youtube") {
-    const res = await call(key, `/api/v1/youtube/web_v2/get_video_streams_v2?${qs({ video_id: c.id })}`)
-    const stream = pickYoutubeStream(res)
-    if (!stream) return null
-    const data = isObj(res) && isObj(res.data) ? res.data : {}
-    return {
-      platform: "youtube",
-      title: typeof data.title === "string" && data.title.trim() ? data.title.trim() : "YouTube Shorts",
-      thumbnail: `https://i.ytimg.com/vi/${c.id}/hqdefault.jpg`,
-      author: typeof data.author === "string" ? data.author : "",
-      url: youtubeShortUrl(c.id),
-      contentLength: "short",
-      ...stream,
-    }
   }
   const endpoints =
     c.platform === "douyin"

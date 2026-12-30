@@ -26,7 +26,7 @@ const status = (store: ReelStore) => ({
   failed: store.failed ?? [],
 })
 
-/** 수집은 유료 호출(TikHub)이라 크론 비밀값 또는 개발 모드에서만 (app/api/cron 과 같은 규칙) */
+/** 수집은 메타 호출 한도를 쓰므로 크론 비밀값 또는 개발 모드에서만 (app/api/cron 과 같은 규칙) */
 function isAuthorized(request: Request): boolean {
   const cronSecret = process.env.CRON_SECRET?.trim()
   if (cronSecret && request.headers.get("authorization") === `Bearer ${cronSecret}`) return true
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     }
   }
   if (!isAuthorized(request)) {
-    // 화면의 「새로 모으기」: 유료 호출이라 간격(기본 3시간)이 지났을 때만 수집 → 누가 눌러도 비용 상한이 정해짐
+    // 화면의 「새로 모으기」: 메타 호출 한도가 있어 간격(기본 3시간)이 지났을 때만 수집
     if (body.action !== "collect") return NextResponse.json({ error: "권한이 없어요." }, { status: 401 })
     const store = await collectIfDue()
     return NextResponse.json(store ? status(store) : { ...status(await loadReelStore()), skipped: true })

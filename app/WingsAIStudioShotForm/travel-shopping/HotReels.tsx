@@ -224,18 +224,16 @@ export function HotReels({
     void loadMeta();
   }, []);
 
-  // 설정에 TikHub 키를 넣어 둔 사용자가 이 여행 릴스 칸을 실제로 볼 때 한 번만 모은다 (반복 없음).
-  // 서버는 3시간 안에 이미 모았으면 TikHub 를 부르지 않고 건너뛰므로 그 사이엔 돈이 들지 않는다.
+  // 이 여행 릴스 칸을 실제로 볼 때 한 번만 모은다. 메타(무료)가 연결돼 있고 3시간이 지났을 때만 서버가 실제로 모은다.
   useEffect(() => {
     const el = box.current;
-    const key = localStorage.getItem("shotform_tikhub_api_key")?.trim();
-    if (!el || !key) return;
+    if (!el) return;
     const seen = new IntersectionObserver(([e]) => {
       if (!e?.isIntersecting) return;
       seen.disconnect();
       void fetch("/api/shotform/travel-shorts/reels", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-wings-tikhub-key": key },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "collect" }),
       })
         .then(async (res) => {
@@ -255,16 +253,13 @@ export function HotReels({
     try {
       const res = await fetch("/api/shotform/travel-shorts/reels", {
         method: "POST",
-        // 설정에 저장한 TikHub 키를 쇼핑 숏폼 v2 와 같은 헤더로 (서버 키가 없을 때 씀)
-        headers: {
-          "Content-Type": "application/json",
-          "x-wings-tikhub-key": localStorage.getItem("shotform_tikhub_api_key")?.trim() ?? "",
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "collect" }),
       });
-      const s = (await res.json().catch(() => ({}))) as { skipped?: boolean; lastError?: string | null; error?: string };
+      const s = (await res.json().catch(() => ({}))) as { source?: string; skipped?: boolean; lastError?: string | null; error?: string };
       // 수집 서버에 안 닿으면 아래에 저장된 기록을 보여 주니 오류를 띄우지 않음
       if (!res.ok) setNote(s.error ?? "");
+      else if (s.source === "none") setNote("지금은 저장된 기록을 보여 드려요.");
       else if (s.skipped) setNote("최근에 이미 모았어요. 3시간마다 새로 모을 수 있어요.");
       else if (s.lastError) setNote(s.lastError);
       await load();

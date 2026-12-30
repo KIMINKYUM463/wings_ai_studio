@@ -2,9 +2,10 @@
 import "@/lib/wings-shopping-v2/browser-keys"
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Check, CheckSquare, ExternalLink, Languages, Loader2, RefreshCw, Search, Square, Zap } from "lucide-react"
+import { Check, CheckSquare, ClipboardPaste, ExternalLink, Languages, Loader2, RefreshCw, Search, Square, Zap } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { readCopiedLinks } from "@/lib/copied-links"
 import {
   fetchCnKeywordTranslation,
   parseKoKeywordInputs,
@@ -47,15 +48,15 @@ import { MvpV2RemixWorkspace } from "./MvpV2RemixWorkspace"
 import { MvpEditPicksBar } from "./MvpEditPicksBar"
 import { MvpPostEditStudio } from "./MvpPostEditStudio"
 import { MvpProjectToolbar } from "./MvpProjectToolbar"
-import { normalizeMvpPickUrls, refreshExpiredMvpEditPicks } from "@/lib/shotform-mvp-pick-video-download"
+import { normalizeMvpPickUrls, refreshExpiredMvpEditPicks, refreshMvpPickVideoUrl } from "@/lib/shotform-mvp-pick-video-download"
 import { MvpCopyVideoUrlButton } from "./MvpCopyVideoUrlButton"
 import { MvpVideoSaveButton } from "./MvpVideoSaveButton"
 import { MvpVideoUrlKeywordPanel } from "./MvpVideoUrlKeywordPanel"
 import { MvpXhsInlineVideoPreview } from "./MvpXhsMediaPreview"
 import { formatMediaDurationLabel } from "@/lib/serpapi-product-search"
 import { formatSearchRetryNotice, formatVideoPickLabel, MVP_LABELS as L, MVP_REPROCESS_SOURCE_ENABLED } from "./mvp-test-view-labels"
-import { shotformTikhubKey } from "@/lib/shotform-tikhub-key-client"
-import { xhsSearchUrl } from "@/lib/wings-shopping-v2/search/links"
+import { shotformTikhubKey, shotformYoutubeKey } from "@/lib/shotform-tikhub-key-client"
+import { XHS_LOGIN_STEPS, xhsSearchUrl } from "@/lib/wings-shopping-v2/search/links"
 
 function shotformOpenAIKey(): string | null {
   if (typeof window === "undefined") return null
@@ -136,11 +137,14 @@ function SourceVideoCard({
   platform: MvpKeywordPlatform
   index: number
   selected?: boolean
-  onToggleSelect?: () => void
+  onToggleSelect?: () => void | Promise<void>
   selectDisabled?: boolean
 }) {
   const ui = PLATFORM_UI[platform]
-  const canSelect = Boolean(video.videoUrl?.trim().startsWith("http"))
+  const youtubeOnly = platform === "youtube" && !video.videoUrl
+  const canSelect = youtubeOnly || Boolean(video.videoUrl?.trim().startsWith("http"))
+  const [playing, setPlaying] = useState(false)
+  const [picking, setPicking] = useState(false)
   const presenterLikely = isLikelyPresenterTitle(video.title)
   const sourceWarning = remixSourceWarning(video)
   const selectBlocked = presenterLikely || (selectDisabled && !selected)
@@ -164,7 +168,7 @@ function SourceVideoCard({
                 : "border-white/20 bg-black/70 text-slate-300 hover:border-violet-400/60",
               selectBlocked && !selected ? "cursor-not-allowed opacity-40" : ""
             )}
-            disabled={selectBlocked && !selected}
+            disabled={picking || (selectBlocked && !selected)}
             title={
               presenterLikely
                 ? L.videoCard.presenterTitle
@@ -175,19 +179,39 @@ function SourceVideoCard({
             onClick={(e) => {
               e.preventDefault()
               e.stopPropagation()
-              onToggleSelect()
+              setPicking(true)
+              void Promise.resolve(onToggleSelect()).finally(() => setPicking(false))
             }}
           >
-            {selected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
+            {picking ? <Loader2 className="h-4 w-4 animate-spin" /> : selected ? <CheckSquare className="h-4 w-4" /> : <Square className="h-4 w-4" />}
           </button>
         ) : null}
-        <MvpXhsInlineVideoPreview
-          videoUrl={video.videoUrl}
-          thumbnail={video.thumbnail}
-          title={video.title}
-          aspectClass="aspect-[9/16]"
-          loadPriority={index < 6 ? "eager" : "lazy"}
-        />
+        {youtubeOnly && playing ? (
+          <iframe
+            className="block aspect-[9/16] w-full"
+            src={`https://www.youtube.com/embed/${video.url.split("/").pop()}?autoplay=1&playsinline=1`}
+            title={video.title}
+            allow="autoplay; encrypted-media; fullscreen"
+          />
+        ) : (
+          <MvpXhsInlineVideoPreview
+            videoUrl={video.videoUrl}
+            thumbnail={video.thumbnail}
+            title={video.title}
+            aspectClass="aspect-[9/16]"
+            loadPriority={index < 6 ? "eager" : "lazy"}
+          />
+        )}
+        {youtubeOnly && !playing ? (
+          <button
+            type="button"
+            aria-label="미리보기"
+            className="absolute inset-0 flex items-center justify-center text-2xl text-white"
+            onClick={() => setPlaying(true)}
+          >
+            <span className="rounded-full bg-black/70 px-4 py-2">▶</span>
+          </button>
+        ) : null}
         <span
           className={cn("absolute left-2 top-2 rounded-md px-1.5 py-0.5 text-[10px]", ui.badgeClass)}
         >
@@ -258,6 +282,8 @@ function PlatformResultSection({
   retrying,
   retryError,
   onRetry,
+  onPasteLinks,
+  pasting,
   editPickKeys,
   onToggleVideoPick,
 }: {
@@ -269,8 +295,11 @@ function PlatformResultSection({
   retrying: boolean
   retryError: string | null
   onRetry: () => void
+  /** 복사한 링크의 영상을 결과에 넣고 바로 담는다 */
+  onPasteLinks: () => void
+  pasting: boolean
   editPickKeys: Set<string>
-  onToggleVideoPick: (video: MvpKeywordVideo, platform: MvpKeywordPlatform) => void
+  onToggleVideoPick: (video: MvpKeywordVideo, platform: MvpKeywordPlatform) => Promise<void>
 }) {
   const ui = PLATFORM_UI[platform]
   const videos = result?.videos ?? []
@@ -318,7 +347,24 @@ function PlatformResultSection({
             <ExternalLink className="h-3.5 w-3.5" />
             {L.platform.xhsDirect}
           </a>
+          <button
+            type="button"
+            disabled={pasting}
+            onClick={onPasteLinks}
+            className={cn(studio.btnGhost, "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs disabled:opacity-50")}
+          >
+            {pasting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ClipboardPaste className="h-3.5 w-3.5" />}
+            {pasting ? L.platform.pasting : L.platform.pasteLinks}
+          </button>
           <span className="text-xs text-slate-500">{L.platform.xhsDirectHint}</span>
+          <details className="w-full text-xs text-slate-500">
+            <summary className="cursor-pointer font-semibold">{L.platform.xhsLogin}</summary>
+            <ol className="mt-1.5 list-decimal space-y-1 pl-5">
+              {XHS_LOGIN_STEPS.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </details>
         </div>
       ) : null}
       {result?.notice && empty ? <p className="mt-2 text-xs text-slate-500">{result.notice}</p> : null}
@@ -454,6 +500,7 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
   projectNameRef.current = projectName
   const [sourceMode, setSourceMode] = useState<MvpSourceMode>("keyword")
   const [directUrlText, setDirectUrlText] = useState("")
+  const [pastingLinks, setPastingLinks] = useState(false)
   const [reprocessUrlText, setReprocessUrlText] = useState("")
   const [directUrlResolved, setDirectUrlResolved] = useState<MvpResolvedUrlItem[]>([])
   const [reprocessPrefetchedBlobs, setReprocessPrefetchedBlobs] = useState<Record<string, Blob>>({})
@@ -763,7 +810,23 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
     void persistProjectRef.current({ force: true })
   }, [editPicksKey, postEditStudio])
 
-  const toggleVideoPick = useCallback((video: MvpKeywordVideo, platform: MvpKeywordPlatform) => {
+  const toggleVideoPick = useCallback(async (video: MvpKeywordVideo, platform: MvpKeywordPlatform) => {
+    if (platform === "youtube" && !video.videoUrl && !isLikelyPresenterTitle(video.title)) {
+      setPickHint("유튜브 영상을 받고 있어요. 1분쯤 걸릴 수 있어요.")
+      const { videoUrl, error } = await refreshMvpPickVideoUrl({ videoUrl: "", noteUrl: video.url, title: video.title, platform, video_id: "" })
+      setPickHint(videoUrl ? null : error || "유튜브 영상을 받지 못했어요")
+      if (!videoUrl) {
+        window.setTimeout(() => setPickHint(null), 6000)
+        return
+      }
+      const url = video.url
+      video = { ...video, videoUrl }
+      setData((prev) => {
+        const found = prev && mvpPlatformResult(prev, "youtube")
+        if (!prev || !found) return prev
+        return withMvpPlatformResult(prev, "youtube", { ...found, videos: found.videos.map((v) => (v.url === url ? { ...v, videoUrl } : v)) })
+      })
+    }
     if (!video.videoUrl?.trim().startsWith("http")) return
     if (isLikelyPresenterTitle(video.title)) {
       setPickHint(L.errors.presenterPick)
@@ -1021,6 +1084,7 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
           searchQueries,
           openaiApiKey: openai,
           tikhubApiKey: shotformTikhubKey(),
+          youtubeApiKey: shotformYoutubeKey(),
         }),
       })
       const json = (await res.json().catch(() => ({}))) as MvpKeywordSourceResult & { error?: string }
@@ -1057,6 +1121,7 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
             keywordPairs: data.keywordPairs,
             searchQueries: data.searchQueries,
             tikhubApiKey: shotformTikhubKey(),
+            youtubeApiKey: shotformYoutubeKey(),
             platform,
             ...(platform === "xiaohongshu" ? { maxAttempts: MVP_XHS_PLATFORM_RETRY_MAX } : {}),
           }),
@@ -1129,6 +1194,47 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
     ttsDone,
     studioPhase,
   ])
+
+  /** 결과가 없는 플랫폼은 뒤로 (샤오홍슈가 비면 더우인·TikTok 이 먼저) */
+  const platformOrder = useMemo(() => {
+    const empty = (p: MvpKeywordPlatform) => Number(!(data && mvpPlatformResult(data, p)?.videos.length))
+    return [...MVP_KEYWORD_PLATFORMS].sort((a, b) => empty(a) - empty(b))
+  }, [data])
+
+  const pasteCopiedLinks = async () => {
+    const say = (text: string) => {
+      setPickHint(text)
+      window.setTimeout(() => setPickHint(null), 6000)
+    }
+    const { links, error } = await readCopiedLinks()
+    if (error) return say(error)
+    setPastingLinks(true)
+    try {
+      const res = await fetch("/api/shotform/mvp-resolve-urls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urls: links, tikhubApiKey: shotformTikhubKey() }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { items?: MvpResolvedUrlItem[]; error?: string }
+      const items = json.items ?? []
+      const good = items.filter((i) => i.videoUrl.startsWith("http"))
+      for (const i of good) {
+        const video: MvpKeywordVideo = { platform: i.platform, title: i.title, thumbnail: "", author: "", url: i.noteUrl, contentLength: "short", videoUrl: i.videoUrl, durationSec: null }
+        setData((prev) => {
+          if (!prev) return prev
+          const found = mvpPlatformResult(prev, i.platform) ?? { videos: [], apifyHttpCalls: 0, apifyActor: "", keywordsUsed: [], notice: "" }
+          return withMvpPlatformResult(prev, i.platform, { ...found, videos: [video, ...found.videos.filter((v) => v.url !== video.url)] })
+        })
+        if (!editPicks.some((p) => p.noteUrl === video.url || p.key === videoPickKey(video.url, video.videoUrl))) await toggleVideoPick(video, i.platform)
+      }
+      const failed = items.find((i) => !i.videoUrl.startsWith("http"))
+      if (failed || !good.length) say(failed?.error || json.error || "영상을 가져오지 못했어요. 잠시 뒤 다시 눌러 주세요.")
+    } catch {
+      say("영상을 가져오지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.")
+    } finally {
+      setPastingLinks(false)
+    }
+  }
 
   const handleStudioReady = useCallback(
     (args: { result: AutoEditJobResult; videoBlobUrl: string | null; videoBlob: Blob | null }) => {
@@ -1450,7 +1556,7 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
           </StudioPageCard>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            {MVP_KEYWORD_PLATFORMS.map((platform) => (
+            {platformOrder.map((platform) => (
               <PlatformResultSection
                 key={platform}
                 platform={platform}
@@ -1459,6 +1565,8 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
                 retrying={Boolean(retrying[platform])}
                 retryError={retryErr[platform] ?? null}
                 onRetry={() => void retryPlatform(platform)}
+                onPasteLinks={() => void pasteCopiedLinks()}
+                pasting={pastingLinks}
                 editPickKeys={editPickKeys}
                 onToggleVideoPick={toggleVideoPick}
               />

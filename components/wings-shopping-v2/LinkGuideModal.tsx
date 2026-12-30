@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { XHS_LOGIN_STEPS } from '@/lib/wings-shopping-v2/search/links';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 
-type Guide = { app: string[]; pc: string[]; tip?: string };
+type Guide = { login?: string[]; app: string[]; pc: string[]; tip?: string };
 
 /** 플랫폼별 영상 링크 복사하는 법 (휴대폰 앱 / PC) */
 const GUIDES: Record<'douyin' | 'xiaohongshu' | 'tiktok' | 'youtube' | 'instagram', Guide> = {
@@ -12,6 +13,7 @@ const GUIDES: Record<'douyin' | 'xiaohongshu' | 'tiktok' | 'youtube' | 'instagra
     tip: '영상 한 개를 연 화면에서 복사해 주세요. 프로필·검색 화면 링크는 안 돼요.',
   },
   xiaohongshu: {
+    login: XHS_LOGIN_STEPS,
     app: ['쓰고 싶은 영상 게시물을 엽니다.', '오른쪽 위의 화살표(공유) 또는 「…」를 누릅니다.', '「复制链接」(링크 복사)를 누릅니다.', '여기에 그대로 붙여 넣으세요. 중국어 글이 같이 붙어도 괜찮아요.'],
     pc: ['rednote.com(한국어 화면) 또는 xiaohongshu.com에서 영상 게시물을 엽니다.', '오른쪽 아래 화살표(공유) → 「링크 복사」를 누릅니다.', '여기에 그대로 붙여 넣으세요. 한국어 글이 같이 붙어도 괜찮아요.'],
     tip: '영상 게시물만 돼요. 사진만 있는 게시물은 넣을 수 없어요.',
@@ -32,8 +34,8 @@ const GUIDES: Record<'douyin' | 'xiaohongshu' | 'tiktok' | 'youtube' | 'instagra
 };
 const ORDER = Object.keys(GUIDES) as (keyof typeof GUIDES)[];
 
-export default function LinkGuideModal({ onClose }: { onClose: () => void }) {
-  const [p, setP] = useState<keyof typeof GUIDES>('douyin');
+export default function LinkGuideModal({ start = 'douyin', onClose }: { start?: keyof typeof GUIDES; onClose: () => void }) {
+  const [p, setP] = useState<keyof typeof GUIDES>(start);
   const g = GUIDES[p];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -57,6 +59,7 @@ export default function LinkGuideModal({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
+        {g.login && <Steps title="PC에서 처음 한 번 로그인" steps={g.login} />}
         <Steps title="휴대폰 앱에서" steps={g.app} />
         <Steps title="PC에서" steps={g.pc} />
         {g.tip && <p className="mt-4 rounded-xl bg-panel-2 px-3.5 py-2.5 text-sm text-text">💡 {g.tip}</p>}

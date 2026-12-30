@@ -25,7 +25,7 @@ export const MVP_LABELS = {
     `도우인·샤오홍슈·TikTok URL을 입력한 뒤 「URL 해석」으로 영상을 확인하세요. 하단 「AI 리믹스」로 편집을 시작합니다. 기본 2칸, + 버튼으로 최대 ${MAX_AUTO_EDIT_VIDEOS}개까지 넣을 수 있으며, 리믹스는 버튼을 눌러야 시작됩니다.`,
   reprocessHint:
     "YouTube·TikTok URL을 넣고 「AI 리믹스」를 누르면 영상을 받아온 뒤 바로 리믹스가 시작됩니다.",
-  sourceLoading: "도우인 · 샤오홍슈 · 틱톡 · 유튜브 검색 중… (TikHub)",
+  sourceLoading: "도우인 · 샤오홍슈 · 틱톡 · 유튜브 검색 중…",
   steps: {
     urlInput: "URL 입력",
     urlResolve: "URL 해석",
@@ -82,8 +82,11 @@ export const MVP_LABELS = {
     emptySameQuery: "「다시 소스 찾기」를 누르면 같은 검색어로 다시 시도합니다.",
     notSearched: "이전에 저장된 프로젝트라 아직 검색하지 않았습니다. 「다시 소스 찾기」를 눌러 주세요.",
     xhsDirect: "샤오홍슈에서 직접 찾기",
+    pasteLinks: "복사한 링크 가져오기",
+    pasting: "영상 가져오는 중",
+    xhsLogin: "샤오홍슈 로그인 방법 보기",
     xhsDirectHint:
-      "샤오홍슈에 로그인해 영상을 연 뒤 공유 → 「링크 복사」를 누르고, 위의 「URL 직접 입력」 탭에 그대로 붙여 넣으세요.",
+      "샤오홍슈에 로그인해 영상을 연 뒤 공유 → 「링크 복사」를 누르고, 여기로 돌아와 「복사한 링크 가져오기」를 누르세요. 영상이 바로 담겨요.",
     emptyXhs: "「다시 소스 찾기」로 최대 {max}회까지 재시도할 수 있습니다.",
   },
   errors: {

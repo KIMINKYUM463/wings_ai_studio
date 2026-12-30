@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { fetchUpstreamVideo, isAllowedVideoHost, unwrapProxyVideoUrl } from "@/lib/video-upstream-fetch"
+import { openVideo } from "@/lib/open-video"
+import { unwrapProxyVideoUrl, videoTargetError } from "@/lib/video-upstream-fetch"
 
 export const maxDuration = 300
 
@@ -14,17 +15,13 @@ export async function GET(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: "잘못된 URL입니다." }, { status: 400 })
   }
-  if (target.protocol !== "https:") {
-    return NextResponse.json({ error: "https URL만 허용합니다." }, { status: 400 })
-  }
-  if (!isAllowedVideoHost(target.hostname)) {
-    return NextResponse.json({ error: "허용되지 않은 영상 호스트입니다." }, { status: 403 })
-  }
+  const denied = videoTargetError(target)
+  if (denied) return NextResponse.json({ error: denied }, { status: 403 })
 
   const range = req.headers.get("range")
   let upstream: Response
   try {
-    upstream = await fetchUpstreamVideo(raw, { range: range ?? undefined })
+    upstream = await openVideo(raw, { range: range ?? undefined })
   } catch (e) {
     const msg = e instanceof Error ? e.message : "영상 upstream fetch 실패"
     return NextResponse.json(
