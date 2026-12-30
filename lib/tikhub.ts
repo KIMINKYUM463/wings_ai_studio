@@ -8,7 +8,7 @@ import type { SerpVideoRow } from "@/lib/serpapi-product-search"
 import { SABANG_ONLY, sabangOn, sabangReason, searchApiFetch } from "@/lib/sabang"
 import { isFree400, keepSuccessful, retryFree400 } from "@/lib/tikhub-free-retry"
 import { resolveYoutubeFree } from "@/lib/youtube-shorts-free"
-import { freeLinkVideo } from "@/lib/free-link-video"
+import { FREE_LINK_FAILED, freeLinkVideo } from "@/lib/free-link-video"
 import { bestBitRates } from "@/lib/wings-shopping-v2/search/bit-rate"
 
 export type TikhubPlatform = "douyin" | "xiaohongshu" | "tiktok" | "youtube"
@@ -378,6 +378,7 @@ export async function resolveTikhubVideo(key: string, rawUrl: string): Promise<S
       durationSec: null,
     }
   }
+  if (!key && c.platform !== "tiktok") throw new TikhubError(428, JSON.stringify({ message: FREE_LINK_FAILED }))
   if (c.platform === "xiaohongshu") {
     const res = await fetchXhsNote(key, c.id, new URL(url).searchParams.get("xsec_token"))
     const videoUrl = findXhsVideoUrl(res)

@@ -4,6 +4,7 @@ import { exec } from './exec';
 import { FFMPEG, probeDuration } from './ffmpeg';
 import { resolveDirectVideoUrl, tikhubReason, TikhubError } from '../search/tikhub';
 import { openVideo } from '@/lib/open-video';
+import { FREE_LINK_FAILED } from '@/lib/free-link-video';
 import { sabangVideoId } from '@/lib/sabang/host';
 import { MULTI_USER } from '../request-ctx';
 import { downloadByRoutes, maskProxy, YoutubeDownloadError } from './youtube-route';
@@ -124,6 +125,7 @@ export async function download(url: string, outFile: string): Promise<{ file: st
       const r = await downloadViaTikhub(url, outFile).catch(() => null);
       if (r) return r;
     }
+    if (platform === 'douyin' || platform === 'xiaohongshu') throw new Error(FREE_LINK_FAILED);
     throw e;
   }
 }

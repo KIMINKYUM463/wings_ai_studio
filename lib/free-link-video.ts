@@ -7,6 +7,9 @@ import { normalizeLink } from "./wings-shopping-v2/search/links.ts"
  */
 export type FreeLinkVideo = { title?: string; author?: string; cover?: string; urls: string[]; referer: string }
 
+/** 무료로 못 열었고 TikHub 키도 없을 때. 지워진 영상 때문에 키를 사지 않도록 그 말을 먼저 한다 */
+export const FREE_LINK_FAILED = "이 영상을 열지 못했어요. 지워졌거나 사진만 있는 게시물일 수 있으니 다른 영상으로 해 보세요. 잘 열리는 영상인데도 계속 안 되면 잠시 뒤 다시 해 보세요."
+
 type Obj = Record<string, unknown>
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 const text = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined)
