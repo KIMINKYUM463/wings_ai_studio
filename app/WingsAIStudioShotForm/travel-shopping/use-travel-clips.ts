@@ -4,15 +4,28 @@ import { useEffect, useRef, useState } from "react";
 import { translateReviewNote } from "@/lib/travel-shorts/ai-client";
 import { REPLICATE_KEY_MISSING, animateTravelPhotos, isSmallPhoto, shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import { estimateTravelTimeline } from "@/lib/travel-shorts/render";
-import { clipWayOf } from "@/lib/travel-shorts/clip-quality";
+import { CLIP_UNKNOWN_SEC, clipSecondsFor, clipWayOf } from "@/lib/travel-shorts/clip-quality";
 import { autoShots } from "@/lib/travel-shorts/clip-shot";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { patchTravelPhoto } from "@/lib/travel-shorts/scene-edit";
 import { loadTravelProject, saveTravelProject } from "@/lib/travel-shorts/store";
-import { selectedTravelScript, type TravelPhoto, type TravelProject } from "@/lib/travel-shorts/types";
+import { selectedTravelScript, travelScriptKey, type TravelPhoto, type TravelProject } from "@/lib/travel-shorts/types";
 
-/** 대본이 아직 없어 장면 길이를 모를 때. 장면보다 짧으면 끝에서 멈춰 보이므로 넉넉하게 */
-const UNKNOWN_SCENE_SEC = 5;
+/** 사진마다 만들 영상 길이(초). 장면 길이만큼만, 여러 장면에 쓰면 긴 쪽 */
+export function clipSecondsById(project: TravelProject): Map<string, number> {
+  const out = new Map(project.photos.map((p) => [p.id, 0]));
+  const variant = selectedTravelScript(project);
+  if (variant) {
+    const voiced = project.audio?.scriptKey === travelScriptKey(variant) ? project.audio.sceneTimes : undefined;
+    const { scenes } = estimateTravelTimeline(variant);
+    variant.scenes.forEach((s, i) => {
+      const [start, end] = voiced?.[i] ?? scenes[i]!;
+      if (out.has(s.photoId)) out.set(s.photoId, Math.max(out.get(s.photoId)!, clipSecondsFor(end - start, Boolean(voiced?.[i]))));
+    });
+  }
+  out.forEach((sec, id) => sec || out.set(id, CLIP_UNKNOWN_SEC));
+  return out;
+}
 
 export type TravelClips = {
   /** 지금 영상으로 만드는 중인 사진 id */
@@ -44,7 +57,7 @@ export function useTravelClips(
     if (!list.length) return;
     const way = clipWayOf(project);
     // 무료 효과를 고른 채 다시 만들면 처음 만든 방식으로
-    const quality = way === "free" ? (list[0]!.clipQuality ?? "standard") : way;
+    const quality = way === "free" ? (list[0]!.clipQuality ?? "save") : way;
     if (!shotformReplicateKey()) return setError(REPLICATE_KEY_MISSING);
     setError("");
     const ids = list.map((p) => p.id);
@@ -59,15 +72,6 @@ export function useTravelClips(
     };
 
     try {
-      const variant = selectedTravelScript(project);
-      const sceneSec = new Map(ids.map((photoId) => [photoId, UNKNOWN_SCENE_SEC]));
-      if (variant) {
-        const { scenes } = estimateTravelTimeline(variant);
-        variant.scenes.forEach((s, i) => {
-          const [start, end] = project.audio?.sceneTimes[i] ?? scenes[i]!;
-          if (sceneSec.has(s.photoId)) sceneSec.set(s.photoId, end - start);
-        });
-      }
       const extraById = new Map<string, string>();
       // 번역하기 전 한국어 글에서 카메라 움직임을 읽음. 다시 만들 때 적은 메모가 먼저
       const shots = autoShots(
@@ -93,7 +97,7 @@ export function useTravelClips(
       }
       const { failed } = await animateTravelPhotos(
         targets,
-        sceneSec,
+        clipSecondsById(project),
         (photoId, video, why) => {
           const before = list.find((p) => p.id === photoId)!;
           setWorking((now) => now.filter((x) => x !== photoId));

@@ -1,18 +1,22 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { CLIP_MODELS, CLIP_WAYS, clipWayOf, clipWon } from "../../lib/travel-shorts/clip-quality.ts"
+import { CLIP_MODELS, CLIP_WAYS, clipSecondsFor, clipWayOf, clipWon } from "../../lib/travel-shorts/clip-quality.ts"
 import { freeMotions } from "../../lib/travel-shorts/scene-edit.ts"
 
-test("영상 방식: 한 장 값과 여러 장 값을 원으로 보여 줌", () => {
-  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id)), [0, 40, 110, 180, 360])
-  assert.equal(clipWon("save", 7), 250)
-  assert.equal(clipWon("standard", 2), 360)
+test("영상 방식: 만드는 초만큼 값을 원으로 보여 줌", () => {
+  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id, 5)), [0, 40, 110, 180, 360])
+  assert.deepEqual(CLIP_WAYS.map((w) => clipWon(w.id, 3)), [0, 20, 70, 110, 220])
+  assert.equal(clipWon("save", 35), 250)
 })
 
-test("영상 방식: 예전 프로젝트는 쓰던 화질 그대로, 가장 싼 방식만 이전 모델", () => {
-  assert.equal(clipWayOf({}), "standard")
-  assert.equal(clipWayOf({ clip1080: true }), "high")
-  assert.equal(clipWayOf({ clip1080: true, clipWay: "save" }), "save")
+test("영상 길이: 장면만큼만 만들고, 목소리가 아직 없으면 조금 넉넉하게", () => {
+  assert.deepEqual([2.3, 3.02, 3.2, 4.6, 14].map((s) => clipSecondsFor(s)), [3, 3, 4, 5, 10])
+  assert.deepEqual([2.3, 2.6, 3.2].map((s) => clipSecondsFor(s, false)), [3, 4, 4])
+})
+
+test("영상 방식: 고르지 않았으면 가장 싼 AI 영상", () => {
+  assert.equal(clipWayOf({}), "save")
+  assert.equal(clipWayOf({ clipWay: "high" }), "high")
   assert.deepEqual(CLIP_MODELS.save, { model: "prunaai/p-video", resolution: "720p", draft: true, usdPerSec: 0.005 })
 })
 

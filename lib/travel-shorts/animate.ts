@@ -4,16 +4,13 @@ import { checkTravelClip, startTravelClip, type TravelClipOrder } from "@/app/Wi
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
 import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
-import { CLIP_MODELS, type ClipQuality } from "@/lib/travel-shorts/clip-quality"
+import { CLIP_MODELS, CLIP_UNKNOWN_SEC, type ClipQuality } from "@/lib/travel-shorts/clip-quality"
 import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type ClipShot, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
 
 export const REPLICATE_KEY_MISSING = "Replicate API 키가 없습니다. 숏폼 홈 → 설정에서 입력해 주세요."
 
-/** 이보다 짧게 만들면 장면 도중 클립이 끝나 멈춰 보임 */
-const MIN_CLIP_SEC = 5
-const MAX_CLIP_SEC = 10
 const CONCURRENCY = 3
 const MAX_WAIT_MS = 10 * 60_000
 /** 결제 수단이 없는 Replicate 계정은 1분에 6번까지만 받음 */
@@ -52,10 +49,6 @@ export async function isSmallPhoto(photo: TravelPhoto): Promise<boolean> {
   const small = isSmallForClip(bmp.width, bmp.height)
   bmp.close()
   return small
-}
-
-export function clipSecondsFor(sceneSec: number): number {
-  return Math.min(MAX_CLIP_SEC, Math.max(MIN_CLIP_SEC, Math.ceil(sceneSec)))
 }
 
 /** 원본에서 자른 자리를 세로 그림으로 (720p, hd 면 1080p) */
@@ -111,10 +104,9 @@ export async function planTravelClip(photo: TravelPhoto, shot: ClipShot): Promis
 }
 
 /** @param extra 검수에서 고른 고칠 점(영어) — 프롬프트 끝에 붙임 */
-export async function animateTravelPhoto(photo: TravelPhoto, sceneSec: number, people: boolean, extra: string, quality: ClipQuality, shot: ClipShot): Promise<Blob> {
+export async function animateTravelPhoto(photo: TravelPhoto, sec: number, people: boolean, extra: string, quality: ClipQuality, shot: ClipShot): Promise<Blob> {
   const key = shotformReplicateKey()
   if (!key) throw new Error(REPLICATE_KEY_MISSING)
-  const sec = clipSecondsFor(sceneSec)
   const plan = await planTravelClip(photo, shot)
   const [first, last] = await shotFrames(photo, plan, CLIP_MODELS[quality].resolution === "1080p")
   const url = await makeClip(
@@ -201,7 +193,8 @@ export async function clipProblem(photo: TravelPhoto, clip: Blob): Promise<strin
  */
 export async function animateTravelPhotos(
   photos: TravelPhoto[],
-  sceneSecById: Map<string, number>,
+  /** 사진마다 만들 영상 길이 (clipSecondsById) */
+  secById: Map<string, number>,
   /** why = 직접 확인해 볼 곳 (없으면 빈 문자열) */
   onDone: (photoId: string, video: Blob, why: string) => void,
   people: boolean,
@@ -216,7 +209,7 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        const clip = await animateTravelPhoto(photo, sceneSecById.get(photo.id) ?? 4, people, extraById.get(photo.id) ?? "", quality, shots.get(photo.id) ?? fallbackPlan(photo).shot)
+        const clip = await animateTravelPhoto(photo, secById.get(photo.id) ?? CLIP_UNKNOWN_SEC, people, extraById.get(photo.id) ?? "", quality, shots.get(photo.id) ?? fallbackPlan(photo).shot)
         onDone(photo.id, clip, await clipProblem(photo, clip))
         done += 1
       } catch (e) {

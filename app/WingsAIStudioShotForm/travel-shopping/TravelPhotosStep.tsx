@@ -51,7 +51,7 @@ import {
 } from "./travel-ui";
 import { TravelClipReview } from "./TravelClipReview";
 import { TravelRedrawPanel } from "./TravelRedrawPanel";
-import type { TravelClips } from "./use-travel-clips";
+import { clipSecondsById, type TravelClips } from "./use-travel-clips";
 import type { TravelRedraw } from "./use-travel-redraw";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
@@ -250,6 +250,8 @@ export function TravelPhotosStep({
   const picked = photos.filter((p) => chosen.includes(p.id) && !p.video && !clips.working.includes(p.id));
 
   const way = clipWayOf(project);
+  const clipSecs = clipSecondsById(project);
+  const pickedSec = picked.reduce((sum, p) => sum + clipSecs.get(p.id)!, 0);
   const [freeNote, setFreeNote] = useState("");
 
   const makePicked = () => {
@@ -606,7 +608,7 @@ export function TravelPhotosStep({
               {picked.length
                 ? way === "free"
                   ? `고른 ${picked.length}장에 무료 효과 넣기`
-                  : `고른 ${picked.length}장 영상으로 만들기 (약 ${clipWon(way, picked.length).toLocaleString()}원)`
+                  : `고른 ${picked.length}장 영상으로 만들기 (약 ${clipWon(way, pickedSec).toLocaleString()}원)`
                 : making
                   ? `${making}장 만드는 중`
                   : "영상으로 만들 사진을 고르세요"}
@@ -635,15 +637,15 @@ export function TravelPhotosStep({
                     />
                     {w.name}
                   </span>
-                  <span className="mt-1 text-[15px] font-bold tabular-nums text-[#0a7c86]">
-                    {w.id === "free" ? "0원" : `한 장 약 ${clipWon(w.id)}원`}
+                  <span className="mt-1 whitespace-pre-line text-[15px] font-bold tabular-nums text-[#0a7c86]">
+                    {w.id === "free" ? "0원" : `3초 약 ${clipWon(w.id, 3)}원\n5초 약 ${clipWon(w.id, 5)}원`}
                   </span>
                   <span className="mt-1 text-[13px] leading-snug text-[#5c6170]">{w.good}</span>
                 </label>
               ))}
             </div>
             <p className="mt-2 text-[13px] text-[#5c6170]">
-              5초 영상 기준이에요. 장면이 더 길거나 환율이 바뀌면 금액이 달라질 수 있어요.
+              장면 길이만큼만 만들어 초 단위로 결제돼요. 대본이 없으면 길이를 몰라 5초로 만드니, 대본과 목소리를 먼저 만들면 더 저렴해요. 환율에 따라 조금 달라질 수 있어요.
             </p>
             {freeNote ? <p role="status" className="mt-2 text-[14px] font-bold text-[#0a7c86]">{freeNote}</p> : null}
           </fieldset>

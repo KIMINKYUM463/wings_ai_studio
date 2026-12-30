@@ -334,8 +334,6 @@ export type TravelProject = {
   sourceId?: string
   /** AI 영상에 사람(커플·가족·손) 등장 연출 허용 */
   animatePeople?: boolean
-  /** 예전 프로젝트의 1080p 켜기. 지금은 clipWay 가 먼저 */
-  clip1080?: boolean
   /** 사진을 움직이는 방식 (무료 효과 · AI 영상 단계) */
   clipWay?: ClipWay
   /** 썸네일 스튜디오에서 만든 그림과, 다시 열어 고칠 때 쓰는 편집 상태 */

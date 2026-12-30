@@ -4,8 +4,15 @@ export type ClipQuality = "save" | "draft" | "standard" | "high"
 export type ClipWay = "free" | ClipQuality
 
 const WON_PER_USD = 1450
-/** AI 영상 한 장의 가장 짧은 길이. 장면이 더 길면 그만큼 늘어남 */
-export const CLIP_BASE_SEC = 5
+/** AI 영상 한 장의 길이(초). 초마다 결제되므로 장면 길이만큼만 만듦 */
+const CLIP_MIN_SEC = 3
+const CLIP_MAX_SEC = 10
+/** 대본이 없어 장면 길이를 모를 때. 장면보다 짧으면 끝에서 멈춰 보이므로 넉넉하게 */
+export const CLIP_UNKNOWN_SEC = 5
+
+/** @param voiced 목소리까지 만들어 길이가 정해졌는지. 아니면 말이 조금 길어질 것에 대비해 여유를 둠 */
+export const clipSecondsFor = (sceneSec: number, voiced = true): number =>
+  Math.min(CLIP_MAX_SEC, Math.max(CLIP_MIN_SEC, Math.ceil(sceneSec + (voiced ? -0.05 : 0.5))))
 
 /** Replicate 에 보낼 모델과 설정 */
 export const CLIP_MODELS: Record<ClipQuality, { model: string; resolution: "720p" | "1080p"; draft: boolean; usdPerSec: number }> = {
@@ -23,9 +30,9 @@ export const CLIP_WAYS: Array<{ id: ClipWay; name: string; good: string }> = [
   { id: "high", name: "고화질", good: "화면이 가장 또렷하고 선명해요" },
 ]
 
-/** 5초짜리 여러 장의 값(원). 10원 아래는 반올림 */
-export const clipWon = (way: ClipWay, count = 1): number =>
-  way === "free" ? 0 : Math.round((CLIP_MODELS[way].usdPerSec * CLIP_BASE_SEC * count * WON_PER_USD) / 10) * 10
+/** 모두 합쳐 몇 초짜리 영상의 값(원). 10원 아래는 반올림 */
+export const clipWon = (way: ClipWay, seconds: number): number =>
+  way === "free" ? 0 : Math.round((CLIP_MODELS[way].usdPerSec * seconds * WON_PER_USD) / 10) * 10
 
-/** 고른 방식. 예전 프로젝트는 표준, 1080p 를 켜 뒀으면 고화질 */
-export const clipWayOf = (p: { clipWay?: ClipWay; clip1080?: boolean }): ClipWay => p.clipWay ?? (p.clip1080 ? "high" : "standard")
+/** 고른 방식. 안 골랐으면 가장 싼 AI 영상 (비싼 방식은 직접 고를 때만) */
+export const clipWayOf = (p: { clipWay?: ClipWay }): ClipWay => p.clipWay ?? "save"
