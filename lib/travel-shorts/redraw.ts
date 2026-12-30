@@ -4,18 +4,11 @@ import { SAME_PEOPLE, labelHasPeople } from "./may/video-prompts.ts"
 import { WON_PER_USD } from "./clip-quality.ts"
 import type { TravelPhoto } from "./types.ts"
 
-export type RedrawQuality = "lite" | "cheap" | "fine"
+export type RedrawQuality = "cheap" | "mid" | "fine"
 type RedrawModel = { model: string; usd: number; name: string; good: string; input: (prompt: string, image: string) => Record<string, unknown> }
 /** 새로 그리는 모델과 한 장 값 (2026-12-30 Replicate 공식 페이지). 어느 것을 골라도 원본은 참고로만 보내고 새로 그림 */
 export const REDRAW_MODELS: Record<RedrawQuality, RedrawModel> = {
-  // 100만 화소마다 0.001달러: 받는 그림 4 + 보내는 사진 2 까지
-  lite: {
-    model: "black-forest-labs/flux-2-klein-4b",
-    usd: 0.006,
-    name: "최저가",
-    good: "가장 저렴해요",
-    input: (prompt, image) => ({ prompt, images: [image], aspect_ratio: "9:16", output_megapixels: "4", output_format: "jpg" }),
-  },
+  // 더 싼 flux-2-klein-4b(약 10원)는 없던 층·화분을 그려 넣어 뺐음 (12-31 시험 3장 중 3장)
   cheap: {
     model: "prunaai/p-image-edit",
     usd: 0.01,
@@ -24,11 +17,19 @@ export const REDRAW_MODELS: Record<RedrawQuality, RedrawModel> = {
     // turbo 는 복잡한 그림에서 끄라고 안내돼 있음 (값은 같음)
     input: (prompt, image) => ({ prompt, images: [image], aspect_ratio: "9:16", turbo: false }),
   },
+  // 2K 도 1K 와 같은 값 (2026-12-31 공식 페이지). 지시문을 멋대로 꾸미면 없던 것이 생겨서 끔
+  mid: {
+    model: "bytedance/seedream-4",
+    usd: 0.03,
+    name: "중간",
+    good: "2K로 크게 그려요",
+    input: (prompt, image) => ({ prompt, image_input: [image], aspect_ratio: "9:16", size: "2K", enhance_prompt: false }),
+  },
   fine: {
     model: "google/nano-banana-2.1",
     usd: 0.0504,
     name: "고화질",
-    good: "2K로 가장 크게 그려요",
+    good: "2K로 가장 꼼꼼하게 그려요",
     input: (prompt, image) => ({ prompt, image_input: [image], aspect_ratio: "9:16", resolution: "2K", output_format: "jpg" }),
   },
 }
@@ -40,6 +41,9 @@ export const redrawWon = (n: number, quality: RedrawQuality): number => Math.rou
 
 /** 1080×1920 을 채우려면 1.5배 넘게 늘려야 하는 사진 */
 export const needsRedraw = (w: number, h: number) => Math.min(h, (w * 16) / 9) < 1280
+
+/** 화면(1080×1920)보다 작아 늘려 써야 하는 그림: 무료로 키울 수 있음 */
+export const canUpgrade = (w: number, h: number) => w > 0 && Math.min(h, (w * 16) / 9) < 1920
 
 /** 숙소에서 가져온 사진. 크기와 상관없이 참고로만 씀 */
 const isStayPhoto = (p: Pick<TravelPhoto, "id">) => p.id.startsWith("cp-")
@@ -59,15 +63,16 @@ Fail Image 2 if you see ANY of these:
 - letters or numbers that are garbled or not in Image 1
 - people whose face, body or clothes changed or look unnatural, or people who are not in Image 1
 - bent or melted things, visible seams, borders, blurred bars or repeated parts
-These are fine: the far left and right of Image 1 are cut off; the empty area above continues the same sky or ceiling; the empty area below continues the same ground, floor, grass or water; the picture is sharper and small details are clearer.
+These are fine: the far left and right of Image 1 are cut off; the empty area above continues the same sky or ceiling; the empty area below continues the same ground, floor, grass or water; something Image 1 shows only in part, cut off by its edge or hidden, is now seen whole in the same place (the top of an island, the lower half of a window, the floor under that window, the deck at the end of a pool); the picture is sharper and small details are clearer.
 If you are not sure, fail it.
 Output JSON only: {"seen":"for each main building, window and piece of furniture: same as Image 1, or what is different (English, short)","ok":true or false,"why":"fail 이유를 한국어로 25자 안에. 통과면 빈 문자열"}`
 
 /** 검사 2: 다른 AI 가 '원본에 없는 것'만 찾음 */
 export const REDRAW_NEW_THINGS_PROMPT = `Image 1 is a real photo of a hotel. Image 2 is a vertical picture drawn from it.
-Go through Image 2 from top to bottom. For every object, structure, facility, sign and person in it, look for the same thing in Image 1.
+Go through Image 2 from top to bottom. For every object, structure, facility, sign and person in it, look for the same thing in Image 1, also at the edges of Image 1 where things are only partly visible.
 "added": list each thing that is in Image 2 but not in Image 1 (pool, water, building, window, door, furniture, lamp, plant, person, animal, text, vehicle).
-Do not list: more of the same sky, ceiling, wall, floor, paving, grass, sand or water that continues past the top or bottom edge of Image 1; parts of Image 1 that are cut off; sharper detail; light, reflections and shadows.
+Always list: an extra storey or row of windows, a potted plant, and a pool or water where the bottom edge of Image 1 shows paving or ground.
+Do not list: the rest of something that Image 1 already shows in part, cut off by its edge (an island or hill whose top is cut off, the sea below the islands, the lower part of a window, the deck at the end of a pool); a plain floor or ceiling that must be there because Image 1 is taken indoors; more of the same sky, ceiling, wall, floor, paving, grass, sand or water that continues past the top or bottom edge of Image 1; parts of Image 1 that are cut off; sharper detail; light, reflections and shadows.
 Output JSON only: {"added":[{"what":"English, short","ko":"한국어 15자 안"}]}. If nothing was added, answer {"added":[]}.`
 
 /** 인스타 숙소 릴스의 구도 (2026-12-30 에 9편 확인). 보는 자리는 원본 그대로 두고 담는 방식만 가져옴 */

@@ -3,12 +3,13 @@
 /** 숙소 사진은 참고로만 쓰고 화면을 AI 로 새로 그리기: Replicate(유료·자동) 또는 Flow(무료·직접). 원본과 같으면 바로 장면에 쓰임 */
 
 import { useEffect, useState } from "react";
-import { Copy, Download, ExternalLink, Loader2, Sparkles, Upload } from "lucide-react";
+import { Copy, Download, ExternalLink, Loader2, Maximize2, Sparkles, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { REDRAW_MODELS, REDRAW_QUALITIES, mustRedraw, redrawWon, undoRedraw, withRedraw, type RedrawQuality } from "@/lib/travel-shorts/redraw";
-import type { TravelPhoto } from "@/lib/travel-shorts/types";
+import { REDRAW_MODELS, REDRAW_QUALITIES, canUpgrade, mustRedraw, redrawWon, undoRedraw, withRedraw, type RedrawQuality } from "@/lib/travel-shorts/redraw";
+import { pictureOf, type TravelPhoto } from "@/lib/travel-shorts/types";
 import { ErrorNote, btnGhost, btnInk, btnPrimary, panelClass, useBlobUrl } from "./travel-ui";
 import { FLOW_URL, flowKind, type TravelRedraw } from "./use-travel-redraw";
+import type { SharpPhotos } from "./use-sharp-photos";
 
 export type Size = [number, number];
 
@@ -17,7 +18,7 @@ export function usePhotoSizes(photos: TravelPhoto[]): Map<Blob, Size> {
   const [sizes, setSizes] = useState(new Map<Blob, Size>());
   useEffect(() => {
     let gone = false;
-    const missing = photos.map((p) => p.blob).filter((b) => !sizes.has(b));
+    const missing = photos.map(pictureOf).concat(photos.map((p) => p.blob)).filter((b, i, all) => !sizes.has(b) && all.indexOf(b) === i);
     if (!missing.length) return;
     void Promise.all(
       missing.map(async (b): Promise<[Blob, Size]> => {
@@ -138,6 +139,7 @@ export function TravelRedrawPanel({
   photos,
   sizes,
   redraw,
+  sharp,
   quality,
   onQuality,
   clipping,
@@ -146,6 +148,8 @@ export function TravelRedrawPanel({
   photos: TravelPhoto[];
   sizes: Map<Blob, Size>;
   redraw: TravelRedraw;
+  /** 새 그림을 고화질로 키우기 */
+  sharp?: SharpPhotos;
   quality: RedrawQuality;
   onQuality: (quality: RedrawQuality) => void;
   /** AI 영상으로 만드는 중인 사진 id */
@@ -163,6 +167,9 @@ export function TravelRedrawPanel({
   const todo = raw.filter((p) => !p.heldRedraw && !redraw.working.includes(p.id));
   const shown = stills.filter((p) => all || isRaw(p) || p.original || p.heldRedraw || redraw.working.includes(p.id));
   const hidden = stills.length - shown.length;
+  /** 새로 그렸는데 화면보다 작은 그림 */
+  const isSmall = (p: TravelPhoto) => Boolean(sharp && p.original && !p.heldRedraw && !p.sharp?.size && canUpgrade(...(sizes.get(p.blob) ?? [0, 0])));
+  const small = stills.filter((p) => isSmall(p) && !sharp?.upgrading.includes(p.blob) && !redraw.working.includes(p.id));
 
   return (
     <section aria-labelledby="ai-redraw" className={`mt-6 ${panelClass}`}>
@@ -179,12 +186,20 @@ export function TravelRedrawPanel({
             자동으로 그리는 중에 창을 닫았다면 1시간 안에 이 프로젝트를 다시 열어 주세요. 완성된 그림은 1시간만 보관돼요.
           </p>
         </div>
-        {todo.length ? (
-          <Button type="button" className={btnInk} onClick={() => void redraw.auto(todo)}>
-            <Sparkles className="mr-2 h-4 w-4" aria-hidden />
-            {todo.length}장 모두 자동으로 ({won(todo.length)})
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {small.length > 1 ? (
+            <Button type="button" variant="outline" className={btnGhost} onClick={() => void sharp?.upgrade(small)}>
+              <Maximize2 className="mr-2 h-4 w-4" aria-hidden />
+              새 그림 {small.length}장 고화질로 (무료)
+            </Button>
+          ) : null}
+          {todo.length ? (
+            <Button type="button" className={btnInk} onClick={() => void redraw.auto(todo)}>
+              <Sparkles className="mr-2 h-4 w-4" aria-hidden />
+              {todo.length}장 모두 자동으로 ({won(todo.length)})
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <div role="radiogroup" aria-label="그림 방식" className="mt-4 grid gap-2 sm:grid-cols-3">
@@ -213,7 +228,7 @@ export function TravelRedrawPanel({
             const index = photos.indexOf(p);
             const name = `${index + 1}번 사진`;
             const drawn = Boolean(p.original || p.heldRedraw);
-            const got = p.original ? sizes.get(p.blob) : undefined;
+            const upgrading = Boolean(sharp?.upgrading.includes(p.blob));
             return (
               <li key={p.id} className="flex flex-col gap-3 rounded-2xl border border-[#e3e6ec] bg-white p-4">
                 <p className="truncate text-[14px] font-bold text-[#0e1016]">
@@ -226,7 +241,7 @@ export function TravelRedrawPanel({
                     label="원본"
                     size={p.original ? undefined : sizes.get(p.blob)}
                   />
-                  {p.heldRedraw ? <Picture blob={p.heldRedraw} label="빼 둔 그림" /> : p.original ? <Picture blob={p.blob} label="새 그림" size={got} /> : null}
+                  {p.heldRedraw ? <Picture blob={p.heldRedraw} label="빼 둔 그림" /> : p.original ? <Picture blob={pictureOf(p)} label={p.sharp?.size ? "고화질" : "새 그림"} size={sizes.get(pictureOf(p))} /> : null}
                 </div>
                 {p.heldRedraw ? (
                   <p className="rounded-xl bg-[#fff3d6] px-3 py-2 text-[13px] leading-relaxed text-[#6b4700]">
@@ -234,10 +249,25 @@ export function TravelRedrawPanel({
                     {p.redrawNote}
                   </p>
                 ) : null}
-                {got?.[0] && got[0] < 1080 ? (
-                  <p className="text-[13px] leading-relaxed text-[#6b4700]">
-                    받은 그림이 1080보다 작아요. Flow에서 2K로 내려받아 올리면 더 선명해요.
+                {upgrading ? (
+                  <p role="status" className="flex items-center gap-2 text-[14px] font-bold text-[#0a7c86]">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden />
+                    고화질로 키우는 중이에요. 컴퓨터에 따라 몇 분 걸릴 수 있어요.
                   </p>
+                ) : isSmall(p) && !redraw.working.includes(p.id) ? (
+                  <Button type="button" variant="outline" className={btnGhost} aria-label={`${name} 고화질로 키우기`} onClick={() => void sharp?.upgrade([p])}>
+                    <Maximize2 className="mr-1.5 h-4 w-4" aria-hidden />
+                    고화질로 키우기 (무료)
+                  </Button>
+                ) : p.original && p.sharp?.size && !p.heldRedraw ? (
+                  <button
+                    type="button"
+                    aria-label={`${name} 키우기 전 그림으로`}
+                    className="self-start text-sm font-semibold text-[#5c6170] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25"
+                    onClick={() => onPatch(p.id, { sharp: new Blob() })}
+                  >
+                    키우기 전 그림으로
+                  </button>
                 ) : null}
                 {redraw.working.includes(p.id) ? null : <FlowGuide photo={p} index={index} name={name} redraw={redraw} />}
                 {redraw.working.includes(p.id) ? (
@@ -304,7 +334,7 @@ export function TravelRedrawPanel({
           {all ? "그릴 사진만 보기" : `다른 사진 ${hidden}장도 보기`}
         </button>
       ) : null}
-      <ErrorNote message={redraw.error} />
+      <ErrorNote message={redraw.error || sharp?.upgradeError || ""} />
     </section>
   );
 }

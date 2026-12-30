@@ -173,7 +173,7 @@ export function keepClips(next: TravelPhoto[], now: TravelPhoto[]): TravelPhoto[
     // 그동안 새로 그린 그림으로 바꿨으면 옛 사진으로 잡은 자리 대신 지금 것을 씀
     const swapped =
       cur.blob === p.blob
-        ? {}
+        ? { sharp: cur.sharp ?? p.sharp }
         : { blob: cur.blob, focusX: cur.focusX, focusY: cur.focusY, focusByUser: cur.focusByUser, sharp: cur.sharp, depth: cur.depth, water: cur.water }
     return { ...p, ...swapped, video: cur.video, heldVideo: cur.heldVideo, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redrawId: cur.redrawId, original: cur.original, heldRedraw: cur.heldRedraw, redrawNote: cur.redrawNote, keepOriginal: cur.keepOriginal }
   })

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { clipPrompt } from "../../lib/travel-shorts/clip-prompt.ts"
 import { autoShots, shotCrops } from "../../lib/travel-shorts/clip-shot.ts"
-import { REDRAW_MODELS, REDRAW_QUALITIES, holdRedraw, isRawScene, mustRedraw, needsRedraw, redrawPrompt, redrawQualityOf, redrawWon, undoRedraw, withRedraw } from "../../lib/travel-shorts/redraw.ts"
+import { REDRAW_MODELS, REDRAW_QUALITIES, canUpgrade, holdRedraw, isRawScene, mustRedraw, needsRedraw, redrawPrompt, redrawQualityOf, redrawWon, undoRedraw, withRedraw } from "../../lib/travel-shorts/redraw.ts"
 import { keepClips } from "../../lib/travel-shorts/scene-edit.ts"
 import type { TravelPhoto } from "../../lib/travel-shorts/types.ts"
 
@@ -40,13 +40,22 @@ test("a redraw finished while the script was being written is not lost", () => {
   assert.equal(kept!.focusX, 0.5)
   assert.equal(kept!.original?.blob, before.blob)
   assert.equal(kept!.note, "침실")
+  const big = new Blob(["big"])
+  assert.equal(keepClips([before], [{ ...before, sharp: big }])[0]!.sharp, big)
   assert.equal(keepClips([{ ...before, focusX: 0.3 }], [before])[0]!.focusX, 0.3)
 })
 
 test("redrawn pictures keep the real place", () => {
   assert.match(redrawPrompt(photo({ note: "객실 침대" })), /same number and position of windows[\s\S]*80% from the left[\s\S]*no pool or water and no extra chairs[\s\S]*Do not add people/)
   // 싼 모델에는 사진에 없는 것의 이름을 말하지 않음 (말하면 그려 넣음)
-  assert.doesNotMatch(redrawPrompt(photo({ note: "창가", role: "room" }), "lite"), /\b(bed|building|pool|chair|furniture)/)
+  assert.doesNotMatch(redrawPrompt(photo({ note: "창가", role: "room" }), "cheap"), /\b(bed|building|pool|chair|furniture)/)
+})
+
+test("only drawings smaller than the finished video can be upgraded", () => {
+  assert.equal(canUpgrade(768, 1376), true) // 절약
+  assert.equal(canUpgrade(1440, 2560), false) // 중간
+  assert.equal(canUpgrade(1536, 2752), false) // 고화질
+  assert.equal(canUpgrade(0, 0), false) // 아직 크기를 못 잼
 })
 
 test("photos taken from the hotel page are only a reference, whatever their size", () => {
@@ -98,5 +107,7 @@ test("every picture model only gets the photo as a reference, and the default is
     assert.deepEqual(input.images ?? input.image_input, ["data:image/jpeg;base64,AA"])
   }
   assert.ok(redrawWon(1, redrawQualityOf({})) <= 20)
-  assert.deepEqual(REDRAW_QUALITIES.map((q) => redrawWon(1, q)), [10, 15, 75])
+  assert.deepEqual(REDRAW_QUALITIES.map((q) => redrawWon(1, q)), [15, 45, 75])
+  // 뺀 10원 모델을 골라 둔 프로젝트는 기본값으로 열림
+  assert.equal(redrawQualityOf({ redrawQuality: "lite" as never }), "cheap")
 })

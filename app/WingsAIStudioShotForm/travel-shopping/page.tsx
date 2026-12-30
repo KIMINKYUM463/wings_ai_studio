@@ -891,7 +891,7 @@ export default function TravelShoppingPage() {
           </p>
         ) : null}
         {project.step === "info" ? <TravelInfoStep {...stepProps} /> : null}
-        {project.step === "photos" ? <TravelPhotosStep {...stepProps} clips={clips} redraw={redraw} /> : null}
+        {project.step === "photos" ? <TravelPhotosStep {...stepProps} clips={clips} redraw={redraw} sharp={sharp} /> : null}
         {project.step === "script" ? <TravelScriptStep {...stepProps} /> : null}
         {project.step === "template" ? (
           <TravelTemplateStep {...stepProps} />

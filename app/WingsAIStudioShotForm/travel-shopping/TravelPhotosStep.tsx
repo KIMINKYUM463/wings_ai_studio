@@ -54,6 +54,7 @@ import { mustRedraw, redrawQualityOf, redrawWon } from "@/lib/travel-shorts/redr
 import { TravelRedrawPanel, usePhotoSizes } from "./TravelRedrawPanel";
 import { type TravelClips } from "./use-travel-clips";
 import type { TravelRedraw } from "./use-travel-redraw";
+import type { SharpPhotos } from "./use-sharp-photos";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
@@ -106,7 +107,8 @@ export function TravelPhotosStep({
   onNext,
   clips,
   redraw,
-}: TravelStepProps & { clips: TravelClips; redraw?: TravelRedraw }) {
+  sharp,
+}: TravelStepProps & { clips: TravelClips; redraw?: TravelRedraw; sharp?: SharpPhotos }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [scene, setScene] = useState<ArrangeState | null>(null);
   const busy = scene !== null;
@@ -611,6 +613,7 @@ export function TravelPhotosStep({
           photos={photos}
           sizes={sizes}
           redraw={redraw}
+          sharp={sharp}
           quality={redrawQualityOf(project)}
           onQuality={(redrawQuality) => update((p) => ({ ...p, redrawQuality }))}
           clipping={clips.working}

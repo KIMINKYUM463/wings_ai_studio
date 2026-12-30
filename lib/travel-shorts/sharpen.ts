@@ -7,6 +7,9 @@ import type { TravelPhoto } from "@/lib/travel-shorts/types"
 
 const made = new WeakMap<Blob, Promise<Blob>>()
 
+/** 직접 눌렀을 때: 새로 그린 그림을 화면보다 크게 키움. 그래픽 장치가 없어도 시간을 들여 함 */
+export const upgradePhoto = (blob: Blob): Promise<Blob> => readPhotoMap<Blob>("/travel-sharpen-worker.js", blob, Infinity, { patient: true })
+
 /** 이미 충분히 큰 사진이면 빈 Blob */
 export function sharpenPhoto({ blob, sharp }: Pick<TravelPhoto, "blob" | "sharp">): Promise<Blob> {
   if (sharp) return Promise.resolve(sharp)

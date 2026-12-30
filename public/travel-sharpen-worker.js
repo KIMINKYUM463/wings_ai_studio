@@ -14,7 +14,7 @@ const TILE = 512
 const PAD = 12
 /** 결과 높이: 1080×1920 화면에서 카메라가 20% 다가가도 늘어나지 않는 크기 */
 const TALL = 2304
-/** 그래픽 장치를 못 쓰면 1만 화소에 1초 넘게 걸림 → 이보다 큰 사진은 그대로 둠 */
+/** 그래픽 장치를 못 쓰면 1만 화소에 1초 넘게 걸림 → 이보다 큰 사진은 그대로 둠 (직접 누른 것은 기다리고 함) */
 const SLOW_LIMIT = 300_000
 
 let session
@@ -44,14 +44,14 @@ const spans = (size) => {
   return Array.from({ length: n }, (_, i) => [Math.round((size * i) / n), Math.round((size * (i + 1)) / n)])
 }
 
-async function sharpen(bitmap) {
+async function sharpen(bitmap, patient) {
   session ??= load()
   const { gpu, run } = await session.catch((e) => {
     session = undefined
     throw e
   })
   const { width, height } = bitmap
-  if (!gpu && width * height > SLOW_LIMIT) return new Blob()
+  if (!gpu && !patient && width * height > SLOW_LIMIT) return new Blob()
   const src = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true })
   src.drawImage(bitmap, 0, 0)
   const k = Math.min(SCALE, TALL / Math.min(height, (width * 16) / 9))
@@ -84,15 +84,20 @@ async function sharpen(bitmap) {
       const box = [x0 - l, y0 - t, x1 - x0 + l + r, y1 - y0 + t + b]
       ctx.drawImage(tile, (box[0] - x) * SCALE, (box[1] - y) * SCALE, box[2] * SCALE, box[3] * SCALE, box[0] * k, box[1] * k, box[2] * k, box[3] * k)
     }
+  if (patient) {
+    // 새로 그린 그림은 나뭇잎·벽의 결까지 뭉개지므로 원래 그림을 반 섞음 (윤곽은 또렷하게 남음. 12-31 비교)
+    ctx.globalAlpha = 0.5
+    ctx.drawImage(bitmap, 0, 0, out.width, out.height)
+  }
   return out.convertToBlob({ type: "image/jpeg", quality: 0.93 })
 }
 
 // 한 장씩 차례로 (같은 모델을 동시에 돌리면 오류가 남)
 let line = Promise.resolve()
-self.onmessage = ({ data: { id, bitmap } }) => {
+self.onmessage = ({ data: { id, bitmap, patient } }) => {
   line = line.then(async () => {
     try {
-      self.postMessage({ id, map: await sharpen(bitmap) })
+      self.postMessage({ id, map: await sharpen(bitmap, patient) })
     } catch (e) {
       self.postMessage({ id, error: String(e?.message || e) })
     } finally {
