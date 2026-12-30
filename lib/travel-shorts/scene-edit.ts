@@ -9,11 +9,11 @@ type Variant = TravelScriptVariant
 const NEW_MOTIONS: TravelScene["motion"][] = ["push-in", "pan-left", "pull-out", "pan-right", "rise"]
 const nextMotion = (scenes: TravelScene[]) => NEW_MOTIONS[(NEW_MOTIONS.indexOf(scenes[scenes.length - 1]?.motion ?? "rise") + 1) % NEW_MOTIONS.length]!
 
-/** 고른 사진의 장면에 앞뒤와 겹치지 않는 무료 카메라 효과를 넣음 */
-export function freeMotions(v: Variant, photoIds: Set<string>): Variant {
-  const scenes = [...v.scenes]
+/** 고른 사진의 장면에 무료 카메라 효과를 넣음. 사용자가 고른 효과(wanted)가 있으면 그대로, 없으면 앞뒤와 겹치지 않게 */
+export function freeMotions(v: Variant, photoIds: Set<string>, wanted?: Map<string, TravelScene["motion"] | undefined>): Variant {
+  const scenes = v.scenes.map((s) => ({ ...s, motion: (photoIds.has(s.photoId) && wanted?.get(s.photoId)) || s.motion }))
   scenes.forEach((s, i) => {
-    if (!photoIds.has(s.photoId)) return
+    if (!photoIds.has(s.photoId) || wanted?.get(s.photoId)) return
     const near = [scenes[i - 1]?.motion, scenes[i + 1]?.motion]
     const from = (NEW_MOTIONS.indexOf(near[0] ?? "rise") + 1) % NEW_MOTIONS.length
     const motion = NEW_MOTIONS.map((_, k) => NEW_MOTIONS[(from + k) % NEW_MOTIONS.length]!).find((m) => !near.includes(m))!

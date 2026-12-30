@@ -22,7 +22,7 @@ import {
 import { alignScenesToPhotos, freeMotions, isAiClip, movePhotoScene, movePhotoTo, patchTravelPhoto, sortPhotosByScenes } from "@/lib/travel-shorts/scene-edit";
 import { videoPosterBlob } from "@/lib/travel-shorts/render";
 import { CLIP_WAYS, clipWayOf, clipWon } from "@/lib/travel-shorts/clip-quality";
-import { SHOT_LABELS, type ClipShot } from "@/lib/travel-shorts/clip-shot";
+import { FREE_MOTION, SHOT_LABELS, type ClipShot } from "@/lib/travel-shorts/clip-shot";
 import {
   TRAVEL_MAX_PHOTOS,
   TRAVEL_PHOTO_ROLES,
@@ -263,10 +263,11 @@ export function TravelPhotosStep({
     setFreeNote("");
     if (way !== "free") return void clips.make(picked);
     const ids = new Set(picked.map((p) => p.id));
-    update((p) => ({ ...p, variants: p.variants.map((v) => freeMotions(v, ids)) }));
+    const wanted = new Map(picked.map((p) => [p.id, p.userShot && FREE_MOTION[p.userShot]]));
+    update((p) => ({ ...p, variants: p.variants.map((v) => freeMotions(v, ids, wanted)) }));
     setFreeNote(
       project.variants.length
-        ? `${picked.length}장에 서로 다른 무료 효과를 넣었어요. 완성 단계에서 움직이는 모습을 볼 수 있어요.`
+        ? `${picked.length}장에 무료 효과를 넣었어요. 완성 단계에서 움직이는 모습을 볼 수 있어요.`
         : "대본을 만들면 사진마다 무료 효과가 자동으로 들어가요.",
     );
   };
@@ -547,17 +548,17 @@ export function TravelPhotosStep({
                   </span>
                 </div>
                 <label className="block px-2.5 pb-2">
-                  <span className="text-[12px] font-bold text-[#5c6170]">촬영 방식</span>
+                  <span className="text-[12px] font-bold text-[#5c6170]">영상 효과 (추가 요금 없음)</span>
                   <select
                     value={photo.userShot ?? ""}
                     disabled={clips.working.includes(photo.id)}
                     onChange={(e) => patchPhoto(photo.id, { userShot: (e.target.value || undefined) as ClipShot | undefined })}
-                    aria-label={`${index + 1}번 사진 촬영 방식`}
+                    aria-label={`${index + 1}번 사진 영상 효과`}
                     className="mt-1 h-9 w-full rounded-lg border border-[#e3e6ec] bg-white px-2 text-[13px] text-[#0e1016] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/30 disabled:opacity-50"
                   >
                     <option value="">자동 (앞뒤 사진과 다르게)</option>
                     {(Object.keys(SHOT_LABELS) as ClipShot[]).map((k) => (
-                      <option key={k} value={k}>{SHOT_LABELS[k]}</option>
+                      <option key={k} value={k} disabled={way === "free" && !FREE_MOTION[k]}>{SHOT_LABELS[k]}</option>
                     ))}
                   </select>
                 </label>
@@ -628,7 +629,7 @@ export function TravelPhotosStep({
                     way === w.id ? "border-[#0a7c86] bg-[#eef7f8] ring-1 ring-[#0a7c86]" : "border-[#e3e6ec] bg-white hover:border-[#0a7c86]"
                   }`}
                 >
-                  <span className="flex items-center gap-2 text-[15px] font-bold text-[#0e1016]">
+                  <span className="flex items-center gap-2 whitespace-nowrap text-[15px] font-bold text-[#0e1016]">
                     <input
                       type="radio"
                       name="clip-way"
@@ -640,16 +641,16 @@ export function TravelPhotosStep({
                       className="h-4 w-4 accent-[#0a7c86] focus-visible:outline-none"
                     />
                     {w.name}
-                  </span>
-                  <span className="mt-1 whitespace-pre-line text-[15px] font-bold tabular-nums text-[#0a7c86]">
-                    {w.id === "free" ? "0원" : `3초 약 ${clipWon(w.id, 3)}원\n5초 약 ${clipWon(w.id, 5)}원`}
+                    <span className="ml-auto text-[12px] font-medium tabular-nums text-[#5c6170]">
+                      {w.id === "free" ? "0원" : `3초 ${clipWon(w.id, 3)}원 · 5초 ${clipWon(w.id, 5)}원`}
+                    </span>
                   </span>
                   <span className="mt-1 text-[13px] leading-snug text-[#5c6170]">{w.good}</span>
                 </label>
               ))}
             </div>
             <p className="mt-2 text-[13px] text-[#5c6170]">
-              장면 길이만큼만 만들어 초 단위로 결제돼요. 대본이 없으면 길이를 몰라 5초로 만드니, 대본과 목소리를 먼저 만들면 더 저렴해요. 환율에 따라 조금 달라질 수 있어요.
+              영상 길이는 그 장면의 대본 길이에 맞춰 3초에서 10초 사이로 정해지고, 1초 단위로 결제돼요. 10초가 넘는 장면은 10초 뒤에 마지막 화면에서 멈춰요. 대본이 아직 없으면 5초로 만들어요. 금액은 환율에 따라 조금 달라질 수 있어요.
             </p>
             {freeNote ? <p role="status" className="mt-2 text-[14px] font-bold text-[#0a7c86]">{freeNote}</p> : null}
           </fieldset>

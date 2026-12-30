@@ -46,7 +46,7 @@ export function TravelClipReview({
   /** 장면에 쓰인 사진 (순서대로) */
   photos: TravelPhoto[];
   busy: boolean;
-  /** 표시한 영상을 다시 만드는 값(원) */
+  /** 「다시 만들기」로 고른 영상을 다시 만드는 값(원) */
   won: number;
   open: boolean;
   onOpen: (open: boolean) => void;
@@ -72,7 +72,7 @@ export function TravelClipReview({
       {open ? (
         <>
           <p className="mt-2 text-[13px] text-[#5c6170]">
-            어색한 영상은 「다시 만들기」에 고칠 점을 고르거나 적어 두고 아래 버튼을 누르세요. 「빼기」는 그 장면을
+            어색한 영상은 「다시 만들기」를 눌러 고르고, 고칠 점을 적은 뒤 맨 아래 버튼을 누르세요. 「빼기」는 그 장면을
             사진(카메라 움직임)으로 바꿔요.
           </p>
           <ul className="mt-3 space-y-3">
@@ -139,7 +139,7 @@ export function TravelClipReview({
           </ul>
           <Button type="button" disabled={busy || !redoCount} onClick={onRedo} className={`${btnInk} mt-4`}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            {redoCount ? `표시한 ${redoCount}개 다시 만들기 (약 ${won.toLocaleString()}원)` : "다시 만들 영상을 표시하세요"}
+            {redoCount ? `고른 영상 ${redoCount}개 다시 만들기 (약 ${won.toLocaleString()}원)` : "다시 만들 영상을 고르세요"}
           </Button>
         </>
       ) : null}

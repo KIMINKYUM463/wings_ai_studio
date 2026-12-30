@@ -799,7 +799,7 @@ export function TravelPreviewStep({
                 onChange={(e) => patchStyle({ hideRegion: e.target.checked ? undefined : true })}
                 className="h-5 w-5 shrink-0 accent-[#0a7c86]"
               />
-              오른쪽 위에 지역 이름 &apos;{project.info.region.trim()}&apos; 표시
+              오른쪽 위에 지역 이름 표시
             </label>
           ) : null}
         </section>

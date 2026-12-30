@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { CLIP_MODELS, CLIP_WAYS, clipSecondsFor, clipWayOf, clipWon } from "../../lib/travel-shorts/clip-quality.ts"
+import { FREE_MOTION } from "../../lib/travel-shorts/clip-shot.ts"
 import { freeMotions } from "../../lib/travel-shorts/scene-edit.ts"
 
 test("영상 방식: 만드는 초만큼 값을 원으로 보여 줌", () => {
@@ -27,4 +28,13 @@ test("무료 효과: 고른 장면만 바꾸고 이어진 장면끼리 같지 �
   const one = freeMotions(v, new Set(["c"])).scenes.map((s) => s.motion)
   assert.notEqual(one[2], "push-in")
   assert.deepEqual([one[0], one[1], one[3], one[4]], Array(4).fill("push-in"))
+})
+
+test("무료 효과: 사진 카드에서 고른 효과를 그대로 쓰고, 안 고른 사진은 앞뒤와 다르게", () => {
+  const v = { scenes: ["a", "b", "c"].map((photoId) => ({ photoId, line: "", motion: "push-in" as const })) } as never
+  const wanted = new Map([["b", FREE_MOTION["slide-right"]], ["c", FREE_MOTION.orbit]])
+  const [a, b, c] = freeMotions(v, new Set(["a", "b", "c"]), wanted).scenes.map((s) => s.motion)
+  assert.equal(b, "pan-left")
+  assert.notEqual(a, b)
+  assert.notEqual(c, b)
 })

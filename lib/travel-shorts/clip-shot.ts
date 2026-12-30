@@ -4,7 +4,7 @@
  * 옆 이동·뒤로 물러나기는 첫·끝 장면을 원본 가로 사진 안에서 잘라 없는 곳을 지어내지 않게 함
  */
 
-import type { TravelPhoto } from "./types.ts"
+import type { TravelMotion, TravelPhoto } from "./types.ts"
 
 export const CLIP_SHOTS = {
   living: "Shot from a locked tripod: the camera does not pan, tilt, turn or travel and the framing never changes, so all attention is on what is happening in the scene.",
@@ -18,7 +18,7 @@ export const CLIP_SHOTS = {
   orbit: "Cinematic gimbal shot: the camera slowly orbits around the subject in a smooth arc, near things passing faster than far ones, with real depth.",
   "tilt-down": "Cinematic gimbal shot: the camera slowly tilts down from the top of the place to the subject below, smooth and steady.",
 } as const
-/** 사진 카드의 '촬영' 고르기 (사용자용 이름) */
+/** 사진 카드의 '영상 효과' 고르기 (사용자용 이름) */
 export const SHOT_LABELS: Record<ClipShot, string> = {
   living: "고정 (장면만 움직임)",
   "drone-forward": "드론샷 · 앞으로 날기",
@@ -31,6 +31,16 @@ export const SHOT_LABELS: Record<ClipShot, string> = {
   "tilt-down": "위에서 아래로 훑기",
 }
 export type ClipShot = keyof typeof CLIP_SHOTS
+/** 같은 효과를 AI 없이(무료) 낼 때의 카메라 움직임. 없는 것은 AI 영상에서만 됨 */
+export const FREE_MOTION: Partial<Record<ClipShot, TravelMotion>> = {
+  "drone-forward": "push-in",
+  "drone-rise": "pull-out",
+  "push-in": "push-in",
+  "pull-back": "pull-out",
+  "slide-right": "pan-left",
+  "slide-left": "pan-right",
+  "tilt-down": "rise",
+}
 /** focus = 벌어지는 일의 가로 위치(0~1). 화면 밖의 일을 쓰면 AI 가 카메라를 돌려 건물과 간판을 지어냄 (12-14 모닥불) */
 export type ClipPlan = { shot: ClipShot; life: string; focus?: number; keep?: string }
 
