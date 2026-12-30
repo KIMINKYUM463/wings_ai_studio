@@ -55,6 +55,7 @@ import { MvpXhsInlineVideoPreview } from "./MvpXhsMediaPreview"
 import { formatMediaDurationLabel } from "@/lib/serpapi-product-search"
 import { formatSearchRetryNotice, formatVideoPickLabel, MVP_LABELS as L, MVP_REPROCESS_SOURCE_ENABLED } from "./mvp-test-view-labels"
 import { shotformTikhubKey } from "@/lib/shotform-tikhub-key-client"
+import { xhsSearchUrl } from "@/lib/wings-shopping-v2/search/links"
 
 function shotformOpenAIKey(): string | null {
   if (typeof window === "undefined") return null
@@ -253,6 +254,7 @@ function SourceVideoCard({
 function PlatformResultSection({
   platform,
   result,
+  keyword,
   retrying,
   retryError,
   onRetry,
@@ -262,6 +264,8 @@ function PlatformResultSection({
   platform: MvpKeywordPlatform
   /** 플랫폼 추가 전에 저장된 프로젝트는 결과가 없다 */
   result: MvpPlatformSourceResult | undefined
+  /** 직접 찾기에 쓸 중국어 검색어 */
+  keyword: string | undefined
   retrying: boolean
   retryError: string | null
   onRetry: () => void
@@ -303,6 +307,20 @@ function PlatformResultSection({
           )}
         </Button>
       </div>
+      {platform === "xiaohongshu" && keyword ? (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <a
+            href={xhsSearchUrl(keyword)}
+            target="_blank"
+            rel="noreferrer"
+            className={cn(studio.btnGhost, "inline-flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs")}
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            {L.platform.xhsDirect}
+          </a>
+          <span className="text-xs text-slate-500">{L.platform.xhsDirectHint}</span>
+        </div>
+      ) : null}
       {result?.notice && empty ? <p className="mt-2 text-xs text-slate-500">{result.notice}</p> : null}
       {retryError ? <p className="mt-2 text-xs text-red-300">{retryError}</p> : null}
       {retrying && empty ? (
@@ -1437,6 +1455,7 @@ export function MvpTestView({ project, userId, onBackToProjects, onProjectUpdate
                 key={platform}
                 platform={platform}
                 result={mvpPlatformResult(data, platform)}
+                keyword={data.searchQueries[0]}
                 retrying={Boolean(retrying[platform])}
                 retryError={retryErr[platform] ?? null}
                 onRetry={() => void retryPlatform(platform)}

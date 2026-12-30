@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractLinks, normalizeLink, readLinks, readStartUrl } from '../../lib/wings-shopping-v2/search/links.ts';
+import { extractLinks, normalizeLink, readLinks, readStartUrl, xhsSearchUrl } from '../../lib/wings-shopping-v2/search/links.ts';
 
 test('링크 추가: 앱 공유 문구(중국어 섞임)에서 링크만 뽑는다', () => {
   const dy = '7.43 复制打开抖音，看看【小王的作品】削苹果神器太好用了 # 好物 https://v.douyin.com/iRNBho6u/ GiC:/ 08/20 a@a.Nj';
@@ -10,6 +10,16 @@ test('링크 추가: 앱 공유 문구(중국어 섞임)에서 링크만 뽑는�
   // https 없이 붙여 넣어도, 여러 줄이어도
   assert.deepEqual(extractLinks('xhslink.com/m/AbC12\nhttps://youtu.be/dQw4w9WgXcQ\nhttps://youtu.be/dQw4w9WgXcQ'), ['https://xhslink.com/m/AbC12', 'https://youtu.be/dQw4w9WgXcQ']);
   assert.deepEqual(extractLinks('링크 없음'), []);
+  // 한국어가 섞여도, 띄어쓰기 없이 바로 붙어도 링크만
+  assert.deepEqual(extractLinks('캐리어 바퀴 커버 추천! http://xhslink.com/o/AbC123xYz 복사 후 샤오홍슈에서 확인하세요'), ['http://xhslink.com/o/AbC123xYz']);
+  assert.deepEqual(extractLinks('이거http://xhslink.com/o/AbC123xYz복사 후 보기'), ['http://xhslink.com/o/AbC123xYz']);
+  assert.deepEqual(extractLinks('https://www.rednote.com/explore/6ad0dbbc0000000018010181?xsec_token=TOK%3D에서 보기'), ['https://www.rednote.com/explore/6ad0dbbc0000000018010181?xsec_token=TOK%3D']);
+});
+
+test('샤오홍슈에서 직접 찾기: 중국어 검색어를 넣은 검색 화면을 연다', () => {
+  const u = new URL(xhsSearchUrl(' 行李箱轮子保护套 & 家用 '));
+  assert.equal(u.origin + u.pathname, 'https://www.rednote.com/search_result');
+  assert.equal(u.searchParams.get('keyword'), '行李箱轮子保护套 & 家用');
 });
 
 test('링크 추가: 플랫폼별 주소를 쓰는 모양으로 바꾼다', () => {

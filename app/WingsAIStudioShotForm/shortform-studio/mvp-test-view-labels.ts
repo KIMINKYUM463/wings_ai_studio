@@ -81,6 +81,9 @@ export const MVP_LABELS = {
     empty: "표시할 영상이 없습니다.",
     emptySameQuery: "「다시 소스 찾기」를 누르면 같은 검색어로 다시 시도합니다.",
     notSearched: "이전에 저장된 프로젝트라 아직 검색하지 않았습니다. 「다시 소스 찾기」를 눌러 주세요.",
+    xhsDirect: "샤오홍슈에서 직접 찾기",
+    xhsDirectHint:
+      "샤오홍슈에 로그인해 영상을 연 뒤 공유 → 「링크 복사」를 누르고, 위의 「URL 직접 입력」 탭에 그대로 붙여 넣으세요.",
     emptyXhs: "「다시 소스 찾기」로 최대 {max}회까지 재시도할 수 있습니다.",
   },
   errors: {

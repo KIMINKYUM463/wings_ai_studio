@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, patchProject, searchThumb, startStage } from '@/lib/wings-shopping-v2/client';
+import { xhsSearchUrl } from '@/lib/wings-shopping-v2/search/links';
 import type { Project } from '@/lib/wings-shopping-v2/types';
 import { PLATFORM_COLOR, PLATFORM_LABEL } from './ui';
 import type { StepProps } from './types';
@@ -39,6 +40,10 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
   const selected = new Set(project.selected);
   const queries = project.analysis?.searchQueries;
   const keywords = [...new Set([...(queries?.youtube ?? []), ...(queries?.tiktok ?? [])])].slice(0, 6);
+
+  // 샤오홍슈에서 직접 찾기: 고른 중국어 검색어(없으면 첫 번째)로 연다
+  const china = [...(queries?.douyin ?? []), ...(queries?.xiaohongshu ?? [])].filter((k) => k.trim());
+  const xhsKeyword = queries?.picks?.china?.find((k) => china.includes(k)) ?? china[0];
 
   async function toggle(url: string) {
     const next = selected.has(url) ? project.selected.filter((u) => u !== url) : [...project.selected, url];
@@ -89,6 +94,10 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
         </div>
         <div className="flex flex-wrap gap-2">
           <button className={`btn ${linkOpen ? 'btn-primary' : 'btn-ghost'}`} aria-expanded={linkOpen} onClick={() => setLinkOpen((v) => !v)}>🔗 링크로 영상 추가</button>
+          {xhsKeyword && (
+            <a className="btn btn-ghost" href={xhsSearchUrl(xhsKeyword)} target="_blank" rel="noreferrer" onClick={() => setLinkOpen(true)}
+              title={`「${xhsKeyword}」(으)로 샤오홍슈를 새 창에 열어요`}>샤오홍슈에서 직접 찾기 ↗</a>
+          )}
           {results.some((r) => !r.manual) && (
             <button className="btn btn-ghost" disabled={running} onClick={search}>{running ? '찾는 중...' : '다시 찾기'}</button>
           )}
@@ -107,12 +116,15 @@ export default function SearchStep({ project, setProject, refresh, goNext }: Ste
             </button>
           </div>
           <textarea id="link-text" rows={3} value={linkText} onChange={(e) => setLinkText(e.target.value)} disabled={linkBusy}
-            placeholder={'더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크를 붙여 넣으세요.\n앱에서 복사한 글(중국어 섞인 공유 문구) 그대로 넣어도 돼요. 여러 개는 줄을 바꿔서.'}
+            placeholder={'더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크를 붙여 넣으세요.\n복사한 글(한국어·중국어가 섞인 공유 문구) 그대로 넣어도 돼요. 여러 개는 줄을 바꿔서.'}
             className="field mt-2 w-full resize-y text-sm" />
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button className="btn btn-primary" disabled={linkBusy || !linkText.trim()}>{linkBusy ? '링크 확인 중...' : '추가하기'}</button>
             <span className="text-xs text-muted">넣은 영상은 「담은 영상」에 바로 담기고, 다음 단계에서 장면별 클립으로 나뉘어 영상 만들 때 쓰여요.</span>
           </div>
+          {xhsKeyword && (
+            <p className="mt-2 text-xs text-muted">샤오홍슈에서 직접 찾기: 샤오홍슈에 로그인 → 마음에 드는 영상 열기 → 공유 → 「링크 복사」 → 위 칸에 붙여 넣기</p>
+          )}
           {linkNote && (
             <div className="mt-3 space-y-1 text-sm" role="status">
               {linkNote.ok.map((m) => <p key={m} className="font-semibold text-text">✓ {m}</p>)}

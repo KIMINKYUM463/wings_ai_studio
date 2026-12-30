@@ -11,9 +11,10 @@ export type GoodLink = { platform: Platform; url: string };
 
 const MAX_LINKS = 10;
 
-/** 글 속 링크들 (https:// 가 없는 xhslink.com/… 같은 것도). 중복·뒤 문장부호 제거 */
+/** 글 속 링크들 (https:// 가 없는 xhslink.com/… 같은 것도). 중복·뒤 문장부호 제거.
+ *  한글·한자는 링크에 쓰이지 않으니, 띄어쓰기 없이 붙어 있어도 거기서 끊는다 */
 export function extractLinks(text: string): string[] {
-  const found = text.match(/(?:https?:\/\/|\b(?:www\.|m\.|v\.|vt\.|vm\.)?(?:douyin|iesdouyin|xiaohongshu|rednote|xhslink|tiktok|youtube|youtu|instagram)\.(?:com|be)\/)[^\s"'<>，。！？、；：（）【】「」《》]+/gi) ?? [];
+  const found = text.match(/(?:https?:\/\/|\b(?:www\.|m\.|v\.|vt\.|vm\.)?(?:douyin|iesdouyin|xiaohongshu|rednote|xhslink|tiktok|youtube|youtu|instagram)\.(?:com|be)\/)[^\s"'<>，。！？、；：（）【】「」《》ㄱ-ㆎ가-힣一-鿿]+/gi) ?? [];
   const out: string[] = [];
   for (let raw of found) {
     raw = raw.replace(/[),.!?;:'"\]]+$/, '');
@@ -102,6 +103,9 @@ export async function readStartUrl(text: string): Promise<string | null> {
   }
   return /^https?:\/\/\S+$/.test(text.trim()) ? text.trim() : link;
 }
+
+/** 샤오홍슈 검색 화면 주소. 해외판(rednote.com)은 화면이 한국어로 나오고 구글 계정으로 로그인할 수 있다 */
+export const xhsSearchUrl = (keyword: string) => `https://www.rednote.com/search_result?keyword=${encodeURIComponent(keyword.trim())}`;
 
 export const LINK_HELP = '더우인·샤오홍슈·TikTok·유튜브·인스타그램 영상 링크만 넣을 수 있어요.';
 
