@@ -3,8 +3,8 @@
 export type TravelFxMode = "lively" | "cinema" | "soft" | "off"
 export const TRAVEL_FX_MODES: Array<{ id: TravelFxMode; label: string; description: string }> = [
   { id: "lively", label: "신나게", description: "장면마다 다른 전환, 말에 맞춰 튀어나오는 아이콘, 김과 별빛 같은 움직임" },
-  { id: "cinema", label: "고급스럽게", description: "영상처럼 깊게 다가가는 카메라, 일렁이는 물결, 부드럽게 겹치며 넘어가는 전환" },
-  { id: "soft", label: "잔잔하게", description: "부드러운 전환만" },
+  { id: "cinema", label: "고급스럽게", description: "영상처럼 깊게 다가가는 카메라, 일렁이는 물결, 새 사진이 미끄러지듯 덮으며 넘어가는 전환" },
+  { id: "soft", label: "잔잔하게", description: "사진이 깔끔하게 바로 바뀌는 전환만" },
   { id: "off", label: "없음", description: "고른 템플릿의 기본 전환만" },
 ]
 
@@ -25,8 +25,8 @@ const rand = (n: number) => {
 
 const SWITCHES = {
   lively: ["whip", "zoom", "push", "iris", "flash", "strips", "whipBack", "bar"],
-  cinema: ["fade"],
-  soft: ["fade", "drift", "fade", "reveal"],
+  cinema: ["glide"],
+  soft: ["cut"],
 } as const
 type SceneSwitch = (typeof SWITCHES)[keyof typeof SWITCHES][number]
 
@@ -38,7 +38,7 @@ export function sceneSwitch(mode: TravelFxMode, i: number, turn = 0): SceneSwitc
 }
 
 /** 전환이 걸리는 시간. 짧은 장면에서는 장면의 1/3 까지만 */
-export const switchSec = (mode: TravelFxMode, sceneSec: number) => Math.min(mode === "soft" || mode === "cinema" ? 0.55 : 0.42, sceneSec / 3)
+export const switchSec = (mode: TravelFxMode, sceneSec: number) => Math.min(mode === "cinema" ? 0.5 : 0.42, sceneSec / 3)
 
 /** 전환 한 순간 (k 0→1). prev·cur 는 사진 자리 왼쪽 위를 원점으로 그리는 함수 */
 export function drawSceneSwitch(
@@ -120,9 +120,9 @@ export function drawSceneSwitch(
       at(0, y, () => cur(1))
       ctx.restore()
     }
-  } else if (kind === "bar" || kind === "reveal") {
+  } else if (kind === "bar") {
     prev(1)
-    const slant = kind === "bar" ? W * 0.28 : 0
+    const slant = W * 0.28
     const w = W * 0.07
     const x = easeInOut(k) * (W + slant * 2 + w) - slant - w
     const edge = (dx: number, from: number) => {
@@ -138,17 +138,31 @@ export function drawSceneSwitch(
     ctx.clip()
     cur(1)
     ctx.restore()
-    if (kind === "bar") {
-      ctx.fillStyle = accent
-      edge(w, x)
-      ctx.fill()
-    }
-  } else if (kind === "drift") {
-    prev(1)
-    at((1 - easeOut(k)) * W * 0.12, 0, () => cur(easeOut(k)))
+    ctx.fillStyle = accent
+    edge(w, x)
+    ctx.fill()
+  } else if (kind === "glide") {
+    // 새 사진이 앞 사진을 덮으며 들어옴. 앞 사진은 조금만 밀리고 어두워져 두 장이 겹쳐 비치지 않음
+    const go = easeInOut(k)
+    const x = (1 - go) * W
+    at(-go * W * 0.3, 0, () => prev(1))
+    ctx.save()
+    ctx.fillStyle = `rgba(0,0,0,${(0.35 * go).toFixed(3)})`
+    ctx.fillRect(0, 0, x, H)
+    const edge = W * 0.09
+    const shade = ctx.createLinearGradient(x - edge, 0, x, 0)
+    shade.addColorStop(0, "rgba(0,0,0,0)")
+    shade.addColorStop(1, `rgba(0,0,0,${(0.3 * Math.sin(Math.PI * clamp(k))).toFixed(3)})`)
+    ctx.fillStyle = shade
+    ctx.fillRect(x - edge, 0, edge, H)
+    ctx.beginPath()
+    ctx.rect(x, 0, W - x, H)
+    ctx.clip()
+    at(x * 0.6, 0, () => cur(1))
+    ctx.restore()
   } else {
-    prev(1)
-    zoomed(1 + 0.06 * (1 - easeOut(k)), () => cur(clamp(k)))
+    // 바로 바뀌고 새 사진이 살짝 자리를 잡음
+    zoomed(1 + 0.05 * (1 - easeOut(k)), () => cur(1))
   }
 }
 

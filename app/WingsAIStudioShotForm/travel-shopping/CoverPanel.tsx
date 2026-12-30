@@ -14,6 +14,7 @@ import {
   type TravelPhoto,
   type TravelProject,
   type TravelStyle,
+  pictureOf,
 } from "@/lib/travel-shorts/types";
 import { ErrorNote, StepCard, btnGhost, btnInk, btnPrimary, chipClass, inputClass, labelClass, usePhotoUrls } from "./travel-ui";
 
@@ -91,7 +92,7 @@ export function CoverPanel({
             id: p.id,
             timeSec: 0,
             label: `${i + 1}번 사진`,
-            dataUrl: await photoToVerticalDataUrl(p.blob, p.focusX, 1920, 0.9),
+            dataUrl: await photoToVerticalDataUrl(pictureOf(p), p.focusX, 1920, 0.9),
           })),
         ),
       );

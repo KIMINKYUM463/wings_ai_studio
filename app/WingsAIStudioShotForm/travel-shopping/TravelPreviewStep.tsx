@@ -31,7 +31,6 @@ import {
   drawTravelCover,
   ensureTravelCoverFonts,
   estimateTravelTimeline,
-  loadTravelImages,
   loadTravelVideos,
   prepareTravelSfx,
   recordTravelVideo,
@@ -72,6 +71,8 @@ import {
 } from "./travel-ui";
 import { CoverPanel } from "./CoverPanel";
 import { usePhotoMaps } from "./usePhotoMaps";
+import type { SharpPhotos } from "./use-sharp-photos";
+import { useTravelImages } from "./use-travel-images";
 import { readPhotoDepth } from "@/lib/travel-shorts/depth-read";
 import { mayHaveWater } from "@/lib/travel-shorts/water";
 import { FrameThumb, SceneEditor } from "./SceneEditor";
@@ -131,7 +132,8 @@ export function TravelPreviewStep({
   project,
   update,
   onOpenProject,
-}: Omit<TravelStepProps, "onNext"> & { onOpenProject: (id: string) => void }) {
+  sharp,
+}: Omit<TravelStepProps, "onNext"> & { onOpenProject: (id: string) => void; /** 작은 사진 선명하게 */ sharp: SharpPhotos }) {
   const { lite } = project;
   const [tab, setTab] = useState<EditTab>(lite ? "배경음악" : "장면");
   const [sfxAt, setSfxAt] = useState<number | null>(null);
@@ -146,7 +148,7 @@ export function TravelPreviewStep({
   }, []);
   const audioRef = useRef<HTMLAudioElement>(null);
   const rafRef = useRef(0);
-  const [images, setImages] = useState<Map<string, ImageBitmap> | null>(null);
+  const images = useTravelImages(project.photos);
   const [videos, setVideos] = useState<Map<string, HTMLVideoElement>>(
     new Map(),
   );
@@ -223,25 +225,8 @@ export function TravelPreviewStep({
     project.audio && project.audio.scriptKey === travelScriptKey(variant)
       ? project.audio
       : null;
-  // 순서만 바뀌었을 때 다시 불러오면 쓰던 그림이 닫혀 화면이 죽음 → 정렬해서 비교
-  const photoKey = project.photos.map((p) => p.id).sort().join(",");
   const photosRef = useRef(project.photos);
   photosRef.current = project.photos;
-
-  useEffect(() => {
-    let alive = true;
-    let loaded: Map<string, ImageBitmap> | null = null;
-    void loadTravelImages(photosRef.current).then((map) => {
-      if (alive) {
-        loaded = map;
-        setImages(map);
-      } else map.forEach((b) => b.close());
-    });
-    return () => {
-      alive = false;
-      loaded?.forEach((b) => b.close());
-    };
-  }, [photoKey]);
 
   const videoKey = project.photos
     .map((p) => `${p.id}:${p.video?.size ?? 0}`)
@@ -437,11 +422,11 @@ export function TravelPreviewStep({
     setPlaying(false);
     const controller = new AbortController();
     cloudAbortRef.current = controller;
-    setCloud({ label: "준비 중", ratio: 0 });
+    setCloud({ label: sharp.busy ? "사진 선명하게 하는 중" : "준비 중", ratio: 0 });
     try {
       const blob = await renderTravelInCloud({
         // 편집 뒤 안 맞는 옛 소리가 들어가지 않게, 지금 장면과 맞는 것만
-        project: { ...project, audio, photos: await water.settle(await depth.settle(project.photos)) },
+        project: { ...project, audio, photos: await sharp.settle(await water.settle(await depth.settle(project.photos))) },
         variant,
         timeline,
         firstFrame,
@@ -657,6 +642,18 @@ export function TravelPreviewStep({
             <p className="mt-0.5 text-sm text-[#5c6170]">
               고화질 저장은 1~3분 걸리고 다른 탭을 봐도 돼요. 빠른 저장은 확인용이에요.
             </p>
+            {sharp.busy ? (
+              <p role="status" className="mt-1 text-sm font-bold text-[#0a7c86]">
+                작은 사진을 선명하게 하는 중이에요. {sharp.left}장 남았어요.
+              </p>
+            ) : sharp.error ? (
+              <p role="status" className="mt-1 text-sm text-[#6b4700]">
+                사진을 선명하게 하지 못했어요.{" "}
+                <button type="button" onClick={sharp.retry} className="font-bold text-[#0a7c86] underline underline-offset-4">
+                  다시 시도
+                </button>
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-2">
             {cloud === null ? (

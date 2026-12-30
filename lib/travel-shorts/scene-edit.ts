@@ -1,5 +1,6 @@
 /** 완성 단계의 간단 편집 — 장면 순서·빼기·넣기·길이 (순수 함수) */
 
+import { endsSentence } from "./caption-sync.ts"
 import { lineJoiner } from "./langs.ts"
 import { TRAVEL_NO_VOICE, travelScriptKey, type TravelAudio, type TravelPhoto, type TravelProject, type TravelScene, type TravelScriptVariant } from "./types.ts"
 
@@ -120,7 +121,7 @@ export function calmScenes(v: Variant, audio: TravelAudio, clips: Set<string> = 
   const isClip = (i: number) => clips.has(items[i]!.scene.photoId)
   const tooShort = (i: number) => len(i) < (isClip(i) ? CLIP_SCENE_SEC : TINY_SCENE_SEC)
   const cost = (i: number) =>
-    items[i]!.scene.sec || items[i + 1]!.scene.sec || (isClip(i + 1) && (i === 0 || isClip(i))) ? Infinity : len(i) + len(i + 1) + (/[.?!…~。！？]\s*$/.test(items[i]!.scene.line) ? 1.5 : 0)
+    items[i]!.scene.sec || items[i + 1]!.scene.sec || (isClip(i + 1) && (i === 0 || isClip(i))) ? Infinity : len(i) + len(i + 1) + (endsSentence(items[i]!.scene.line) ? 1.5 : 0)
   for (;;) {
     const pairs = items.slice(1).map((_, i) => i).filter((i) => cost(i) < Infinity && (items.length > goal || tooShort(i) || tooShort(i + 1)))
     if (!pairs.length) break
@@ -130,7 +131,7 @@ export function calmScenes(v: Variant, audio: TravelAudio, clips: Set<string> = 
     // 첫 사진은 시선을 잡으려고 고른 컷이라 항상 남김
     const keep = at === 0 || isClip(at) || (!isClip(at + 1) && len(at) >= len(at + 1)) ? a.scene : b.scene
     const badge = keep.badge ?? a.scene.badge ?? b.scene.badge
-    items.splice(at, 2, { scene: { ...keep, ...(badge ? { badge } : {}), line: lines.join(lineJoiner(lines.join(""))) }, start: a.start, end: b.end, cues: [...a.cues, ...b.cues.map((c) => ({ ...c, at: c.at + b.start - a.start }))] })
+    items.splice(at, 2, { scene: { ...keep, ...(badge ? { badge } : {}), line: lines.join(/[가-힣]$/.test(lines[0] ?? "") && endsSentence(lines[0]!) ? "\n" : lineJoiner(lines.join(""))) }, start: a.start, end: b.end, cues: [...a.cues, ...b.cues.map((c) => ({ ...c, at: c.at + b.start - a.start }))] })
   }
   const variant = { ...v, scenes: items.map((x) => x.scene) }
   return { variant, audio: { ...audio, sceneTimes: items.map((x) => [x.start, x.end]), ...(audio.cues ? { cues: items.map((x) => x.cues) } : {}), scriptKey: travelScriptKey(variant) } }

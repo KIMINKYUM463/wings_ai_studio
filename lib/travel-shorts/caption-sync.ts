@@ -10,9 +10,25 @@ const MIN_GAP_FRAMES = 13
 export const spokenLength = (s: string) =>
   [...s].reduce((n, c) => n + (/[0-9]/.test(c) ? 1.6 : /[a-zà-ɏ]/i.test(c) ? 0.45 : /[\p{L}]/u.test(c) ? 1 : 0), 0)
 
-/** 조각 사이마다 쉼표를 넣어 읽힘 → 조각이 바뀌는 자리마다 들리는 틈이 생겨 정확한 시각을 찾을 수 있음 */
+/** 문장이 끝난 자리인지. 대본에는 온점이 없으므로 끝맺는 말로도 앎 (필요·중요·수요 는 아님) */
+export const endsSentence = (s: string) => /(?:[.!?…~。！？]|[^필중수]요|죠|니다)\s*$/.test(s)
+
+/** 한국어 대본·자막에서 온점을 뺌. 문장이 바뀌는 자리는 줄바꿈으로 (4.5km 같은 숫자는 그대로) */
+export const noPeriods = (line: string) =>
+  !/[가-힣]/.test(line) || !line.includes(".")
+    ? line
+    : line
+        .replace(/\.{2,}/g, " ")
+        .replace(/\.(?=["'”’」』)])/g, "")
+        .replace(/\.(?![0-9A-Za-z])\s*|(?<=[가-힣])\.\s*/g, "\n")
+        .split("\n")
+        .map((row) => row.replace(/ {2,}/g, " ").trim())
+        .filter(Boolean)
+        .join("\n")
+
+/** 조각 사이마다 쉼표를(문장 끝에는 온점을) 넣어 읽힘 → 조각이 바뀌는 자리마다 들리는 틈이 생겨 정확한 시각을 찾을 수 있음 */
 export const speechText = (chunks: string[]) =>
-  chunks.map((c, i) => (i === chunks.length - 1 || /[.,!?…~。、！？]$/.test(c) ? c : `${c},`)).join(" ")
+  chunks.map((c, i) => (/[.,!?…~。、！？]$/.test(c) ? c : /[가-힣]$/.test(c) && endsSentence(c) ? `${c}.` : i === chunks.length - 1 ? c : `${c},`)).join(" ")
 
 /** 둘째 조각부터 말이 시작되는 시각(초). 조각 수만큼 뚜렷한 틈이 없으면 null */
 export function captionStarts(samples: Float32Array, sampleRate: number, chunks: string[]): number[] | null {

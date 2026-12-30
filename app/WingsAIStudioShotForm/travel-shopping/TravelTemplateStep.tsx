@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { estimateTravelTimeline, ensureTravelFonts, loadTravelImages, travelEnding, type TravelFrameInput } from "@/lib/travel-shorts/render";
+import { estimateTravelTimeline, ensureTravelFonts, travelEnding, type TravelFrameInput } from "@/lib/travel-shorts/render";
 import { LITE_TEMPLATES } from "@/lib/travel-shorts/lite";
 import { TRAVEL_TEMPLATES, TRAVEL_TEMPLATE_GROUPS, applyTemplate, templateOf } from "@/lib/travel-shorts/templates";
 import { DEFAULT_TRAVEL_STYLE, selectedTravelScript, type TravelStyle } from "@/lib/travel-shorts/types";
 import { FrameThumb } from "./SceneEditor";
+import { useTravelImages } from "./use-travel-images";
 import { NextButton, StepCard, chipClass, inputClass, labelClass, type TravelStepProps } from "./travel-ui";
 
 /** 첫 자막이 다 떠 있는 시각 */
@@ -17,26 +18,11 @@ export function TravelTemplateStep({ project, update, onNext }: TravelStepProps)
   const templates = lite ? LITE_TEMPLATES : TRAVEL_TEMPLATES;
   const variant = selectedTravelScript(project);
   const style = project.style ?? DEFAULT_TRAVEL_STYLE;
-  const [images, setImages] = useState<TravelFrameInput["images"] | null>(null);
+  const images = useTravelImages(project.photos);
   const [fontTick, setFontTick] = useState(0);
   const [group, setGroup] = useState<string>("all");
   const [scene, setScene] = useState(0);
 
-  const photoKey = project.photos.map((p) => p.id).join(",");
-  useEffect(() => {
-    let off = false;
-    let loaded: TravelFrameInput["images"] | null = null;
-    void loadTravelImages(project.photos).then((map) => {
-      if (off) return map.forEach((b) => b.close());
-      loaded = map;
-      setImages(map);
-    });
-    return () => {
-      off = true;
-      loaded?.forEach((b) => b.close());
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photoKey]);
 
   useEffect(() => {
     let off = false;

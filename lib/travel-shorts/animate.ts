@@ -2,7 +2,8 @@
 
 import { checkTravelClip, startTravelClip, type TravelClipOrder } from "@/app/WingsAIStudioShotForm/travel-shopping/clip-actions"
 import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render"
-import type { TravelPhoto } from "@/lib/travel-shorts/types"
+import { sharpenPhoto } from "@/lib/travel-shorts/sharpen"
+import { pictureOf, type TravelPhoto } from "@/lib/travel-shorts/types"
 import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
 import { CLIP_MODELS, CLIP_UNKNOWN_SEC, type ClipQuality } from "@/lib/travel-shorts/clip-quality"
 import { fallbackPlan, isAnchored, shotCrops, type ClipPlan, type ClipShot, type Crop } from "@/lib/travel-shorts/clip-shot"
@@ -55,7 +56,9 @@ function cropToDataUrl(bmp: ImageBitmap | HTMLCanvasElement, c: Crop, hd: boolea
 
 /** 촬영의 [첫 장면, 끝 장면] */
 export async function shotFrames(photo: TravelPhoto, plan: ClipPlan, hd = false): Promise<[string, string]> {
-  const bmp = await loadPhotoBitmap(photo.blob)
+  // 흐린 사진을 보내면 영상도 흐림. 선명하게 못 하면 원본으로
+  const sharp = await sharpenPhoto(photo).catch(() => undefined)
+  const bmp = await loadPhotoBitmap(pictureOf({ blob: photo.blob, sharp }))
   const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
   const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, to, hd)]
   bmp.close()

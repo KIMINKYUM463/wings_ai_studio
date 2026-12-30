@@ -1,5 +1,6 @@
 /** 여행쇼핑숏폼 AI 호출 + 사진 순서·카메라 움직임 규칙 (브라우저 전용) */
 
+import { noPeriods } from "@/lib/travel-shorts/caption-sync"
 import type { ClipPlan, ClipShot } from "@/lib/travel-shorts/clip-shot"
 import type { CoverIdea } from "@/lib/travel-shorts/cover-ideas"
 import { applyTravelPicks } from "@/lib/travel-shorts/may/shot-match"
@@ -405,7 +406,8 @@ export async function generateTravelScripts(
     headline: v.headline,
     scenes: project.photos.map((p, i) => ({ photoId: p.id, line: v.lines[i] ?? "", motion: motions[i]! })),
   }))
-  onDraft?.(variants)
+  const tidy = (v: TravelScriptVariant): TravelScriptVariant => ({ ...v, scenes: v.scenes.map((s) => ({ ...s, line: noPeriods(s.line) })) })
+  onDraft?.(variants.map(tidy))
   const noteOf = new Map(project.photos.map((p) => [p.id, p.note ?? ""]))
   const timeOf = new Map(project.photos.map((p) => [p.id, p.time]))
   const withNotes = (v: TravelScriptVariant): TravelScriptVariant => ({
@@ -415,7 +417,7 @@ export async function generateTravelScripts(
       return badge ? { ...s, badge } : s
     }),
   })
-  const done = (bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v)))).map(withNotes)
+  const done = (bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v)))).map(withNotes).map(tidy)
   // 문장에 맞춰 사진이 재배치되므로 사진 단계도 영상과 같은 순서로
   return { photos: sortPhotosByScenes(project.photos, done[0]?.scenes ?? []), variants: done, publish: data.publish }
 }

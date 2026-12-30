@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { captionStarts, speechText } from "../../lib/travel-shorts/caption-sync.ts"
+import { captionStarts, endsSentence, noPeriods, speechText } from "../../lib/travel-shorts/caption-sync.ts"
 import { motifOf, sceneSwitch } from "../../lib/travel-shorts/fx.ts"
 import { timeAfterTrim } from "../../lib/travel-shorts/may/audio-trim.ts"
 import { readCaptionStyle } from "../../lib/travel-shorts/types.ts"
@@ -12,7 +12,7 @@ const wave = (...parts: Array<[number, boolean]>) =>
 
 test("자막 시각: 쉼표에서 쉰 뒤 말이 다시 시작되는 곳을 정확히 찾음", () => {
   const chunks = ["로비랑 조식 뷔페도", "깔끔하고", "방도 넓어요"]
-  assert.equal(speechText(chunks), "로비랑 조식 뷔페도, 깔끔하고, 방도 넓어요")
+  assert.equal(speechText(chunks), "로비랑 조식 뷔페도, 깔끔하고, 방도 넓어요.")
   // 0.1초짜리 틈은 자음 사이의 틈이라 무시
   const s = wave([0.2, false], [0.6, true], [0.1, false], [0.5, true], [0.3, false], [0.6, true], [0.25, false], [0.7, true], [0.3, false])
   const got = captionStarts(s, RATE, chunks)!
@@ -33,7 +33,7 @@ test("화면 효과: 이웃한 전환은 서로 다르고, 말에 맞는 그림�
   for (const turn of [0, 1, 5]) for (let i = 2; i < 12; i += 1) assert.notEqual(sceneSwitch("lively", i, turn), sceneSwitch("lively", i - 1, turn))
   assert.equal(sceneSwitch("off", 3), null)
   // 고급스럽게는 어지럽지 않게 겹치기만
-  for (let i = 1; i < 9; i += 1) assert.equal(sceneSwitch("cinema", i, i), "fade")
+  for (let i = 1; i < 9; i += 1) assert.equal(sceneSwitch("cinema", i, i), "glide")
   assert.equal(motifOf("겨울에도 따뜻한 온천수")?.air, "steam")
   assert.equal(motifOf("로비랑 조식 뷔페도")?.icon, "meal")
   assert.equal(motifOf("특별한 하루"), undefined)
@@ -44,4 +44,14 @@ test("쉼을 못 찾으면 글자 수로 나눈 시각을 씀 (다시 읽히지 
   const { guessStarts } = await import("../../lib/travel-shorts/caption-sync.ts")
   assert.deepEqual(guessStarts(6, ["가나", "가나다라", "가나다라마바"]), [1, 3])
   assert.deepEqual(guessStarts(3, ["하나"]), [])
+})
+
+test("대본에는 온점이 없고, 읽을 때만 문장 끝을 살림", () => {
+  assert.equal(noPeriods("비싼 해외 휴양지 갈 필요 없어요."), "비싼 해외 휴양지 갈 필요 없어요")
+  assert.equal(noPeriods("바다가 보여요. 방도 넓어요.\n저장해 두세요."), "바다가 보여요\n방도 넓어요\n저장해 두세요")
+  assert.equal(noPeriods("역에서 4.5km 거리예요."), "역에서 4.5km 거리예요")
+  assert.equal(noPeriods("여기 국내라고요? 음... 진짜예요!"), "여기 국내라고요? 음 진짜예요!")
+  assert.equal(noPeriods("The pool is open."), "The pool is open.")
+  assert.equal(speechText(["바다가 보여요", "방도 넓고", "조식도 나와요"]), "바다가 보여요. 방도 넓고, 조식도 나와요.")
+  assert.ok(endsSentence("쉬기 좋아요") && !endsSentence("갈 필요") && !endsSentence("방도 넓고"))
 })

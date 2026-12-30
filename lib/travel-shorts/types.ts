@@ -9,6 +9,7 @@ import type { ClipShot } from "./clip-shot.ts"
 import { isTravelFrame, type TravelFrameId } from "./frames.ts"
 import { TRAVEL_FX_MODES, type TravelFxMode } from "./fx.ts"
 import { subtitleChunks } from "./may/script.ts"
+import { endsSentence, noPeriods } from "./caption-sync.ts"
 export type TravelStep = "info" | "photos" | "script" | "template" | "voice" | "preview"
 
 export const TRAVEL_STEPS: Array<{ id: TravelStep; label: string; description: string }> = [
@@ -68,6 +69,8 @@ export type TravelPhoto = {
   id: string
   /** 정지 이미지 — 영상 클립이 있으면 그 첫 프레임 (AI 분류·썸네일용) */
   blob: Blob
+  /** 작은 사진을 선명하게 한 것 (sharpen). 빈 Blob = 이미 커서 필요 없음 */
+  sharp?: Blob
   /** 장면에서 재생할 움직이는 클립 (직접 올린 영상 또는 AI 영상화 결과) */
   video?: Blob
   role: TravelPhotoRole
@@ -108,6 +111,9 @@ export type TravelPhoto = {
   /** 새로 그린 그림을 쓰는 중이면 원래 사진과 그때의 자리 */
   original?: Pick<TravelPhoto, "blob" | "focusX" | "focusY" | "focusByUser">
 }
+
+/** 화면에 그릴 그림: 선명하게 한 것이 있으면 그것 */
+export const pictureOf = (p: Pick<TravelPhoto, "blob" | "sharp">): Blob => (p.sharp?.size ? p.sharp : p.blob)
 
 export type TravelInfo = {
   placeName: string
@@ -585,7 +591,7 @@ const captionWidth = (s: string) => (isHangul(s) ? chars(s) : [...s].reduce((n, 
 /** 장면 대본 → 차례로 띄울 한 줄짜리 조각들 (줄바꿈마다, 길면 어절 단위로, 너무 짧은 조각은 한 줄에 들어가면 붙임) */
 export function splitCaption(line: string): string[] {
   const out: string[] = []
-  for (const row of line.split("\n").map((r) => r.trim()).filter(Boolean)) {
+  for (const row of noPeriods(line).split("\n").map((r) => r.trim()).filter(Boolean)) {
     // 긴 줄은 maystudio 자막 끊기(조사·어미 뒤에서 끊고 「먹을 / 수」「딱 / 좋은」은 안 끊음)
     const pieces = !isHangul(row) ? foreignChunks(row) : chars(row) > CAPTION_CHUNK_MAX ? subtitleChunks(row, CAPTION_CHUNK_MAX) : [row]
     for (const p of pieces) {
@@ -596,7 +602,7 @@ export function splitCaption(line: string): string[] {
       }
       const joined = `${prev}${/[\u3040-\u30ff\u4e00-\u9fff]/.test(prev) ? "" : " "}${p}`
       const tiny = Math.min(captionWidth(prev), captionWidth(p)) <= CAPTION_CHUNK_TINY
-      if (tiny && captionWidth(joined) <= CAPTION_LINE_MAX && !/[.!?。！？]$/.test(prev)) out[out.length - 1] = joined
+      if (tiny && captionWidth(joined) <= CAPTION_LINE_MAX && !endsSentence(prev)) out[out.length - 1] = joined
       else out.push(p)
     }
   }

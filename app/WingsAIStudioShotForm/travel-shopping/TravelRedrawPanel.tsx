@@ -84,7 +84,7 @@ export function TravelRedrawPanel({
           </h3>
           <p className="mt-1 text-[14px] leading-relaxed text-[#5c6170]">
             {small.length
-              ? `그대로 쓰면 흐려질 수 있는 작은 사진이 ${small.length}장 있어요. `
+              ? `작은 사진 ${small.length}장은 영상을 만들 때 무료로 선명하게 다듬어요. 그래도 아쉬울 때만 쓰세요. `
               : "흐려질 만큼 작은 사진은 없어요. "}
             사진은 참고만 하고 세로 화면을 새로 그려서 바로 장면에 넣어요. 실제 숙소와 다르면 「새로 만들기」를 누르세요. 자동은 내 Replicate 계정에서 결제돼요.
           </p>

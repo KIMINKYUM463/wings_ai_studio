@@ -35,6 +35,7 @@ import {
   useBlobUrl,
 } from "../travel-shopping/travel-ui";
 import type { TravelClips } from "../travel-shopping/use-travel-clips";
+import { useSharpPhotos } from "../travel-shopping/use-sharp-photos";
 import { useTravelProject } from "../travel-shopping/use-travel-project";
 
 const KEY = "shotform_gemini_api_key";
@@ -223,6 +224,7 @@ function ProjectCard({
 export default function TravelShoppingLitePage() {
   const { project, setProject, saveState, dirtyRef, update } =
     useTravelProject();
+  const sharp = useSharpPhotos(project, update);
   const [projects, setProjects] = useState<TravelProject[]>([]);
   const [hasKey, setHasKey] = useState(true);
   const [keyOpen, setKeyOpen] = useState(false);
@@ -469,6 +471,7 @@ export default function TravelShoppingLitePage() {
             project={project}
             update={update}
             onOpenProject={() => {}}
+            sharp={sharp}
           />
         ) : null}
       </main>

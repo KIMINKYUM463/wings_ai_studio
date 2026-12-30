@@ -7,7 +7,7 @@ const workers = new Map<string, Worker>()
 let n = 0
 
 /** maxSide = 모델이 보는 크기 */
-export async function readPhotoMap(script: string, blob: Blob, maxSide: number, extra?: object): Promise<TravelDepth> {
+export async function readPhotoMap<T = TravelDepth>(script: string, blob: Blob, maxSide: number, extra?: object): Promise<T> {
   const full = await loadPhotoBitmap(blob)
   const k = Math.min(1, maxSide / Math.max(full.width, full.height))
   const bitmap = await createImageBitmap(full, {
@@ -25,7 +25,7 @@ export async function readPhotoMap(script: string, blob: Blob, maxSide: number, 
       w.removeEventListener("error", onError)
       if (fail) reject(fail)
     }
-    const onMessage = ({ data }: MessageEvent<{ id: number; map?: TravelDepth; error?: string }>) => {
+    const onMessage = ({ data }: MessageEvent<{ id: number; map?: T; error?: string }>) => {
       if (data.id !== id) return
       stop(data.map ? undefined : new Error(data.error || "사진을 읽지 못했어요"))
       if (data.map) resolve(data.map)

@@ -34,6 +34,7 @@ export function withRedraw(p: TravelPhoto, blob: Blob): TravelPhoto {
     ...p,
     blob,
     original: p.original ?? { blob: p.blob, focusX: p.focusX, focusY: p.focusY, focusByUser: p.focusByUser },
+    sharp: undefined,
     redrawId: undefined,
     focusX: 0.5,
     focusY: undefined,
@@ -44,5 +45,5 @@ export function withRedraw(p: TravelPhoto, blob: Blob): TravelPhoto {
 }
 
 export function undoRedraw(p: TravelPhoto): Partial<TravelPhoto> {
-  return p.original ? { ...p.original, original: undefined, depth: undefined, water: undefined } : {}
+  return p.original ? { ...p.original, original: undefined, sharp: undefined, depth: undefined, water: undefined } : {}
 }

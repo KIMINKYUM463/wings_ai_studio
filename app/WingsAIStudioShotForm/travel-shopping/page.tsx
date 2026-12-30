@@ -56,6 +56,7 @@ import { CoupangPaste } from "./CoupangPaste";
 import { TravelTemplateStep } from "./TravelTemplateStep";
 import { useTravelClips } from "./use-travel-clips";
 import { useTravelRedraw } from "./use-travel-redraw";
+import { useSharpPhotos } from "./use-sharp-photos";
 import { useTravelProject } from "./use-travel-project";
 import {
   ErrorNote,
@@ -218,6 +219,7 @@ export default function TravelShoppingPage() {
 
   const clips = useTravelClips(project, update);
   const redraw = useTravelRedraw(project, update);
+  const sharp = useSharpPhotos(project, update);
 
   const goStep = (step: TravelStep) => update((p) => ({ ...p, step }));
 
@@ -901,6 +903,7 @@ export default function TravelShoppingPage() {
             project={project}
             update={update}
             onOpenProject={(id) => void openOther(id)}
+            sharp={sharp}
           />
         ) : null}
       </main>

@@ -1,6 +1,7 @@
 /** 여행쇼핑숏폼 프레임 — 미리보기·MP4·썸네일이 모두 이 그리기 함수 하나를 씁니다 */
 
 import { warpGrid, warpWithGl, type TravelDepth, type WarpWater } from "@/lib/travel-shorts/depth-camera"
+import { noPeriods } from "@/lib/travel-shorts/caption-sync"
 import type { TravelWater } from "@/lib/travel-shorts/water"
 import { EXTRA_COVERS, isExtraCover } from "@/lib/travel-shorts/covers"
 import { TRAVEL_FRAMES, inkOn, type TravelFrame } from "@/lib/travel-shorts/frames"
@@ -13,6 +14,7 @@ import { startRenderTicker } from "@/lib/shotform-render-ticker"
 import {
   DEFAULT_TRAVEL_STYLE,
   captionChunkTimes,
+  pictureOf,
   splitCaption,
   type TravelCoverId,
   type TravelFontId,
@@ -279,9 +281,9 @@ export async function loadPhotoBitmap(blob: Blob): Promise<ImageBitmap> {
   return cropped
 }
 
-/** 작은 사진도 화면을 꽉 채움 (흐린 배경 위에 작게 놓지 않음). 선명하게 하려면 사진 단계의 '고화질 다시 그리기' */
+/** 작은 사진도 화면을 꽉 채움 (흐린 배경 위에 작게 놓지 않음). 선명하게 한 그림이 있으면 그것을 씀 */
 export async function loadTravelImages(photos: TravelPhoto[]): Promise<Map<string, ImageBitmap>> {
-  const entries = await Promise.all(photos.map(async (p) => [p.id, await loadPhotoBitmap(p.blob)] as const))
+  const entries = await Promise.all(photos.map(async (p) => [p.id, await loadPhotoBitmap(pictureOf(p))] as const))
   return new Map(entries)
 }
 
@@ -733,10 +735,10 @@ export function speechChunks(line: string, timeline: TravelTimeline, i: number) 
   const cues = timeline.cues?.[i]
   const now = splitCaption(line)
   if (cues?.length) {
-    const letters = (s: string) => s.replace(/\s/g, "")
+    const letters = (s: string) => noPeriods(s).replace(/\s/g, "")
     // 글만 고친 장면도 조각 수가 같으면 잰 시각을 씀
     const texts = letters(cues.map((c) => c.text).join("")) === letters(line) ? cues.map((c) => c.text) : now.length === cues.length ? now : null
-    if (texts) return texts.map((text, k) => ({ text, start: cues[k]!.at, end: cues[k + 1]?.at ?? sec }))
+    if (texts) return texts.map((text, k) => ({ text: noPeriods(text), start: cues[k]!.at, end: cues[k + 1]?.at ?? sec }))
   }
   return captionChunkTimes(now, sec, { minSec: 0.7, lastMinSec: i === timeline.scenes.length - 1 ? 1.4 : 0.7 })
 }

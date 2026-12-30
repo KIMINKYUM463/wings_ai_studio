@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TravelPhoto } from "@/lib/travel-shorts/types";
 
 /**
- * 사진마다 한 번씩 뒤에서 읽어 프로젝트에 저장 (입체 카메라의 깊이, 물결의 물 자리).
+ * 사진마다 한 번씩 뒤에서 읽어 프로젝트에 저장 (입체 카메라의 깊이, 물결의 물 자리, 선명하게 한 그림).
  * 실패하면 그 사진은 그 효과 없이 움직이고, retry 로 다시 할 수 있음
  */
-export function usePhotoMaps<K extends "depth" | "water">(
+export function usePhotoMaps<K extends "depth" | "water" | "sharp">(
   key: K,
   photos: TravelPhoto[],
   on: boolean,
@@ -52,6 +52,8 @@ export function usePhotoMaps<K extends "depth" | "water">(
   }, [on, missing, run]);
 
   return {
+    /** 앞으로 읽을 것까지 포함한 장수 */
+    left: photos.filter(needs).length,
     busy,
     error,
     ready: photos.filter((p) => p[key]).length,
