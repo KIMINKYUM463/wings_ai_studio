@@ -59,13 +59,14 @@ export function readDouyinPage(html: string): FreeLinkVideo | null {
   }
 }
 
-async function opens(url: string): Promise<boolean> {
+/** 오래된 더우인 영상은 첫 접속이 늦거나 끊길 때가 있어 한 번 더 열어 본다 */
+async function opens(url: string, tries = 2): Promise<boolean> {
   try {
-    const res = await fetchUpstreamVideo(url, { range: "bytes=0-1", signal: AbortSignal.timeout(8_000) })
+    const res = await fetchUpstreamVideo(url, { range: "bytes=0-1", signal: AbortSignal.timeout(12_000) })
     await res.body?.cancel()
     return !/^(text|application\/json)/.test(res.headers.get("content-type") ?? "")
   } catch {
-    return false
+    return tries > 1 ? opens(url, tries - 1) : false
   }
 }
 
@@ -93,7 +94,7 @@ const seen = new Map<string, { at: number; result: Promise<FreeLinkVideo | null>
 export async function freeLinkVideo(url: string): Promise<FreeLinkVideo | null> {
   const key = normalizeLink(url)?.url ?? url
   const old = seen.get(key)
-  if (old && Date.now() - old.at < ((await old.result) ? 10 * 60_000 : 60_000)) return old.result
+  if (old && Date.now() - old.at < ((await old.result) ? 10 * 60_000 : 10_000)) return old.result
   if (seen.size > 300) seen.clear()
   const result = read(url)
   seen.set(key, { at: Date.now(), result })

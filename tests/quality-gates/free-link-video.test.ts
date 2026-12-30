@@ -28,14 +28,17 @@ test("무료로 읽기: 같은 링크는 한 번만 열고, 영상이 안 열리
   const real = globalThis.fetch
   const asked: string[] = []
   let status = 206
+  let slow = 0
   globalThis.fetch = (async (url: string) => {
     asked.push(new URL(String(url)).hostname)
-    return String(url).includes("iesdouyin") ? new Response(douyin()) : new Response("ab", { status, headers: { "content-type": "video/mp4" } })
+    return String(url).includes("iesdouyin") ? new Response(douyin()) : new Response("ab", { status: slow-- > 0 ? 504 : status, headers: { "content-type": "video/mp4" } })
   }) as unknown as typeof fetch
   try {
     assert.equal((await freeLinkVideo("https://www.douyin.com/video/7300000000000000001"))?.title, "설명")
     await freeLinkVideo("https://www.iesdouyin.com/share/video/7300000000000000001/?x=1")
     assert.deepEqual(asked, ["www.iesdouyin.com", "aweme.snssdk.com"])
+    slow = 1
+    assert.ok(await freeLinkVideo("https://www.douyin.com/video/7300000000000000004")) // 한 번 늦어도 다시 연다
     status = 403
     assert.equal(await freeLinkVideo("https://www.douyin.com/video/7300000000000000002"), null)
     asked.length = 0
