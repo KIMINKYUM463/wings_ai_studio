@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { alignScenesToPhotos, swapScenePhotos } from "../../lib/travel-shorts/scene-edit.ts"
+import { alignScenesToPhotos, movePhotoTo, reorderScenePhotos } from "../../lib/travel-shorts/scene-edit.ts"
 import type { TravelScriptVariant } from "../../lib/travel-shorts/types.ts"
 
 const v: TravelScriptVariant = {
@@ -23,7 +23,16 @@ test("사진 단계: 뺀 사진은 빠지고, 새 사진만 맨 뒤에 (편집�
   assert.deepEqual(out.scenes.map((s) => s.photoId), ["c", "b", "new"])
 })
 
-test("사진 단계: 두 장 자리를 바꾸면 그림만 바뀌고 문장은 제자리", () => {
-  const out = swapScenePhotos(v, "a", "c")
-  assert.deepEqual(out.scenes.map((s) => [s.photoId, s.line]), [["a", "동남아 같은데"], ["c", "우리나라예요."], ["b", "꼭 가 보세요."]])
+test("사진 단계: 사진을 끌어 옮기면 그림만 밀리고 문장은 제자리", () => {
+  const before = ids("c", "a", "b")
+  const after = movePhotoTo(before, 2, 0)
+  assert.deepEqual(after.map((p) => p.id), ["b", "c", "a"])
+  const out = reorderScenePhotos(v, before, after)
+  assert.deepEqual(out.scenes.map((s) => [s.photoId, s.line]), [["b", "동남아 같은데"], ["c", "우리나라예요."], ["a", "꼭 가 보세요."]])
+  assert.equal(movePhotoTo(before, 0, 5), before)
+})
+
+test("새로 넣은 사진들의 카메라가 전부 확대로 이어지지 않음", () => {
+  const out = alignScenesToPhotos({ ...v, scenes: [] }, [], ids("1", "2", "3", "4", "5"))
+  out.scenes.forEach((s, i) => assert.ok(i === 0 || s.motion !== out.scenes[i - 1]!.motion))
 })

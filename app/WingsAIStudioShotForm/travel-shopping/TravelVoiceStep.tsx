@@ -241,6 +241,11 @@ export function TravelVoiceStep({ project, update, onNext }: TravelStepProps) {
                   : "전체 음성 만들기"}
           </Button>
         </div>
+        {gemini ? (
+          <p className="text-[14px] leading-relaxed text-[#5c6170]">
+            제미나이는 장면을 하나씩 읽어서 시간이 걸릴 수 있어요. 구글이 잠깐 막으면 1분쯤 기다렸다가 알아서 이어서 만드니, 창을 닫지 말고 기다려 주세요.
+          </p>
+        ) : null}
       </div>
 
       {project.audio && !making ? (

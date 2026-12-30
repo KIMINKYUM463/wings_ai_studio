@@ -56,5 +56,13 @@ export function captionStarts(samples: Float32Array, sampleRate: number, chunks:
   return best[at]!.path.map((g) => g.to * FRAME_SEC)
 }
 
+/** 쉼을 못 찾았을 때 글자 수로 어림한 시각(초). 조각마다 다시 읽히면 음성 요청 횟수가 몇 배로 늘어남 */
+export function guessStarts(durationSec: number, chunks: string[]): number[] {
+  const lengths = chunks.map((c) => Math.max(1, spokenLength(c)))
+  const total = lengths.reduce((a, b) => a + b, 0)
+  let at = 0
+  return lengths.slice(0, -1).map((n) => (at += (n / total) * durationSec))
+}
+
 const fit = (got: number, want: number) => (Math.abs(got - want) / Math.max(20, want)) * 2
 const rest = (g: { from: number; to: number }) => Math.min(20, g.to - g.from) / 10

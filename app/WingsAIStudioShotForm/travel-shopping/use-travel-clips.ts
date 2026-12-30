@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { translateReviewNote } from "@/lib/travel-shorts/ai-client";
-import { REPLICATE_KEY_MISSING, animateTravelPhotos, shotformReplicateKey } from "@/lib/travel-shorts/animate";
+import { REPLICATE_KEY_MISSING, animateTravelPhotos, isSmallPhoto, shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import { estimateTravelTimeline } from "@/lib/travel-shorts/render";
-import { livelyShots } from "@/lib/travel-shorts/clip-shot";
+import { clipWayOf } from "@/lib/travel-shorts/clip-quality";
+import { autoShots } from "@/lib/travel-shorts/clip-shot";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { patchTravelPhoto } from "@/lib/travel-shorts/scene-edit";
 import { loadTravelProject, saveTravelProject } from "@/lib/travel-shorts/store";
@@ -41,6 +42,9 @@ export function useTravelClips(
     if (!project) return;
     const list = photos.filter((p) => !working.includes(p.id) && (redo ? p.video : !p.video));
     if (!list.length) return;
+    const way = clipWayOf(project);
+    // 무료 효과를 고른 채 다시 만들면 처음 만든 방식으로
+    const quality = way === "free" ? (list[0]!.clipQuality ?? "standard") : way;
     if (!shotformReplicateKey()) return setError(REPLICATE_KEY_MISSING);
     setError("");
     const ids = list.map((p) => p.id);
@@ -65,6 +69,17 @@ export function useTravelClips(
         });
       }
       const extraById = new Map<string, string>();
+      // 번역하기 전 한국어 글에서 카메라 움직임을 읽음. 다시 만들 때 적은 메모가 먼저
+      const shots = autoShots(
+        await Promise.all(
+          project.photos.map(async (p) => ({
+            ...p,
+            userPrompt: [redo ? p.review?.note : "", p.userPrompt].filter(Boolean).join(" "),
+            small: ids.includes(p.id) && (await isSmallPhoto(p).catch(() => false)),
+          })),
+        ),
+        new Set(ids),
+      );
       // 사용자가 한국어로 쓴 프롬프트는 영상 AI용 영어로 바꿔 보냄
       let targets = await Promise.all(
         list.map(async (p) => (p.userPrompt?.trim() ? { ...p, userPrompt: await translateReviewNote(p.userPrompt) } : p)),
@@ -84,13 +99,13 @@ export function useTravelClips(
           setWorking((now) => now.filter((x) => x !== photoId));
           save(
             photoId,
-            { video, clipVersion: redo ? (before.clipVersion ?? 1) + 1 : 1, review: undefined, clipNote: why || undefined },
+            { video, clipShot: shots.get(photoId), clipQuality: quality, clipVersion: redo ? (before.clipVersion ?? 1) + 1 : 1, review: undefined, clipNote: why || undefined },
           ).catch(() => setError("만든 영상을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요."));
         },
         Boolean(project.animatePeople),
         extraById,
-        Boolean(project.clip1080),
-        livelyShots(project.photos),
+        quality,
+        shots,
       );
       if (failed.length) setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
     } catch (e) {

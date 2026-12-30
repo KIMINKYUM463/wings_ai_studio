@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FISH_KEY_STORAGE, FISH_VOICE_PREFIX, fishListUrl, parseFishVoices, type FishVoice } from "@/lib/fish-audio";
-import { TTS_SPEED_OPTIONS } from "@/lib/shotform-tts-speed";
 import type { TravelVoiceSettings } from "@/lib/travel-shorts/types";
-import { btnGhost, chipClass, inputClass, labelClass, selectClass } from "./travel-ui";
+import { btnGhost, chipClass, inputClass, labelClass } from "./travel-ui";
 
 const GENDERS = [
   { id: "", label: "전체" },
@@ -117,16 +116,9 @@ export function FishVoicePicker({
           </p>
         </div>
         <div>
-          <Label htmlFor="fish-speed" className={labelClass}>
-            속도
-          </Label>
-          <select id="fish-speed" disabled={disabled} value={voice.speed} onChange={(e) => onChange({ speed: Number(e.target.value) })} className={selectClass}>
-            {[...new Set([...TTS_SPEED_OPTIONS, voice.speed])].sort((a, b) => a - b).map((s) => (
-              <option key={s} value={s}>
-                {s}배
-              </option>
-            ))}
-          </select>
+          <p className={labelClass}>속도</p>
+          <p className="mt-2 text-[15px] font-semibold text-[#0e1016]">1배</p>
+          <p className="mt-1 text-[13px] text-[#5c6170]">무료 모델은 1배만 돼요.</p>
         </div>
       </div>
 

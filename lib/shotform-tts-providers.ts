@@ -441,13 +441,13 @@ function audioUrlFromTtsResponse(data: {
 export const GEMINI_VOICE_PREFIX = "gemini-"
 
 /** 제미나이 목소리 (배포판에서는 클라우드 PC 가 만들어 줌). 요청마다 본인 키를 헤더로 보냄 */
-async function synthesizeGeminiLine(args: { fullVoiceId: string; text: string; speed?: number }): Promise<string> {
+async function synthesizeGeminiLine(args: { fullVoiceId: string; text: string; speed?: number; backup?: boolean }): Promise<string> {
   const key = (localStorage.getItem("shotform_gemini_api_key") || "").trim()
   if (!key) throw new Error("설정에서 Gemini API 키를 먼저 저장해 주세요.")
   const res = await fetch("/api/ai-shopping/gemini-tts", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-wings-gemini-key": key },
-    body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(GEMINI_VOICE_PREFIX.length), speed: clampTtsSpeed(args.speed ?? 1) }),
+    body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(GEMINI_VOICE_PREFIX.length), speed: clampTtsSpeed(args.speed ?? 1), ...(args.backup ? { backup: true } : {}) }),
   })
   const data = (await res.json().catch(() => ({}))) as { audioBase64?: string; error?: string; status?: number; daily?: boolean }
   if (!res.ok || !data.audioBase64) throw readGeminiVoiceError(res.status, data)
@@ -455,13 +455,13 @@ async function synthesizeGeminiLine(args: { fullVoiceId: string; text: string; s
 }
 
 /** 피쉬 오디오 무료 모델. 본인 키를 헤더로 보냄 */
-async function synthesizeFishLine(args: { fullVoiceId: string; text: string; speed?: number }): Promise<string> {
+async function synthesizeFishLine(args: { fullVoiceId: string; text: string }): Promise<string> {
   const key = (localStorage.getItem(FISH_KEY_STORAGE) || "").trim()
   if (!key) throw new Error("피쉬 오디오 API 키를 먼저 넣어 주세요.")
   const res = await fetch("/api/fish-audio-tts", {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-wings-fish-key": key },
-    body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(FISH_VOICE_PREFIX.length), speed: clampTtsSpeed(args.speed ?? 1) }),
+    body: JSON.stringify({ text: args.text, voiceId: args.fullVoiceId.slice(FISH_VOICE_PREFIX.length) }),
   })
   if (!res.ok) {
     const data = (await res.json().catch(() => ({}))) as { error?: string }
@@ -479,6 +479,8 @@ export async function synthesizeTtsLine(args: {
   text: string
   style?: string
   speed?: number
+  /** 제미나이만: 기본 모델 한도가 끝났을 때 쓰는 모델로 */
+  backup?: boolean
 }): Promise<string> {
   if (isRetiredSupertoneVoiceId(args.fullVoiceId)) {
     throw new Error(RETIRED_SUPERTONE_MESSAGE)

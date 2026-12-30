@@ -19,8 +19,9 @@ import {
   hasTravelAiKey,
   pickTravelPhotos,
 } from "@/lib/travel-shorts/ai-client";
-import { alignScenesToPhotos, isAiClip, patchTravelPhoto, swapScenePhotos } from "@/lib/travel-shorts/scene-edit";
+import { alignScenesToPhotos, freeMotions, isAiClip, movePhotoTo, patchTravelPhoto, reorderScenePhotos } from "@/lib/travel-shorts/scene-edit";
 import { videoPosterBlob } from "@/lib/travel-shorts/render";
+import { CLIP_WAYS, clipWayOf, clipWon } from "@/lib/travel-shorts/clip-quality";
 import { SHOT_LABELS, type ClipShot } from "@/lib/travel-shorts/clip-shot";
 import {
   TRAVEL_MAX_PHOTOS,
@@ -116,6 +117,9 @@ export function TravelPhotosStep({
   const [zoomed, setZoomed] = useState("");
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
+  /** 끌어 옮기는 사진 id 와 놓을 자리 */
+  const [dragId, setDragId] = useState("");
+  const [overId, setOverId] = useState("");
   const { photos, sparePhotos: spares = [] } = project;
   const urls = usePhotoUrls(spares);
 
@@ -166,14 +170,13 @@ export function TravelPhotosStep({
       });
   };
 
-  const move = (index: number, dir: -1 | 1) => {
-    const target = index + dir;
-    if (target < 0 || target >= photos.length) return;
-    const [a, b] = [photos[index]!, photos[target]!];
+  const moveTo = (from: number, to: number) => {
+    const next = movePhotoTo(photos, from, to);
+    if (next === photos) return;
     update((p) => ({
       ...p,
-      photos: photos.map((ph) => (ph === a ? b : ph === b ? a : ph)),
-      variants: p.variants.map((v) => swapScenePhotos(v, a.id, b.id)),
+      photos: next,
+      variants: p.variants.map((v) => reorderScenePhotos(v, photos, next)),
     }));
   };
 
@@ -246,9 +249,20 @@ export function TravelPhotosStep({
   const tips = compositionTips(photos);
   const picked = photos.filter((p) => chosen.includes(p.id) && !p.video && !clips.working.includes(p.id));
 
+  const way = clipWayOf(project);
+  const [freeNote, setFreeNote] = useState("");
+
   const makePicked = () => {
     setChosen([]);
-    void clips.make(picked);
+    setFreeNote("");
+    if (way !== "free") return void clips.make(picked);
+    const ids = new Set(picked.map((p) => p.id));
+    update((p) => ({ ...p, variants: p.variants.map((v) => freeMotions(v, ids)) }));
+    setFreeNote(
+      project.variants.length
+        ? `${picked.length}장에 서로 다른 무료 효과를 넣었어요. 완성 단계에서 움직이는 모습을 볼 수 있어요.`
+        : "대본을 만들면 사진마다 무료 효과가 자동으로 들어가요.",
+    );
   };
   const backToPhoto = (id: string) => {
     if (window.confirm("이 AI 영상을 지우고 사진으로 되돌릴까요? 다시 쓰려면 새로 만들어야 해요."))
@@ -263,7 +277,7 @@ export function TravelPhotosStep({
   return (
     <StepCard
       title={photos.length ? `영상에 쓸 사진 ${photos.length}장` : "사진 넣기"}
-      description="사진 한 장이 장면 하나가 돼요. AI가 쓸 사진을 고르고 영상 순서대로 놓아요."
+      description="사진 한 장이 장면 하나가 돼요. 사진을 끌어서 순서를 바꿀 수 있어요."
       actions={
         <>
           <Button
@@ -346,21 +360,40 @@ export function TravelPhotosStep({
           className={`grid grid-cols-2 gap-4 rounded-2xl sm:grid-cols-3 lg:grid-cols-5 ${dragging ? "ring-4 ring-[#0a7c86]/25" : ""}`}
           onDragOver={(e) => {
             e.preventDefault();
-            setDragging(true);
+            if (!dragId) setDragging(true);
           }}
           onDragLeave={() => setDragging(false)}
           onDrop={(e) => {
             e.preventDefault();
             setDragging(false);
-            void addFiles(e.dataTransfer.files);
+            if (!dragId) void addFiles(e.dataTransfer.files);
           }}
         >
           {photos.map((photo, index) => (
             <div
               key={photo.id}
-              className="overflow-hidden rounded-2xl border border-[#e3e6ec] bg-white shadow-[0_8px_20px_-16px_rgba(14,16,22,0.4)]"
+              onDragOver={() => {
+                if (dragId && overId !== photo.id) setOverId(photo.id);
+              }}
+              onDrop={() => {
+                if (dragId) moveTo(photos.findIndex((p) => p.id === dragId), index);
+              }}
+              className={`overflow-hidden rounded-2xl border bg-white shadow-[0_8px_20px_-16px_rgba(14,16,22,0.4)] ${
+                dragId && overId === photo.id && dragId !== photo.id ? "border-[#0a7c86] ring-4 ring-[#0a7c86]/40" : "border-[#e3e6ec]"
+              } ${dragId === photo.id ? "opacity-40" : ""}`}
             >
-              <div className="relative aspect-[9/16] bg-[#eceef3]">
+              <div
+                draggable={!busy}
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/plain", photo.id);
+                  setDragId(photo.id);
+                }}
+                onDragEnd={() => {
+                  setDragId("");
+                  setOverId("");
+                }}
+                className="relative aspect-[9/16] cursor-grab bg-[#eceef3] active:cursor-grabbing"
+              >
                   <button
                     type="button"
                     aria-label={`${index + 1}번 사진 크게 보기`}
@@ -378,7 +411,7 @@ export function TravelPhotosStep({
                 ) : null}
                 <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[#0e1016]/75 px-2.5 py-1 text-xs font-bold text-white backdrop-blur">
                   {index + 1}
-                  {photo.video ? (isAiClip(photo) ? " AI 영상" : " 영상") : ""}
+                  {photo.video ? (isAiClip(photo) ? ` AI 영상${photo.clipShot ? ` · ${SHOT_LABELS[photo.clipShot].split(" · ")[0]!.split(" (")[0]}` : ""}` : " 영상") : ""}
                 </span>
                 <div className="absolute right-2 top-2 flex flex-col gap-1.5">
                   {[
@@ -400,7 +433,7 @@ export function TravelPhotosStep({
                       type="button"
                       aria-label={label}
                       disabled={off}
-                      onClick={() => move(index, dir)}
+                      onClick={() => moveTo(index, index + dir)}
                       className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#0e1016] shadow-sm hover:bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/40 disabled:opacity-30"
                     >
                       <Icon className="h-4 w-4" />
@@ -516,7 +549,7 @@ export function TravelPhotosStep({
                     aria-label={`${index + 1}번 사진 촬영 방식`}
                     className="mt-1 h-9 w-full rounded-lg border border-[#e3e6ec] bg-white px-2 text-[13px] text-[#0e1016] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/30 disabled:opacity-50"
                   >
-                    <option value="">AI가 사진 보고 고르기</option>
+                    <option value="">자동 (앞뒤 사진과 다르게)</option>
                     {(Object.keys(SHOT_LABELS) as ClipShot[]).map((k) => (
                       <option key={k} value={k}>{SHOT_LABELS[k]}</option>
                     ))}
@@ -562,21 +595,58 @@ export function TravelPhotosStep({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <h3 id="ai-clips" className="text-[16px] font-bold text-[#0e1016]">
-                사진을 AI 영상으로 (유료)
+                사진을 영상으로
               </h3>
               <p className="mt-1 text-[14px] leading-relaxed text-[#5c6170]">
-                위에서 「영상으로」를 체크한 사진만 만들어요. AI가 사진을 한 장씩 자세히 보고 김, 물결, 바람, 불처럼 그곳에서 벌어지는 일을 영상으로 만들어요. 사진과 달라 보이는 곳이 있으면 사진 칸에 알려 드려요. 내 Replicate 계정에서 장마다 결제되고, 만드는 동안 다음 단계로 가도 돼요.
+                위에서 「영상으로」를 체크하고 만드는 방식을 고르세요. 방식을 바꿔 가며 나눠 만들면 사진마다 다르게 쓸 수 있어요. AI 영상은 내 Replicate 계정에서 장마다 결제되고, 만드는 동안 다음 단계로 가도 돼요.
               </p>
             </div>
             <Button type="button" disabled={!picked.length} onClick={makePicked} className={btnInk}>
               {making ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Video className="mr-2 h-4 w-4" />}
               {picked.length
-                ? `고른 ${picked.length}장 영상으로 만들기 (약 ${(picked.length * (project.clip1080 ? 0.3 : 0.15)).toFixed(2)}달러)`
+                ? way === "free"
+                  ? `고른 ${picked.length}장에 무료 효과 넣기`
+                  : `고른 ${picked.length}장 영상으로 만들기 (약 ${clipWon(way, picked.length).toLocaleString()}원)`
                 : making
                   ? `${making}장 만드는 중`
                   : "영상으로 만들 사진을 고르세요"}
             </Button>
           </div>
+          <fieldset className="mt-4">
+            <legend className="text-[14px] font-bold text-[#0e1016]">만드는 방식</legend>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+              {CLIP_WAYS.map((w) => (
+                <label
+                  key={w.id}
+                  className={`flex cursor-pointer flex-col rounded-xl border p-3 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-[#0a7c86]/40 ${
+                    way === w.id ? "border-[#0a7c86] bg-[#eef7f8] ring-1 ring-[#0a7c86]" : "border-[#e3e6ec] bg-white hover:border-[#0a7c86]"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 text-[15px] font-bold text-[#0e1016]">
+                    <input
+                      type="radio"
+                      name="clip-way"
+                      checked={way === w.id}
+                      onChange={() => {
+                        setFreeNote("");
+                        update((p) => ({ ...p, clipWay: w.id }));
+                      }}
+                      className="h-4 w-4 accent-[#0a7c86] focus-visible:outline-none"
+                    />
+                    {w.name}
+                  </span>
+                  <span className="mt-1 text-[15px] font-bold tabular-nums text-[#0a7c86]">
+                    {w.id === "free" ? "0원" : `한 장 약 ${clipWon(w.id)}원`}
+                  </span>
+                  <span className="mt-1 text-[13px] leading-snug text-[#5c6170]">{w.good}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-[13px] text-[#5c6170]">
+              5초 영상 기준이에요. 장면이 더 길거나 환율이 바뀌면 금액이 달라질 수 있어요.
+            </p>
+            {freeNote ? <p role="status" className="mt-2 text-[14px] font-bold text-[#0a7c86]">{freeNote}</p> : null}
+          </fieldset>
           <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
             <input
               type="checkbox"
@@ -588,20 +658,6 @@ export function TravelPhotosStep({
               사람 등장 연출 (멀리 보이는 뒷모습)
               <span className="mt-0.5 block text-[13px] text-[#5c6170]">
                 없던 사람을 만들어 어색해지기 쉬우니 권하지 않아요. 인스타에 올릴 때 &apos;AI 정보&apos; 표시를 켜 주세요.
-              </span>
-            </span>
-          </label>
-          <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
-            <input
-              type="checkbox"
-              checked={Boolean(project.clip1080)}
-              onChange={(e) => update((p) => ({ ...p, clip1080: e.target.checked }))}
-              className="mt-0.5 h-5 w-5 shrink-0 accent-[#0a7c86]"
-            />
-            <span>
-              1080p 고화질로 만들기 (요금 2배)
-              <span className="mt-0.5 block text-[13px] text-[#5c6170]">
-                5초 영상 하나에 약 0.30달러예요. 끄면 720p로 약 0.15달러예요. 새로 그린 그림이나 큰 사진에서 차이가 나요.
               </span>
             </span>
           </label>

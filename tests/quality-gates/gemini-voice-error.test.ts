@@ -40,7 +40,7 @@ test("음성 실패 이유를 쉬운 말로 바꾸고, 예전 서버의 502 답�
 })
 
 /** 브라우저 소리 도구만 가짜로 바꾸고 실제 buildTravelAudio 를 돌림 */
-type Call = { text: string }
+type Call = { text: string; backup: boolean }
 const calls: Call[] = []
 let answer: (c: Call) => { status: number; body: unknown }
 class FakeBuffer {
@@ -68,8 +68,8 @@ Object.assign(globalThis, {
   localStorage: { getItem: () => "test-key" },
   fetch: async (url: string, init?: RequestInit) => {
     if (url !== "/api/ai-shopping/gemini-tts") return realFetch(url, init)
-    const b = JSON.parse(String(init?.body)) as Call
-    const call = { text: b.text }
+    const b = JSON.parse(String(init?.body)) as { text: string; backup?: boolean }
+    const call = { text: b.text, backup: Boolean(b.backup) }
     calls.push(call)
     const a = answer(call)
     return Response.json(a.body, { status: a.status })
@@ -91,14 +91,42 @@ const dailyLimit = { status: 429, body: { error: "Gemini TTS 오류 429: quota",
 const variant = { angle: "secret", headline: ["", ""], scenes: ["첫 장면이에요", "둘째 장면이에요", "셋째 장면이에요", "넷째 장면이에요"].map((line, i) => ({ photoId: `p${i}`, line, motion: "push-in" })) } as never
 const voice = { voiceId: "gemini-Kore", style: "", speed: 1, bgmId: "none" } as never
 
-test("여행 숏폼: 하루 한도면 기다리지 않고 바로 안내함", async () => {
+test("하루 한도에 걸리면 영상 전체를 다른 모델로 만들어 목소리가 섞이지 않음", async () => {
   const { buildTravelAudio } = await import("../../lib/travel-shorts/audio.ts")
   calls.length = 0
-  answer = () => dailyLimit
-  await assert.rejects(buildTravelAudio(variant, voice), /오후 [45]시 이후에 다시 눌러 주세요\.\n급하면/)
-  assert.ok(calls.length <= 3, "장면마다 한 번 넘게 요청하지 않음")
+  let made = 0
+  answer = (c) => (c.backup || made++ < 2 ? ok : dailyLimit)
+  const audio = await buildTravelAudio(variant, voice)
+  assert.equal(audio.backupVoice, true)
+  assert.equal(new Set(calls.filter((c) => c.backup).map((c) => c.text)).size, 4)
+})
+
+test("두 모델 모두 막히면 바로 안내하고, 다시 누르면 이미 만든 장면은 요청하지 않음", async () => {
+  const { buildTravelAudio } = await import("../../lib/travel-shorts/audio.ts")
+  calls.length = 0
+  const good = new Set<string>()
+  answer = (c) => {
+    if (c.backup || good.size >= 2) return dailyLimit
+    good.add(c.text)
+    return ok
+  }
+  await assert.rejects(buildTravelAudio(variant, voice), /오후 [45]시 이후에 다시 눌러 주세요\. 이미 만든 장면은 그대로/)
+  assert.equal(calls.length, 4, "성공 2번 + 모델마다 거절 1번")
+  calls.length = 0
   answer = () => ok
   assert.equal((await buildTravelAudio(variant, voice)).durationSec, 12)
+  assert.equal(calls.length, 2)
+  assert.ok(calls.every((c) => !good.has(c.text)))
+})
+
+test("자막이 여러 조각이고 쉼이 안 들려도 장면마다 한 번만 요청함", async () => {
+  const { buildTravelAudio } = await import("../../lib/travel-shorts/audio.ts")
+  calls.length = 0
+  answer = () => ok
+  const long = { angle: "secret", headline: ["", ""], scenes: [{ photoId: "p", line: "바다가 바로 앞에 보이는\n조용한 숙소를 찾았어요", motion: "push-in" }] } as never
+  const audio = await buildTravelAudio(long, voice)
+  assert.equal(calls.length, 1)
+  assert.ok(audio.cues![0]!.length > 1 && audio.cues![0]!.every((c, i, all) => i === 0 || c.at > all[i - 1]!.at))
 })
 
 const minuteLimit = (retrySec: number) => ({ status: 429, body: { error: "음성 요청이 잠깐 몰렸어요.", status: 429, daily: false, limit: 10, retrySec } })

@@ -5,6 +5,23 @@ import { TRAVEL_NO_VOICE, travelScriptKey, type TravelAudio, type TravelPhoto, t
 
 type Variant = TravelScriptVariant
 
+/** 새 장면의 카메라. 전부 확대로 넣으면 같은 효과가 이어져 지루함 */
+const NEW_MOTIONS: TravelScene["motion"][] = ["push-in", "pan-left", "pull-out", "pan-right", "rise"]
+const nextMotion = (scenes: TravelScene[]) => NEW_MOTIONS[(NEW_MOTIONS.indexOf(scenes[scenes.length - 1]?.motion ?? "rise") + 1) % NEW_MOTIONS.length]!
+
+/** 고른 사진의 장면에 앞뒤와 겹치지 않는 무료 카메라 효과를 넣음 */
+export function freeMotions(v: Variant, photoIds: Set<string>): Variant {
+  const scenes = [...v.scenes]
+  scenes.forEach((s, i) => {
+    if (!photoIds.has(s.photoId)) return
+    const near = [scenes[i - 1]?.motion, scenes[i + 1]?.motion]
+    const from = (NEW_MOTIONS.indexOf(near[0] ?? "rise") + 1) % NEW_MOTIONS.length
+    const motion = NEW_MOTIONS.map((_, k) => NEW_MOTIONS[(from + k) % NEW_MOTIONS.length]!).find((m) => !near.includes(m))!
+    scenes[i] = { ...s, motion }
+  })
+  return { ...v, scenes }
+}
+
 export function moveScene(v: Variant, index: number, dir: -1 | 1): Variant {
   const to = index + dir
   if (index < 0 || to < 0 || index >= v.scenes.length || to >= v.scenes.length) return v
@@ -18,7 +35,7 @@ export const removeScene = (v: Variant, index: number): Variant =>
   v.scenes.length < 2 ? v : { ...v, scenes: v.scenes.filter((_, i) => i !== index) }
 
 export const addScene = (v: Variant, photoId: string): Variant =>
-  v.scenes.some((s) => s.photoId === photoId) ? v : { ...v, scenes: [...v.scenes, { photoId, line: "", motion: "push-in" }] }
+  v.scenes.some((s) => s.photoId === photoId) ? v : { ...v, scenes: [...v.scenes, { photoId, line: "", motion: nextMotion(v.scenes) }] }
 
 export const patchScene = (v: Variant, index: number, patch: Partial<TravelScene>): Variant => ({
   ...v,
@@ -32,15 +49,24 @@ export const patchScene = (v: Variant, index: number, patch: Partial<TravelScene
 export function alignScenesToPhotos(v: Variant, before: Array<{ id: string }>, after: Array<{ id: string }>): Variant {
   const had = new Set(before.map((p) => p.id))
   const has = new Set(after.map((p) => p.id))
-  const added = after.filter((p) => !had.has(p.id)).map((p): TravelScene => ({ photoId: p.id, line: "", motion: "push-in" }))
-  return { ...v, scenes: [...v.scenes.filter((s) => has.has(s.photoId)), ...added] }
+  const scenes = v.scenes.filter((s) => has.has(s.photoId))
+  for (const p of after) if (!had.has(p.id)) scenes.push({ photoId: p.id, line: "", motion: nextMotion(scenes) })
+  return { ...v, scenes }
 }
 
-/** 사진 두 장의 자리를 바꿈 — 문장 순서는 그대로, 그림만 서로 바뀜 */
-export const swapScenePhotos = (v: Variant, a: string, b: string): Variant => ({
-  ...v,
-  scenes: v.scenes.map((s) => (s.photoId === a ? { ...s, photoId: b } : s.photoId === b ? { ...s, photoId: a } : s)),
-})
+/** 사진 한 장을 다른 자리로 옮김 (사이의 사진은 한 칸씩 밀림) */
+export function movePhotoTo<T>(photos: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= photos.length || to >= photos.length) return photos
+  const out = [...photos]
+  out.splice(to, 0, ...out.splice(from, 1))
+  return out
+}
+
+/** 사진 순서가 바뀐 만큼 장면의 그림만 옮김 — 문장 순서는 그대로 */
+export function reorderScenePhotos(v: Variant, before: Array<{ id: string }>, after: Array<{ id: string }>): Variant {
+  const next = new Map(before.map((p, i) => [p.id, after[i]!.id]))
+  return { ...v, scenes: v.scenes.map((s) => ({ ...s, photoId: next.get(s.photoId) ?? s.photoId })) }
+}
 
 /** 되돌리기 — 순서·길이·움직임만 예전으로, 그 사이 고친 자막은 지금 것을 지킴 */
 export const restoreScenes = (now: Variant, before: Variant): Variant => ({

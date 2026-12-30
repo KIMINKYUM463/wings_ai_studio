@@ -1,10 +1,10 @@
 /** 장면별 TTS → 하나의 WAV + 장면 시간표 (브라우저 전용) */
 
 import { mergeAudioUrlsToWavBlobUrl, mixTtsWithBgmWavBlobUrl } from "@/lib/shotform-factory-line-tts"
-import { GeminiVoiceError, retryMinuteLimit } from "@/lib/gemini-voice-error"
-import { synthesizeTtsLine } from "@/lib/shotform-tts-providers"
+import { GeminiVoiceError, resumableQuotaError, retryMinuteLimit } from "@/lib/gemini-voice-error"
+import { GEMINI_VOICE_PREFIX, synthesizeTtsLine } from "@/lib/shotform-tts-providers"
 import { travelBgmSrc, travelBgmVolume } from "@/lib/travel-shorts/bgm"
-import { captionStarts, speechText } from "@/lib/travel-shorts/caption-sync"
+import { captionStarts, guessStarts, speechText } from "@/lib/travel-shorts/caption-sync"
 import { KEEP_SEC, cutAudioBuffer, timeAfterTrim, trimAudioBuffer, trimRanges } from "@/lib/travel-shorts/may/audio-trim"
 import { TRAVEL_MIN_SCENE_SEC } from "@/lib/travel-shorts/render"
 import {
@@ -102,41 +102,55 @@ function padBuffer(buf: AudioBuffer, minSec: number): AudioBuffer {
 
 const decode = async (data: ArrayBuffer) => new OfflineAudioContext(1, 1, 44100).decodeAudioData(data)
 
-/** 한 번에 만드는 장면 수 — 많으면 음성 서비스의 분당 한도에 걸림 */
+/** 한 번에 만드는 장면 수 — 많으면 음성 서비스의 분당 한도에 걸림. 제미나이는 한도가 작아 다른 도구처럼 한 장면씩 */
 const VOICE_PARALLEL = 3
 const RETRY_WAIT_MS = 15_000
+const isGemini = (voice: TravelVoiceSettings) => voice.voiceId.startsWith(GEMINI_VOICE_PREFIX)
 /** 자막이 말보다 아주 조금 먼저 떠야 같이 나오는 것으로 느껴짐 */
 const CAPTION_LEAD_SEC = 0.04
 
-/** 제미나이 말고 다른 음성 서비스의 한도 오류. 제미나이는 retryMinuteLimit 이 맡음 */
+/** 실패한 뒤 다시 누르면 이어서 만들도록 이미 읽은 소리를 둠 (창을 닫으면 사라짐). 끝까지 만들면 비움 */
+const spoken = new Map<string, AudioBuffer>()
+const SPOKEN_MAX = 80
+
+type SpeakOptions = { backup?: boolean; keep?: boolean; onWait?: (leftSec: number) => boolean | void }
+
+/** 잠깐 뒤 다시 하면 풀릴 수 있는 실패인지. 제미나이의 분당 한도는 retryMinuteLimit 이 맡음 */
 const worthWaiting = (e: unknown) =>
-  !(e instanceof GeminiVoiceError) && e instanceof Error && /429|RESOURCE_EXHAUSTED/.test(e.message)
+  e instanceof GeminiVoiceError ? e.offline : e instanceof Error && /429|RESOURCE_EXHAUSTED/.test(e.message)
 
-type OnWait = (leftSec: number) => boolean | void
-
-/** 글 한 덩이를 읽힘. 분당 한도(429)에 걸리면 기다렸다 다시 */
-async function speak(text: string, voice: TravelVoiceSettings, onWait?: OnWait): Promise<AudioBuffer> {
+/** 글 한 덩이를 읽힘. 분당 한도(429)에 걸리거나 서버가 잠깐 끊기면 기다렸다 다시 */
+async function speak(text: string, voice: TravelVoiceSettings, { backup, keep, onWait }: SpeakOptions): Promise<AudioBuffer> {
+  const key = JSON.stringify([Boolean(backup), voice.voiceId, voice.style, voice.speed, text])
+  const had = keep ? spoken.get(key) : undefined
+  if (had) return had
   let url = ""
   for (let tries = 0; !url; tries += 1) {
     try {
-      url = await retryMinuteLimit(() => synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed }), onWait)
+      url = await retryMinuteLimit(() => synthesizeTtsLine({ fullVoiceId: voice.voiceId, style: voice.style, text, speed: voice.speed, backup }), onWait)
     } catch (e) {
       if (tries === 2 || !worthWaiting(e)) throw e
       await new Promise((r) => setTimeout(r, RETRY_WAIT_MS))
     }
   }
   try {
-    return await decode(await (await fetch(url)).arrayBuffer())
+    const buf = await decode(await (await fetch(url)).arrayBuffer())
+    if (keep) {
+      if (spoken.size >= SPOKEN_MAX) spoken.delete(spoken.keys().next().value!)
+      spoken.set(key, buf)
+    }
+    return buf
   } finally {
     revokeIfBlob(url)
   }
 }
 
 /** 장면 하나를 읽고, 자막 조각마다 말이 시작되는 시각을 잼. 앞뒤 무음과 긴 쉼은 자름 */
-async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings, onWait?: OnWait): Promise<{ url: string; cues: CaptionCue[] }> {
+async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings, how: SpeakOptions): Promise<{ url: string; cues: CaptionCue[] }> {
   const chunks = splitCaption(scene.line)
-  const raw = await speak(speechText(chunks), voice, onWait)
-  const starts = captionStarts(raw.getChannelData(0), raw.sampleRate, chunks)
+  const raw = await speak(speechText(chunks), voice, how)
+  const heard = captionStarts(raw.getChannelData(0), raw.sampleRate, chunks)
+  const starts = heard ?? (isGemini(voice) ? guessStarts(raw.duration, chunks) : null)
   let buf: AudioBuffer
   let at: number[]
   if (starts) {
@@ -146,7 +160,7 @@ async function sceneVoice(scene: TravelScene, voice: TravelVoiceSettings, onWait
   } else {
     // 쉼표에서 안 쉬는 목소리: 조각마다 따로 읽혀 이어 붙이면 시각을 확실히 알 수 있음
     const parts: AudioBuffer[] = []
-    for (const c of chunks) parts.push(trimAudioBuffer(await speak(c, voice, onWait)))
+    for (const c of chunks) parts.push(trimAudioBuffer(await speak(c, voice, how)))
     buf = new AudioBuffer({ length: parts.reduce((n, p) => n + p.length, 0), numberOfChannels: 1, sampleRate: raw.sampleRate })
     at = []
     let n = 0
@@ -171,6 +185,28 @@ export async function buildTravelAudio(
   onStatus?: (label: string, progress?: VoiceProgress) => void
 ): Promise<TravelAudio> {
   if (voice.voiceId === TRAVEL_NO_VOICE) return buildBgmOnlyAudio(variant, voice, onStatus)
+  let audio: TravelAudio
+  try {
+    audio = await buildVoicedAudio(variant, voice, false, onStatus)
+  } catch (e) {
+    if (!(e instanceof GeminiVoiceError) || !e.quota) throw e
+    // 장면마다 모델이 다르면 목소리가 섞이므로 처음부터 전부 다른 모델로
+    onStatus?.("한도가 끝나 다른 제미나이 모델로 만드는 중", { reading: [], done: [] })
+    audio = await buildVoicedAudio(variant, voice, true, onStatus).catch((second) => {
+      console.warn("[travel voice] 다른 모델도 실패", second)
+      throw resumableQuotaError(e) // 풀 수 있는 이유는 처음 만난 한도 쪽
+    })
+  }
+  spoken.clear()
+  return audio
+}
+
+async function buildVoicedAudio(
+  variant: TravelScriptVariant,
+  voice: TravelVoiceSettings,
+  backup: boolean,
+  onStatus?: (label: string, progress?: VoiceProgress) => void
+): Promise<TravelAudio> {
   const { scenes } = variant
   const urls: string[] = []
   const cues: CaptionCue[][] = []
@@ -182,7 +218,7 @@ export async function buildTravelAudio(
   let failed = false
   // 다른 장면이 이미 실패했으면 끝까지 기다리지 않고 바로 그만둠
   const onWait = (sec: number) => {
-    if (!failed) report(` · 1분 한도 때문에 ${sec}초 기다리는 중`)
+    if (!failed) report(` · 1분 한도 때문에 ${sec}초 기다리는 중 (시간이 걸릴 수 있어요)`)
     return !failed
   }
   const worker = async () => {
@@ -191,7 +227,7 @@ export async function buildTravelAudio(
       reading.add(i)
       report()
       try {
-        const made = await sceneVoice(scenes[i]!, voice, onWait)
+        const made = await sceneVoice(scenes[i]!, voice, { backup, keep: true, onWait })
         urls[i] = made.url
         cues[i] = made.cues
       } catch (e) {
@@ -204,7 +240,7 @@ export async function buildTravelAudio(
     }
   }
   try {
-    const results = await Promise.allSettled(Array.from({ length: Math.min(VOICE_PARALLEL, scenes.length) }, worker))
+    const results = await Promise.allSettled(Array.from({ length: Math.min(isGemini(voice) ? 1 : VOICE_PARALLEL, scenes.length) }, worker))
     const bad = results.find((r) => r.status === "rejected")
     if (bad) throw bad.reason
     onStatus?.("하나로 합치는 중")
@@ -216,7 +252,7 @@ export async function buildTravelAudio(
     const voiceBlob = merged.wavBlob
     onStatus?.("배경음악 섞는 중")
     const blob = await remixTravelBgm({ voiceBlob, durationSec: t }, voice)
-    return { blob, voiceBlob, sceneTimes, cues, durationSec: t, scriptKey: travelScriptKey(variant) }
+    return { blob, voiceBlob, sceneTimes, cues, durationSec: t, ...(backup ? { backupVoice: true } : {}), scriptKey: travelScriptKey(variant) }
   } finally {
     urls.forEach(revokeIfBlob)
   }
@@ -226,7 +262,7 @@ export async function buildTravelAudio(
 export async function remakeSceneVoice(audio: TravelAudio, variant: TravelScriptVariant, voice: TravelVoiceSettings, index: number): Promise<TravelAudio> {
   const lines = voicedLines(audio, variant)
   if (!audio.voiceBlob || !lines) throw new Error("장면이 바뀌어서 전체 음성을 다시 만들어야 해요.")
-  const { url, cues } = await sceneVoice(variant.scenes[index]!, voice)
+  const { url, cues } = await sceneVoice(variant.scenes[index]!, voice, { backup: audio.backupVoice })
   try {
     const rate = 44100
     const [old, clip] = await Promise.all([audio.voiceBlob.arrayBuffer().then(decode), fetch(url).then((r) => r.arrayBuffer()).then(decode)])
@@ -247,7 +283,7 @@ export async function remakeSceneVoice(audio: TravelAudio, variant: TravelScript
     const voiceBlob = encodeWav(out)
     // 아직 안 고친 다른 장면은 옛 글로 남겨서 「대본이 바뀌었어요」가 계속 보이게
     const scriptKey = travelScriptKey({ ...variant, scenes: variant.scenes.map((s, i) => (i === index ? s : { ...s, line: lines[i]! })) })
-    return { blob: await remixTravelBgm({ voiceBlob, durationSec }, voice), voiceBlob, sceneTimes, ...(audio.cues ? { cues: audio.cues.map((c, i) => (i === index ? cues : c)) } : {}), durationSec, scriptKey }
+    return { blob: await remixTravelBgm({ voiceBlob, durationSec }, voice), voiceBlob, sceneTimes, ...(audio.cues ? { cues: audio.cues.map((c, i) => (i === index ? cues : c)) } : {}), durationSec, ...(audio.backupVoice ? { backupVoice: true } : {}), scriptKey }
   } finally {
     revokeIfBlob(url)
   }

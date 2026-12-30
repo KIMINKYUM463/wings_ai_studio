@@ -788,6 +788,20 @@ export function TravelPreviewStep({
             />
             화면에 &apos;광고&apos; 표시 (제휴 링크를 쓰면 켜 두세요)
           </label>
+          {project.info.region.trim() && !project.info.hideName ? (
+            <label
+              className="mx-auto mt-3 flex w-full cursor-pointer items-center gap-2.5 text-sm text-[#2a2e38]"
+              style={{ maxWidth: PREVIEW_W + 20 }}
+            >
+              <input
+                type="checkbox"
+                checked={!style.hideRegion}
+                onChange={(e) => patchStyle({ hideRegion: e.target.checked ? undefined : true })}
+                className="h-5 w-5 shrink-0 accent-[#0a7c86]"
+              />
+              오른쪽 위에 지역 이름 &apos;{project.info.region.trim()}&apos; 표시
+            </label>
+          ) : null}
         </section>
 
         {/* 넓은 화면: 높이는 미리보기에 맞추고 안에서 스크롤. 휴대폰: 타임라인 아래로 */}

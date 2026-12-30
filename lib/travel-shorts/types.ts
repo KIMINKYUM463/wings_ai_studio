@@ -1,5 +1,6 @@
 /** AI 여행쇼핑숏폼 — 숙소·여행상품 사진 몇 장으로 세로 숏폼을 만드는 프로젝트 데이터 */
 
+import type { ClipQuality, ClipWay } from "./clip-quality"
 import type { TravelLangId } from "./langs.ts"
 import type { MvpThumbnailDesign } from "../mvp-thumbnail-design.ts"
 import type { TravelDepth } from "./depth-camera.ts"
@@ -78,8 +79,12 @@ export type TravelPhoto = {
   motionPrompt?: string
   /** 사용자가 직접 쓴 영상 프롬프트(한국어 가능). 있으면 AI가 고른 움직임 대신 이것을 씀 */
   userPrompt?: string
-  /** 사용자가 고른 촬영. 없으면 AI가 사진을 보고 고름 */
+  /** 사용자가 고른 촬영. 없으면 앞뒤 사진과 겹치지 않게 자동 */
   userShot?: ClipShot
+  /** 지금 AI 영상을 만들 때 실제로 쓴 촬영 */
+  clipShot?: ClipShot
+  /** 지금 AI 영상을 만든 방식 */
+  clipQuality?: ClipQuality
   /** 세로로 자를 때 주인공(탕·침대·바다 등)의 가로 위치 0~1 — AI가 사진 분류 때 정함 */
   focusX?: number
   /** 물 자리 지도. '고급스럽게'에서 일렁임 */
@@ -297,6 +302,8 @@ export type TravelAudio = {
   /** 장면마다 목소리에서 잰 자막 시각. 예전에 만든 소리에는 없음 */
   cues?: CaptionCue[][]
   durationSec: number
+  /** 제미나이 한도가 끝나 다른 모델로 읽음. 장면 하나만 다시 읽을 때도 같은 모델을 써야 목소리가 안 섞임 */
+  backupVoice?: boolean
   /** 어떤 대본으로 만들었는지 — 대본이 바뀌면 다시 생성 안내 */
   scriptKey: string
 }
@@ -327,8 +334,10 @@ export type TravelProject = {
   sourceId?: string
   /** AI 영상에 사람(커플·가족·손) 등장 연출 허용 */
   animatePeople?: boolean
-  /** AI 영상을 1080p 로 (Replicate 요금 2배) */
+  /** 예전 프로젝트의 1080p 켜기. 지금은 clipWay 가 먼저 */
   clip1080?: boolean
+  /** 사진을 움직이는 방식 (무료 효과 · AI 영상 단계) */
+  clipWay?: ClipWay
   /** 썸네일 스튜디오에서 만든 그림과, 다시 열어 고칠 때 쓰는 편집 상태 */
   thumb?: { image: Blob; design: MvpThumbnailDesign; photoId?: string }
   /** 마지막 장면 안내 문구. ?? 자리에 댓글 키워드가 들어감. "" = 안 띄움, 없으면 기본 안내 */
@@ -407,6 +416,8 @@ export type TravelStyle = {
   fx?: TravelFxMode
   /** 전환 조합 번호 */
   fxTurn?: number
+  /** true = 화면 오른쪽 위 지역 이름을 안 띄움 (대본·제목은 그대로) */
+  hideRegion?: boolean
   /** true = 입체 카메라를 끄고 사진을 평평하게 움직임 */
   flat?: boolean
   /** 채널 로고 (작은 PNG/JPEG data URL). 왼쪽 위에 들어감 */

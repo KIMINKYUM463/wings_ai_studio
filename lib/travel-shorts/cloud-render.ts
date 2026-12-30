@@ -83,7 +83,7 @@ export async function renderTravelInCloud(args: {
     body: JSON.stringify({
       variant,
       timeline,
-      info: project.info,
+      info: project.style?.hideRegion ? { ...project.info, region: "" } : project.info,
       adLabel: project.adLabel,
       commentKeyword: project.publish?.commentKeyword ?? "",
       ending: travelEnding(project.ending, project.publish?.commentKeyword),

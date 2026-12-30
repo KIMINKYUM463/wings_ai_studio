@@ -37,3 +37,9 @@ test("화면 효과: 이웃한 전환은 서로 다르고, 말에 맞는 그림�
   assert.equal(motifOf("특별한 하루"), undefined)
   assert.deepEqual([readCaptionStyle({ fx: "soft", fxTurn: 2 }).fx, readCaptionStyle({ fx: "x", fxTurn: -1 }).fxTurn], ["soft", undefined])
 })
+
+test("쉼을 못 찾으면 글자 수로 나눈 시각을 씀 (다시 읽히지 않게)", async () => {
+  const { guessStarts } = await import("../../lib/travel-shorts/caption-sync.ts")
+  assert.deepEqual(guessStarts(6, ["가나", "가나다라", "가나다라마바"]), [1, 3])
+  assert.deepEqual(guessStarts(3, ["하나"]), [])
+})

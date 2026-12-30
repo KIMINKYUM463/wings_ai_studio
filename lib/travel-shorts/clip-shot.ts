@@ -39,18 +39,76 @@ export const isAnchored = (shot: ClipShot) => shot !== "living" && shot !== "orb
 
 /** 새로 그린 그림에 쓸 촬영 후보 (앞이 먼저). 옆으로 훑기는 중간에 두 장면이 겹쳐 비쳐서 뺌 (12-22 시험) */
 const LIVELY = (role: TravelPhoto["role"]): ClipShot[] => (role === "hero" || role === "water" ? ["drone-rise", "push-in"] : ["push-in", "drone-rise"])
-/** 새로 그린 그림마다 촬영을 고름. 덜 쓴 것을 먼저, 바로 앞 사진과는 다르게 */
-export function livelyShots(photos: Pick<TravelPhoto, "id" | "role" | "userShot">[]): Map<string, ClipShot> {
-  const used = new Map<ClipShot, number>()
+type AutoShotPhoto = Pick<TravelPhoto, "id" | "role" | "userShot" | "userPrompt" | "clipShot" | "original" | "video"> & {
+  /** 세로로 자르면 흐려지는 작은 사진 */
+  small?: boolean
+}
+
+/** 비슷해 보이는 촬영끼리 묶음. 이어진 두 사진은 묶음이 달라야 다른 효과로 보임 */
+const SHOT_KIND: Record<ClipShot, "still" | "in" | "out" | "side" | "tilt" | "turn"> = {
+  living: "still",
+  "push-in": "in",
+  "drone-forward": "in",
+  "pull-back": "out",
+  "drone-rise": "out",
+  "slide-left": "side",
+  "slide-right": "side",
+  "tilt-down": "tilt",
+  orbit: "turn",
+}
+
+/** 사진 종류마다 자동으로 고를 촬영. orbit 은 끝 장면을 못 묶어 없는 건물을 지어내기 쉬워 뺌 */
+const AUTO_SHOTS: Record<TravelPhoto["role"], ClipShot[]> = {
+  water: ["living", "drone-rise", "slide-right", "tilt-down", "drone-forward"],
+  hero: ["drone-rise", "drone-forward", "slide-left", "tilt-down"],
+  around: ["living", "drone-forward", "slide-right", "drone-rise", "tilt-down"],
+  room: ["slide-left", "push-in", "pull-back", "slide-right"],
+  unique: ["pull-back", "slide-right", "push-in", "tilt-down"],
+  food: ["push-in", "slide-left", "pull-back"],
+}
+/** 작은 사진은 흐린 배경 위에 통째로 놓으므로 옆·아래로 훑으면 배경만 보임 */
+const SMALL_SHOTS: ClipShot[] = ["push-in", "pull-back", "living"]
+
+/** 사용자가 글로 적은 카메라 움직임 (한국어). 없으면 undefined */
+export function shotFromText(text = ""): ClipShot | undefined {
+  const camera = /카메라|화면|시점|드론|촬영|앵글/.test(text)
+  if (/위에서\s*아래/.test(text) && (camera || /훑/.test(text))) return "tilt-down"
+  if (/드론/.test(text)) return /위로|떠오|올라|상승|솟/.test(text) ? "drone-rise" : "drone-forward"
+  if (/줌\s*아웃|멀어지|뒤로\s*(빠지|물러)/.test(text)) return "pull-back"
+  if (/줌\s*인|확대|(카메라|화면|시점).*다가/.test(text)) return "push-in"
+  if (camera && /오른쪽/.test(text)) return "slide-right"
+  if (camera && /왼쪽/.test(text)) return "slide-left"
+  if (camera && /(주위|주변|한 바퀴).*(돌|회전)/.test(text)) return "orbit"
+  if (camera && /고정/.test(text)) return "living"
+  return undefined
+}
+
+/**
+ * 영상으로 만들 사진마다 촬영을 무작위로 고름. 바로 앞뒤 사진과는 다른 묶음, 덜 쓴 묶음 먼저.
+ * 직접 고른 촬영 → 글로 적은 촬영 → 자동 순서. 이미 만든 영상의 촬영은 그대로 두고 피해 감
+ */
+export function autoShots(photos: AutoShotPhoto[], making: Set<string>, random: () => number = Math.random): Map<string, ClipShot> {
+  const fixed = photos.map((p) => (making.has(p.id) ? (p.userShot ?? shotFromText(p.userPrompt)) : p.video && p.clipShot))
+  const kinds = fixed.map((s) => (s ? SHOT_KIND[s] : undefined))
+  const used = new Map<string, number>()
+  for (const k of kinds) if (k) used.set(k, (used.get(k) ?? 0) + 1)
   const out = new Map<string, ClipShot>()
-  let before: ClipShot | undefined
-  for (const { id, role, userShot } of photos) {
-    const list = LIVELY(role)
-    const shot = userShot ?? list.filter((s) => s !== before).sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0))[0]!
-    used.set(shot, (used.get(shot) ?? 0) + 1)
-    out.set(id, shot)
-    before = shot
-  }
+  photos.forEach((p, i) => {
+    if (!making.has(p.id)) return
+    let shot = fixed[i]
+    if (!shot) {
+      const pool = p.original ? LIVELY(p.role) : p.small ? SMALL_SHOTS : (AUTO_SHOTS[p.role] ?? AUTO_SHOTS.room)
+      const cost = (s: ClipShot) => {
+        const k = SHOT_KIND[s]
+        // 다시 만들 때는 방금 쓴 촬영도 피함
+        return (k === kinds[i - 1] ? 100 : 0) + (k === kinds[i + 1] ? 50 : 0) + (s === p.clipShot ? 20 : 0) + (used.get(k) ?? 0)
+      }
+      shot = pool.map((s) => ({ s, c: cost(s) + random() * 0.9 })).sort((a, b) => a.c - b.c)[0]!.s
+      kinds[i] = SHOT_KIND[shot]
+      used.set(kinds[i]!, (used.get(kinds[i]!) ?? 0) + 1)
+    }
+    out.set(p.id, shot)
+  })
   return out
 }
 
@@ -149,6 +207,7 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
     return shot === "slide-right" ? pair : [pair[1], pair[0]]
   }
   if (shot === "drone-rise") return [at(close, cx, H), wide]
-  const near = at(close, cx, H * 0.55)
+  // 드론은 멀리·위쪽을 향해 날아감. 다가가기와 끝 장면이 같으면 똑같은 확대로 보임
+  const near = at(close, cx, H * (shot === "drone-forward" ? 0.3 : 0.55))
   return shot === "pull-back" ? [near, wide] : [wide, near]
 }

@@ -1024,8 +1024,8 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     ? frame.rect && { rect: frame.rect, bg: frame.bg ?? "#000000", ink: frame.ink ?? "#ffffff" }
     : band && { rect: [0, BAND_TOP, TRAVEL_CANVAS_W, BAND_PHOTO_H], bg: band === "white" ? "#ffffff" : "#000000", ink: band === "white" ? "#0e1016" : "#ffffff" }
   const [photoX, photoY, photoW, photoH] = inset ? (inset.rect.map((n) => n * u) as [number, number, number, number]) : [0, 0, W, H]
-  // AI 클립은 스스로 움직이니 카메라 확대는 절반만 (두 번 움직여 어지럽지 않게)
-  const cam = (id: string, src: SceneSource | undefined) => (src && src !== input.images.get(id) ? look.camera * 0.5 : look.camera)
+  // 움직이는 클립에는 카메라 확대를 덧씌우지 않음 (드론이든 옆 이동이든 전부 확대처럼 보임)
+  const cam = (id: string, src: SceneSource | undefined) => (src && src !== input.images.get(id) ? 0 : look.camera)
   // 움직이는 클립이 아닌 사진에만
   const depthOf = (id: string, src: SceneSource | undefined) => {
     if (!src || src !== input.images.get(id)) return undefined
@@ -1062,7 +1062,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     const k = easeOut(since / FADE_SEC)
     const prevSec = timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]
     const prevSrc = sceneSource(input, prev.photoId, prevSec)
-    const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, look.camera, fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW, fy(prev.photoId))
+    const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, cam(prev.photoId, prevSrc), fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW, fy(prev.photoId))
     const prevAt = prevSrc && focusOnScreen(...sourceSize(prevSrc), photoW, photoH, fx(prev.photoId), fy(prev.photoId) ?? 0.5)
     ctx.save()
     if (kind) {
@@ -1102,7 +1102,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   const full = !look.minimal && !inset
   if (inset) drawBandTitle(ctx, variant.headline, u, look, inset.ink, inset.rect[1]! - (frame?.paper ? frame.paper[0] + 40 : 0))
   else drawGradients(ctx, look.minimal)
-  const chip = full && !info.hideName && info.region.trim()
+  const chip = full && !info.hideName && !input.style?.hideRegion && info.region.trim()
   if (full) drawProgress(ctx, t / Math.max(0.01, timeline.durationSec), u)
   if (frame?.title) drawFrameTitle(ctx, variant.headline, u, look, frame.title)
   else if (look.headline && !inset) drawHeadline(ctx, variant.headline, u, false, look)

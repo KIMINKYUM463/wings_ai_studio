@@ -19,4 +19,7 @@ test("피쉬 오디오 목록: 못 쓰는 목소리는 빼고, 이상한 응답�
   assert.equal(hasMore, true)
   assert.deepEqual(parseFishVoices(null), { voices: [], hasMore: false })
   assert.match(fishErrorMessage(401), /키/)
+  // 400 은 목소리 탓이 아닐 수 있어, 목소리가 없다고 할 때만 다른 목소리를 고르게 함
+  assert.match(fishErrorMessage(400, "Reference not found"), /다른 목소리/)
+  assert.doesNotMatch(fishErrorMessage(400, "speed is not supported"), /다른 목소리/)
 })

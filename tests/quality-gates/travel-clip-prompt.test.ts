@@ -78,12 +78,48 @@ test("small Coupang photos are sent whole instead of a stretched strip", async (
   assert.equal(isSmallForClip(1724, 1149), false)
 })
 
-test("redrawn pictures get a different camera move than the one before, all pinned to an end frame", async () => {
-  const { isAnchored, livelyShots } = await import("../../lib/travel-shorts/clip-shot.ts")
-  const roles = ["hero", "hero", "water", "water", "room", "room", "food"] as const
-  const shots = [...livelyShots(roles.map((role, i) => ({ id: String(i), role }))).values()]
-  assert.equal(shots.length, roles.length)
-  shots.forEach((s, i) => assert.ok(s !== shots[i - 1] && isAnchored(s), shots.join(" ")))
-  assert.ok(!shots.some((s) => s.startsWith("slide")))
-  assert.equal(livelyShots([{ id: "a", role: "hero", userShot: "orbit" }]).get("a"), "orbit")
+test("clips next to each other never get the same kind of camera move, whatever the dice say", async () => {
+  const { autoShots, isAnchored } = await import("../../lib/travel-shorts/clip-shot.ts")
+  const kind = (s: string) => ({ "push-in": "in", "drone-forward": "in", "pull-back": "out", "drone-rise": "out", "slide-left": "side", "slide-right": "side" })[s] ?? s
+  const sets = [
+    ["hero", "hero", "water", "water", "room", "room", "food"],
+    ["room", "room", "room", "room", "room", "room", "room"],
+    ["water", "around", "around", "hero", "unique", "food", "food"],
+  ] as const
+  for (const roles of sets)
+    for (const extra of [{}, { small: true }, { original: { blob: new Blob() } }])
+      for (let seed = 1; seed <= 200; seed++) {
+        let n = seed
+        const random = () => (n = (n * 16807) % 2147483647) / 2147483647
+        const photos = roles.map((role, i) => ({ id: String(i), role, ...extra }))
+        const shots = [...autoShots(photos, new Set(photos.map((p) => p.id)), random).values()]
+        assert.equal(shots.length, roles.length)
+        shots.forEach((s, i) => assert.ok(i === 0 || kind(s) !== kind(shots[i - 1]!), shots.join(" ")))
+        if ("original" in extra) assert.ok(shots.every((s) => isAnchored(s) && !s.startsWith("slide")))
+      }
+  const mixes = new Set(Array.from({ length: 50 }, () => [...autoShots(sets[1].map((role, i) => ({ id: String(i), role })), new Set(["0", "1", "2", "3"])).values()].join()))
+  assert.ok(mixes.size > 5)
+})
+
+test("a move the user picked or wrote wins, and finished neighbours are avoided", async () => {
+  const { autoShots, shotFromText } = await import("../../lib/travel-shorts/clip-shot.ts")
+  const video = new Blob()
+  const photos = [
+    { id: "a", role: "room", video, clipShot: "push-in" },
+    { id: "b", role: "room" },
+    { id: "c", role: "room", video, clipShot: "slide-left" },
+    { id: "d", role: "room", userPrompt: "드론이 위로 올라가요" },
+    { id: "e", role: "room", userShot: "orbit", userPrompt: "줌인" },
+  ] as const
+  for (let i = 0; i < 50; i++) {
+    const out = autoShots([...photos], new Set(["b", "d", "e"]))
+    assert.deepEqual([...out], [["b", "pull-back"], ["d", "drone-rise"], ["e", "orbit"]])
+  }
+  assert.equal(shotFromText("드론으로 앞으로 날아가요"), "drone-forward")
+  assert.equal(shotFromText("카메라가 오른쪽으로 움직여요"), "slide-right")
+  for (const scene of ["파도가 크게 쳐요", "나무가 왼쪽으로 흔들려요", "김이 위로 올라와요", ""]) assert.equal(shotFromText(scene), undefined)
+})
+
+test("drone and push-in no longer end on the same picture", () => {
+  assert.notDeepEqual(shotCrops("drone-forward", 1724, 1149)[1], shotCrops("push-in", 1724, 1149)[1])
 })
