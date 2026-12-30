@@ -3,7 +3,7 @@
 export type ClipQuality = "save" | "save-hd" | "draft" | "standard" | "high"
 export type ClipWay = "free" | ClipQuality
 
-const WON_PER_USD = 1450
+export const WON_PER_USD = 1450
 /** AI 영상 한 장의 길이(초). 초마다 결제되므로 장면 길이만큼만 만듦 */
 const CLIP_MIN_SEC = 3
 const CLIP_MAX_SEC = 10

@@ -351,6 +351,10 @@ export async function suggestCoverTexts(project: TravelProject, variant: TravelS
 export const askClipCheck = (photo: string, frames: string[]) =>
   postTravelApi<{ ok: boolean; why: string }>({ action: "clipcheck", photo, frames })
 
+/** 새로 그린 그림이 원본 사진과 같은 곳인지 AI 둘이 봄 */
+export const askRedrawCheck = (photo: string, drawn: string) =>
+  postTravelApi<{ ok: boolean; why: string }>({ action: "redrawcheck", photo, frames: [drawn] })
+
 /** 사진 한 장 전체를 보고 담을 자리와 촬영법 */
 export const askClipShot = (image: string, photo: TravelPhoto) =>
   postTravelApi<ClipPlan>({ action: "clipshot", image, role: photo.role, note: photo.note, ...(photo.focusByUser ? { fixedX: photo.focusX ?? 0.5 } : {}) })

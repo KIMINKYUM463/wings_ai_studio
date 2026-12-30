@@ -2,28 +2,33 @@
 
 import { useEffect, useRef, useState } from "react";
 import { REPLICATE_KEY_MISSING, shotformReplicateKey } from "@/lib/travel-shorts/animate";
-import { clipPrompt, isCalmClip } from "@/lib/travel-shorts/clip-prompt";
-import { redrawPrompt, withRedraw } from "@/lib/travel-shorts/redraw";
-import { photoToSmallDataUrl } from "@/lib/travel-shorts/render";
+import { clipPrompt } from "@/lib/travel-shorts/clip-prompt";
+import { askRedrawCheck } from "@/lib/travel-shorts/ai-client";
+import { CLIP_UNCHECKED } from "@/lib/travel-shorts/clip-check";
+import { holdRedraw, mustRedraw, redrawPrompt, redrawQualityOf, withRedraw } from "@/lib/travel-shorts/redraw";
+import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render";
 import { loadTravelProject, saveTravelProject } from "@/lib/travel-shorts/store";
 import type { TravelPhoto, TravelProject } from "@/lib/travel-shorts/types";
 import { checkTravelRedraw, startTravelRedraw } from "./redraw-actions";
 import { assertPhotoOpens, isPhotoFile } from "./travel-ui";
 
-const FLOW_URL = "https://flow.google.com/";
+export const FLOW_URL = "https://flow.google.com/";
 const MAX_WAIT_MS = 5 * 60_000;
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024;
 
-export type FlowKind = "image" | "video";
+/** Flow 에서 만들 것: 아직 새로 그리지 않은 사진이면 그림, 그린 뒤면 영상 */
+export const flowKind = (p: TravelPhoto): "image" | "video" => (p.original && !p.heldRedraw ? "video" : "image");
 export type TravelRedraw = {
   /** 자동으로 그리는 중인 사진 id */
   working: string[];
   error: string;
-  /** Flow 작업 안내 */
-  status: string;
   auto: (photos: TravelPhoto[]) => Promise<void>;
-  /** 지시문 복사 + 사진 저장 + Flow 열기 */
-  toFlow: (photo: TravelPhoto, index: number, kind: FlowKind) => Promise<void>;
+  /** 영상으로 만들기 전에: 참고로만 쓸 사진은 먼저 새로 그림. 아직 쓸 수 없는 사진은 빼고 돌려줌 */
+  prepare: (photos: TravelPhoto[]) => Promise<TravelPhoto[]>;
+  /** Flow 에 붙여 넣을 지시문 */
+  flowPrompt: (photo: TravelPhoto) => string;
+  /** Flow 에 올릴 사진을 내려받음 */
+  savePicture: (photo: TravelPhoto, index: number) => Promise<void>;
   /** Flow 에서 내려받은 그림·영상 */
   receive: (photoId: string, file: File) => Promise<void>;
 };
@@ -43,14 +48,24 @@ async function waitForRedraw(id: string, key: string): Promise<string> {
   throw new StillWaiting("그림이 오래 걸리고 있어요. 프로젝트를 다시 열면 이어서 받아요.");
 }
 
-/** 작은 사진을 새로 그리기. 단계를 옮겨도 계속되게 페이지에서 한 번만 씀 */
+/** 원본과 다른 곳이 보이면 이유, 괜찮으면 빈 문자열 */
+async function redrawProblem(original: Blob, drawn: Blob): Promise<string> {
+  try {
+    const [a, b] = await Promise.all([photoToSmallDataUrl(original, 1280, 0.85), photoToSmallDataUrl(drawn, 1280, 0.85)]);
+    const { ok, why } = await askRedrawCheck(a, b);
+    return ok ? "" : why;
+  } catch {
+    return CLIP_UNCHECKED;
+  }
+}
+
+/** 숙소 사진을 참고로 화면을 새로 그리기. 단계를 옮겨도 계속되게 페이지에서 한 번만 씀 */
 export function useTravelRedraw(
   project: TravelProject | null,
   update: (fn: (prev: TravelProject) => TravelProject) => void,
 ): TravelRedraw {
   const [working, setWorking] = useState<string[]>([]);
   const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
   const openId = useRef<string>();
   /** 지금 이 창에서 기다리는 사진 (이어받기가 겹치지 않게) */
   const waiting = useRef(new Set<string>());
@@ -58,7 +73,6 @@ export function useTravelRedraw(
   useEffect(() => {
     openId.current = id;
     setError("");
-    setStatus("");
     return () => {
       openId.current = undefined;
     };
@@ -73,47 +87,67 @@ export function useTravelRedraw(
     if (stored) await saveTravelProject(apply(stored));
   };
 
-  /** 주문한 그림이 완성되면 받아서 장면에 바로 씀 */
-  const finish = async (projectId: string, photoId: string, order: string, key: string) => {
-    const res = await fetch(await waitForRedraw(order, key));
-    if (!res.ok) throw new Error(`완성된 그림을 받지 못했어요. (${res.status})`);
-    const blob = await res.blob();
-    await save(projectId, photoId, (p) => withRedraw(p, blob));
+  /** 원본과 비교해 괜찮으면 장면에 바로 쓰고, 다른 곳이 보이면 따로 둠. 쓰게 된 사진을 돌려줌 */
+  const place = async (projectId: string, photo: TravelPhoto, drawn: Blob): Promise<TravelPhoto | null> => {
+    const why = await redrawProblem(photo.original?.blob ?? photo.blob, drawn);
+    await save(projectId, photo.id, (p) => (why ? holdRedraw(p, drawn, why) : withRedraw(p, drawn)));
+    return why ? null : withRedraw(photo, drawn);
   };
 
-  const store = async (projectId: string, photoId: string, file: File) => {
+  /** 주문한 그림이 완성되면 받아서 검사 */
+  const finish = async (projectId: string, photo: TravelPhoto, order: string, key: string) => {
+    const res = await fetch(await waitForRedraw(order, key));
+    if (!res.ok) throw new Error(`완성된 그림을 받지 못했어요. (${res.status})`);
+    return place(projectId, photo, await res.blob());
+  };
+
+  const store = async (projectId: string, photo: TravelPhoto, file: File) => {
     if (file.type.startsWith("video/")) {
       if (file.size > MAX_VIDEO_BYTES) throw new Error("영상은 60MB 이하로 올려 주세요.");
-      return save(projectId, photoId, (p) => ({ ...p, video: file, heldVideo: undefined, clipVersion: 1, review: undefined, clipNote: undefined }));
+      return save(projectId, photo.id, (p) => ({ ...p, video: file, heldVideo: undefined, clipVersion: 1, review: undefined, clipNote: undefined }));
     }
     if (!isPhotoFile(file)) throw new Error("그림이나 영상 파일을 골라 주세요.");
     await assertPhotoOpens(file);
-    return save(projectId, photoId, (p) => withRedraw(p, file));
+    setWorking((now) => [...now, photo.id]);
+    try {
+      await place(projectId, photo, file);
+    } finally {
+      setWorking((now) => now.filter((x) => x !== photo.id));
+    }
   };
   const fail = (e: unknown, text: string) => setError(e instanceof Error ? e.message : text);
 
-  const auto = async (photos: TravelPhoto[]) => {
-    if (!project) return;
+  /** 새로 그려서 장면에 쓰게 된 사진들 */
+  const draw = async (photos: TravelPhoto[]): Promise<TravelPhoto[]> => {
+    const drawn: TravelPhoto[] = [];
+    if (!project) return drawn;
     const queue = photos.filter((p) => !waiting.current.has(p.id));
-    if (!queue.length) return;
+    if (!queue.length) return drawn;
     const key = shotformReplicateKey();
-    if (!key) return setError(REPLICATE_KEY_MISSING);
+    if (!key) {
+      setError(REPLICATE_KEY_MISSING);
+      return drawn;
+    }
     queue.forEach((p) => waiting.current.add(p.id));
     const projectId = project.id;
+    const quality = redrawQualityOf(project);
     const failed: string[] = [];
     setError("");
-    setWorking((now) => [...now, ...queue.map((p) => p.id)]);
+    // queue 는 아래에서 비워지므로 번호를 먼저 적어 둠
+    const ids = queue.map((p) => p.id);
+    setWorking((now) => [...now, ...ids]);
     const worker = async () => {
       for (let photo = queue.shift(); photo; photo = queue.shift()) {
         const { id: photoId } = photo;
         try {
           const source = photo.original ? { ...photo, ...photo.original } : photo;
           const image = await photoToSmallDataUrl(source.blob, 1600, 0.92);
-          const started = await startTravelRedraw(image, redrawPrompt(source), key);
+          const started = await startTravelRedraw(image, redrawPrompt(source, quality), key, quality);
           if (!started.id) throw new Error(started.error || "그림을 만들지 못했어요.");
           const order = started.id;
           await save(projectId, photoId, (p) => ({ ...p, redrawId: order }));
-          await finish(projectId, photoId, order, key);
+          const used = await finish(projectId, photo, order, key);
+          if (used) drawn.push(used);
         } catch (e) {
           failed.push(e instanceof Error ? e.message : String(e));
           if (!(e instanceof StillWaiting))
@@ -126,17 +160,32 @@ export function useTravelRedraw(
     };
     await Promise.all([worker(), worker(), worker()]);
     if (failed.length) setError(`${failed.length}장은 그리지 못했어요: ${failed[0]}`);
+    return drawn;
+  };
+  const auto = async (photos: TravelPhoto[]) => void (await draw(photos));
+
+  const prepare = async (photos: TravelPhoto[]) => {
+    const raw = new Set<string>();
+    for (const p of photos) {
+      const bmp = await loadPhotoBitmap(p.blob);
+      if (mustRedraw(p, bmp.width, bmp.height)) raw.add(p.id);
+      bmp.close();
+    }
+    // 이미 그려서 확인을 기다리는 그림이 있으면 또 결제하지 않음
+    const drawn = await draw(photos.filter((p) => raw.has(p.id) && !p.heldRedraw));
+    return photos.flatMap((p) => (raw.has(p.id) ? drawn.filter((d) => d.id === p.id) : [p]));
   };
 
   // 그리는 중에 창을 닫았으면, 다시 열었을 때 이미 결제한 그림을 이어서 받음
   useEffect(() => {
     const key = shotformReplicateKey();
     if (!project || !key) return;
-    for (const { id: photoId, redrawId } of project.photos) {
+    for (const photo of project.photos) {
+      const { id: photoId, redrawId } = photo;
       if (!redrawId || waiting.current.has(photoId)) continue;
       waiting.current.add(photoId);
       setWorking((now) => [...now, photoId]);
-      finish(project.id, photoId, redrawId, key)
+      finish(project.id, photo, redrawId, key)
         .catch(async (e) => {
           fail(e, "그리던 그림을 받지 못했어요.");
           if (!(e instanceof StillWaiting)) await save(project.id, photoId, (p) => ({ ...p, redrawId: undefined }));
@@ -151,40 +200,33 @@ export function useTravelRedraw(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const toFlow = async (photo: TravelPhoto, index: number, kind: FlowKind) => {
-    if (!project) return;
+  const flowSource = (photo: TravelPhoto) => (photo.original && photo.heldRedraw ? { ...photo, ...photo.original } : photo);
+  const flowPrompt = (photo: TravelPhoto) =>
+    flowKind(photo) === "image"
+      ? redrawPrompt(flowSource(photo))
+      : `Make one vertical 9:16 video that starts from the attached picture as its first frame. ` + clipPrompt(photo, Boolean(project?.animatePeople), "", { shot: photo.userShot ?? "living", life: "" });
+
+  const savePicture = async (photo: TravelPhoto, index: number) => {
     setError("");
     try {
-      const source = kind === "image" && photo.original ? { ...photo, ...photo.original } : photo;
-      const prompt =
-        kind === "image"
-          ? redrawPrompt(source)
-          : clipPrompt(photo, Boolean(project.animatePeople), "", { shot: photo.userShot ?? "living", life: "" }, isCalmClip(photo));
-      const imageDataUrl = await photoToSmallDataUrl(source.blob, 1920, 0.92);
-      await navigator.clipboard.writeText(prompt);
-      const name = kind === "image" ? "참고사진" : "첫장면";
-      Object.assign(document.createElement("a"), { href: imageDataUrl, download: `${index + 1}-${name}.jpg` }).click();
-      window.open(FLOW_URL, "_blank", "noopener");
-      setStatus(
-        kind === "image"
-          ? "지시문을 복사하고 참고 사진을 저장했어요. Flow에서 이미지 · 9:16을 고르고, 사진을 올린 뒤 지시문을 붙여 넣으세요. 완성된 그림은 2K로 내려받아 「결과 올리기」로 넣어 주세요."
-          : "지시문을 복사하고 첫 장면을 저장했어요. Flow에서 영상 · 9:16을 고르고, 첫 장면으로 올린 뒤 지시문을 붙여 넣으세요. 완성된 영상은 「결과 올리기」로 넣어 주세요.",
-      );
+      const href = await photoToSmallDataUrl(flowSource(photo).blob, 1920, 0.92);
+      const name = flowKind(photo) === "image" ? "참고사진" : "첫장면";
+      Object.assign(document.createElement("a"), { href, download: `${index + 1}-${name}.jpg` }).click();
     } catch (e) {
-      fail(e, "Flow로 보낼 준비를 하지 못했어요.");
+      fail(e, "사진을 저장하지 못했어요.");
     }
   };
 
   const receive = async (photoId: string, file: File) => {
-    if (!project) return;
+    const photo = project?.photos.find((p) => p.id === photoId);
+    if (!project || !photo) return;
     setError("");
     try {
-      await store(project.id, photoId, file);
-      setStatus("");
+      await store(project.id, photo, file);
     } catch (e) {
       fail(e, "파일을 읽지 못했어요.");
     }
   };
 
-  return { working, error, status, auto, toFlow, receive };
+  return { working, error, auto, prepare, flowPrompt, savePicture, receive };
 }

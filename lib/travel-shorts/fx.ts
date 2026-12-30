@@ -1,12 +1,24 @@
 /** 자동 화면 효과: 장면 전환, 분위기 입자, 움직이는 아이콘. 미리보기와 서버 렌더가 함께 쓰는 그리기 함수 */
 
-export type TravelFxMode = "lively" | "cinema" | "soft" | "off"
+export type TravelFxMode = "one" | "random" | "lively" | "cinema" | "soft" | "off"
 export const TRAVEL_FX_MODES: Array<{ id: TravelFxMode; label: string; description: string }> = [
+  { id: "soft", label: "효과 없이", description: "사진이 바로바로 바뀌어요. 인스타 숙소 릴스가 대부분 이 방식이에요" },
+  { id: "one", label: "한 가지만", description: "고른 효과 하나만 모든 장면에 써요" },
+  { id: "random", label: "랜덤", description: "여러 효과를 섞어요. 같은 효과가 연달아 나오지 않아요" },
   { id: "lively", label: "신나게", description: "장면마다 다른 전환, 말에 맞춰 튀어나오는 아이콘, 김과 별빛 같은 움직임" },
   { id: "cinema", label: "고급스럽게", description: "영상처럼 깊게 다가가는 카메라, 일렁이는 물결, 새 사진이 미끄러지듯 덮으며 넘어가는 전환" },
-  { id: "soft", label: "잔잔하게", description: "사진이 깔끔하게 바로 바뀌는 전환만" },
-  { id: "off", label: "없음", description: "고른 템플릿의 기본 전환만" },
+  { id: "off", label: "템플릿 그대로", description: "고른 템플릿에 들어 있는 전환을 써요" },
 ]
+
+/** '한 가지만'에서 고르고 '랜덤'에서 섞는 효과. 확대하는 전환은 넣지 않음 (12-30 사용자 검토) */
+export const TRAVEL_FX_KINDS = [
+  { id: "door", label: "문 열기" },
+  { id: "swipe", label: "옆으로 휙" },
+  { id: "push", label: "위로 밀기" },
+  { id: "glide", label: "옆에서 덮기" },
+  { id: "iris", label: "동그랗게 열기" },
+] as const
+export type TravelFxKind = (typeof TRAVEL_FX_KINDS)[number]["id"]
 
 /** 고르지 않은 프로젝트는 차분하게 */
 export const DEFAULT_TRAVEL_FX: TravelFxMode = "soft"
@@ -28,17 +40,30 @@ const SWITCHES = {
   cinema: ["glide"],
   soft: ["cut"],
 } as const
-type SceneSwitch = (typeof SWITCHES)[keyof typeof SWITCHES][number]
+type SceneSwitch = (typeof SWITCHES)[keyof typeof SWITCHES][number] | TravelFxKind
+
+/** 다섯 가지를 한 번씩 다 쓴 뒤 다시 섞음. 묶음이 바뀌는 자리에서도 같은 효과가 이어지지 않음 */
+function randomKind(i: number, turn: number): TravelFxKind {
+  const n = TRAVEL_FX_KINDS.length
+  const deal = (round: number) => TRAVEL_FX_KINDS.map((k, j) => ({ id: k.id, at: rand(turn * 977 + round * 31 + j) })).sort((a, b) => a.at - b.at).map((k) => k.id)
+  const round = Math.floor((i - 1) / n)
+  const now = deal(round)
+  if (round > 0 && now[0] === deal(round - 1)[n - 1]) [now[0], now[1]] = [now[1]!, now[0]!]
+  return now[(i - 1) % n]!
+}
 
 /** i번째 장면으로 넘어갈 때의 전환. turn 을 바꾸면 다른 조합 */
-export function sceneSwitch(mode: TravelFxMode, i: number, turn = 0): SceneSwitch | null {
+export function sceneSwitch(mode: TravelFxMode, i: number, turn = 0, kind: TravelFxKind = "door"): SceneSwitch | null {
   if (mode === "off" || i < 1) return null
-  const list = SWITCHES[mode]
+  if (mode === "one") return kind
+  if (mode === "random") return randomKind(i, turn)
+  // 모르는 값이 저장돼 있어도 멈추지 않고 바로 바뀌게
+  const list = SWITCHES[mode] ?? SWITCHES.soft
   return list[(i - 1 + turn * 3) % list.length]!
 }
 
 /** 전환이 걸리는 시간. 짧은 장면에서는 장면의 1/3 까지만 */
-export const switchSec = (mode: TravelFxMode, sceneSec: number) => Math.min(mode === "cinema" ? 0.5 : 0.42, sceneSec / 3)
+export const switchSec = (mode: TravelFxMode, sceneSec: number) => Math.min(mode === "cinema" ? 0.5 : mode === "one" || mode === "random" ? 0.45 : 0.42, sceneSec / 3)
 
 /** 전환 한 순간 (k 0→1). prev·cur 는 사진 자리 왼쪽 위를 원점으로 그리는 함수 */
 export function drawSceneSwitch(
@@ -72,7 +97,39 @@ export function drawSceneSwitch(
     ctx.fillRect(0, 0, W, H)
     ctx.restore()
   }
-  if (kind === "whip" || kind === "whipBack") {
+  const clipped = (x: number, w: number, draw: () => void) => {
+    if (w <= 0) return
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(x, 0, w, H)
+    ctx.clip()
+    draw()
+    ctx.restore()
+  }
+  if (kind === "door") {
+    // 앞 사진이 가운데에서 양쪽으로 열리고 뒤에 있던 새 사진이 보임
+    const gap = (easeInOut(k) * W) / 2
+    cur(1)
+    ctx.fillStyle = `rgba(0,0,0,${(0.45 * (1 - k)).toFixed(3)})`
+    ctx.fillRect(0, 0, W, H)
+    clipped(0, W / 2 - gap, () => at(-gap, 0, () => prev(1)))
+    clipped(W / 2 + gap, W / 2 - gap, () => at(gap, 0, () => prev(1)))
+  } else if (kind === "swipe") {
+    // 카메라를 옆으로 휙 돌린 듯
+    const x = -easeInOut(k) * W
+    at(x, 0, () => prev(1))
+    at(x + W, 0, () => cur(1))
+    // 그린 화면을 반씩 밀어 네 번 섞으면 열여섯 겹 잔상이 됨 (사진을 열여섯 번 그리면 저장이 열 배 느림)
+    let shift = 0.065 * W * Math.sin(Math.PI * clamp(k))
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 0.5
+    for (let n = 0; n < 4 && Math.abs(shift) > 0.3; n += 1) {
+      ctx.drawImage(ctx.canvas, shift, 0)
+      shift /= -2
+    }
+    ctx.restore()
+  } else if (kind === "whip" || kind === "whipBack") {
     const dir = kind === "whip" ? -1 : 1
     const x = easeInOut(k) * W * dir
     const pair = (dx: number, alpha: number) => {
@@ -161,8 +218,8 @@ export function drawSceneSwitch(
     at(x * 0.6, 0, () => cur(1))
     ctx.restore()
   } else {
-    // 바로 바뀌고 새 사진이 살짝 자리를 잡음
-    zoomed(1 + 0.05 * (1 - easeOut(k)), () => cur(1))
+    // 바로 바뀜
+    cur(1)
   }
 }
 

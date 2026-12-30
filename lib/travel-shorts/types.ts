@@ -7,7 +7,7 @@ import type { TravelDepth } from "./depth-camera.ts"
 import type { TravelWater } from "./water.ts"
 import type { ClipShot } from "./clip-shot.ts"
 import { isTravelFrame, type TravelFrameId } from "./frames.ts"
-import { TRAVEL_FX_MODES, type TravelFxMode } from "./fx.ts"
+import { TRAVEL_FX_KINDS, TRAVEL_FX_MODES, type TravelFxMode, type TravelFxKind } from "./fx.ts"
 import { subtitleChunks } from "./may/script.ts"
 import { endsSentence, noPeriods } from "./caption-sync.ts"
 export type TravelStep = "info" | "photos" | "script" | "template" | "voice" | "preview"
@@ -110,6 +110,11 @@ export type TravelPhoto = {
   redrawId?: string
   /** 새로 그린 그림을 쓰는 중이면 원래 사진과 그때의 자리 */
   original?: Pick<TravelPhoto, "blob" | "focusX" | "focusY" | "focusByUser">
+  /** 새로 그렸지만 원본과 다른 곳이 보여 쓰지 않은 그림과 그 이유. 사용자가 보고 쓸 수 있음 */
+  heldRedraw?: Blob
+  redrawNote?: string
+  /** 새로 그린 그림 대신 원래 사진을 쓰기로 직접 고름 */
+  keepOriginal?: boolean
 }
 
 /** 화면에 그릴 그림: 선명하게 한 것이 있으면 그것 */
@@ -344,6 +349,8 @@ export type TravelProject = {
   animatePeople?: boolean
   /** 사진을 움직이는 방식 (무료 효과 · AI 영상 단계) */
   clipWay?: ClipWay
+  /** 사진을 새로 그리는 모델 */
+  redrawQuality?: import("./redraw").RedrawQuality
   /** 썸네일 스튜디오에서 만든 그림과, 다시 열어 고칠 때 쓰는 편집 상태 */
   thumb?: { image: Blob; design: MvpThumbnailDesign; photoId?: string }
   /** 마지막 장면 안내 문구. ?? 자리에 댓글 키워드가 들어감. "" = 안 띄움, 없으면 기본 안내 */
@@ -420,6 +427,8 @@ export type TravelStyle = {
   frame?: TravelFrameId
   /** 자동 화면 효과. 없으면 DEFAULT_TRAVEL_FX */
   fx?: TravelFxMode
+  /** '한 가지만'에서 고른 효과 */
+  fxKind?: TravelFxKind
   /** 전환 조합 번호 */
   fxTurn?: number
   /** true = 화면 오른쪽 위 지역 이름을 안 띄움 (대본·제목은 그대로) */
@@ -431,7 +440,7 @@ export type TravelStyle = {
 }
 
 /** 서버 렌더가 받은 글꼴·자막 값 검증 — 모르는 값은 버리고 숫자는 범위 안으로 */
-export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionStroke" | "captionColor" | "plainCaption" | "band" | "frame" | "fx" | "fxTurn"> {
+export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionScale" | "captionY" | "captionStroke" | "captionColor" | "plainCaption" | "band" | "frame" | "fx" | "fxKind" | "fxTurn"> {
   const within = (v: unknown, r: { min: number; max: number }) =>
     typeof v === "number" && Number.isFinite(v) ? Math.min(r.max, Math.max(r.min, v)) : undefined
   return {
@@ -444,6 +453,7 @@ export function readCaptionStyle(raw: any): Pick<TravelStyle, "font" | "captionS
     ...(raw?.band === "black" || raw?.band === "white" ? { band: raw.band } : {}),
     ...(isTravelFrame(raw?.frame) ? { frame: raw.frame } : {}),
     ...(TRAVEL_FX_MODES.some((m) => m.id === raw?.fx) ? { fx: raw.fx } : {}),
+    ...(TRAVEL_FX_KINDS.some((k) => k.id === raw?.fxKind) ? { fxKind: raw.fxKind } : {}),
     ...(Number.isInteger(raw?.fxTurn) && raw.fxTurn > 0 && raw.fxTurn < 1000 ? { fxTurn: raw.fxTurn } : {}),
   }
 }

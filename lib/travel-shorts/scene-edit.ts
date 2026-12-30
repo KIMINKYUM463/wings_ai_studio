@@ -174,8 +174,8 @@ export function keepClips(next: TravelPhoto[], now: TravelPhoto[]): TravelPhoto[
     const swapped =
       cur.blob === p.blob
         ? {}
-        : { blob: cur.blob, focusX: cur.focusX, focusY: cur.focusY, focusByUser: cur.focusByUser, depth: cur.depth, water: cur.water }
-    return { ...p, ...swapped, video: cur.video, heldVideo: cur.heldVideo, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redrawId: cur.redrawId, original: cur.original }
+        : { blob: cur.blob, focusX: cur.focusX, focusY: cur.focusY, focusByUser: cur.focusByUser, sharp: cur.sharp, depth: cur.depth, water: cur.water }
+    return { ...p, ...swapped, video: cur.video, heldVideo: cur.heldVideo, clipVersion: cur.clipVersion, review: cur.review, clipNote: cur.clipNote, redrawId: cur.redrawId, original: cur.original, heldRedraw: cur.heldRedraw, redrawNote: cur.redrawNote, keepOriginal: cur.keepOriginal }
   })
 }
 

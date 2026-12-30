@@ -72,6 +72,7 @@ import {
 import { CoverPanel } from "./CoverPanel";
 import { usePhotoMaps } from "./usePhotoMaps";
 import type { SharpPhotos } from "./use-sharp-photos";
+import { isRawScene } from "@/lib/travel-shorts/redraw";
 import { useTravelImages } from "./use-travel-images";
 import { readPhotoDepth } from "@/lib/travel-shorts/depth-read";
 import { mayHaveWater } from "@/lib/travel-shorts/water";
@@ -221,6 +222,8 @@ export function TravelPreviewStep({
   const abortRef = useRef<AbortController | null>(null);
 
   const variant = selectedTravelScript(project);
+  const rawIds = new Set(lite ? [] : project.photos.filter(isRawScene).map((p) => p.id));
+  const rawScenes = variant?.scenes.filter((s) => rawIds.has(s.photoId)).length ?? 0;
   const audio =
     project.audio && project.audio.scriptKey === travelScriptKey(variant)
       ? project.audio
@@ -642,6 +645,14 @@ export function TravelPreviewStep({
             <p className="mt-0.5 text-sm text-[#5c6170]">
               고화질 저장은 1~3분 걸리고 다른 탭을 봐도 돼요. 빠른 저장은 확인용이에요.
             </p>
+            {rawScenes ? (
+              <p role="status" className="mt-3 rounded-xl bg-[#fff8e1] px-4 py-3 text-[14px] leading-relaxed text-[#6b4700]">
+                쿠팡 사진이나 작은 사진이 그대로 나오는 장면이 {rawScenes}개 있어요. AI로 새로 그리면 훨씬 선명해요.{" "}
+                <button type="button" onClick={() => update((p) => ({ ...p, step: "photos" }))} className="font-bold text-[#0a7c86] underline underline-offset-4">
+                  사진 단계에서 새로 그리기
+                </button>
+              </p>
+            ) : null}
             {sharp.busy ? (
               <p role="status" className="mt-1 text-sm font-bold text-[#0a7c86]">
                 작은 사진을 선명하게 하는 중이에요. {sharp.left}장 남았어요.

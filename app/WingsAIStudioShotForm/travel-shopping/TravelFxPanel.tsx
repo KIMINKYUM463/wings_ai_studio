@@ -2,7 +2,7 @@
 
 import { Loader2, Play, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DEFAULT_TRAVEL_FX, TRAVEL_FX_MODES } from "@/lib/travel-shorts/fx";
+import { DEFAULT_TRAVEL_FX, TRAVEL_FX_KINDS, TRAVEL_FX_MODES } from "@/lib/travel-shorts/fx";
 import type { TravelStyle } from "@/lib/travel-shorts/types";
 import { StepCard, btnGhost, btnInk } from "./travel-ui";
 
@@ -42,6 +42,27 @@ export function TravelFxPanel({
           </button>
         ))}
       </div>
+      {now === "one" ? (
+        <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="쓸 효과">
+          {TRAVEL_FX_KINDS.map((k) => {
+            const on = (style.fxKind ?? "door") === k.id;
+            return (
+              <button
+                key={k.id}
+                type="button"
+                aria-pressed={on}
+                disabled={disabled}
+                onClick={() => onChange({ fxKind: k.id })}
+                className={`h-11 rounded-full border-2 px-4 text-[15px] font-bold focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 disabled:opacity-50 ${
+                  on ? "border-[#0a7c86] bg-[#eef7f8] text-[#0a7c86]" : "border-[#e3e6ec] bg-white text-[#0e1016] hover:border-[#c9ced8]"
+                }`}
+              >
+                {k.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {now === "cinema" && (water.busy || water.error) ? (
         <p role="status" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-[#5c6170]">
           {water.busy ? (
@@ -64,10 +85,10 @@ export function TravelFxPanel({
           <Play className="mr-2 h-4 w-4" />
           효과 보기
         </Button>
-        {now === "lively" || now === "soft" ? (
-          <Button type="button" variant="outline" className={btnGhost} disabled={disabled} onClick={() => onChange({ fxTurn: ((style.fxTurn ?? 0) + 1) % 8 })}>
+        {now === "lively" || now === "random" ? (
+          <Button type="button" variant="outline" className={btnGhost} disabled={disabled} onClick={() => onChange({ fxTurn: ((style.fxTurn ?? 0) + 1) % 1000 })}>
             <RefreshCw className="mr-2 h-4 w-4" />
-            다른 조합
+            {now === "random" ? "다시 섞기" : "다른 조합"}
           </Button>
         ) : null}
       </div>

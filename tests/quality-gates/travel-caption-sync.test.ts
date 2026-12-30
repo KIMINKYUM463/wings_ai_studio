@@ -31,12 +31,20 @@ test("무음을 자른 만큼 자막 시각도 당겨짐", () => {
 
 test("화면 효과: 이웃한 전환은 서로 다르고, 말에 맞는 그림이 나옴", () => {
   for (const turn of [0, 1, 5]) for (let i = 2; i < 12; i += 1) assert.notEqual(sceneSwitch("lively", i, turn), sceneSwitch("lively", i - 1, turn))
+  for (let i = 1; i < 12; i += 1) assert.deepEqual([sceneSwitch("soft", i), sceneSwitch("one", i, 3, "push")], ["cut", "push"])
+  for (let turn = 0; turn < 300; turn += 1) {
+    const all = Array.from({ length: 21 }, (_, i) => sceneSwitch("random", i + 1, turn))
+    for (let i = 1; i < all.length; i += 1) assert.notEqual(all[i], all[i - 1], `${turn}번 조합 ${i}`)
+    assert.equal(new Set(all.slice(0, 5)).size, 5)
+  }
   assert.equal(sceneSwitch("off", 3), null)
+  assert.equal(sceneSwitch("reels" as never, 3), "cut")
   // 고급스럽게는 어지럽지 않게 겹치기만
   for (let i = 1; i < 9; i += 1) assert.equal(sceneSwitch("cinema", i, i), "glide")
   assert.equal(motifOf("겨울에도 따뜻한 온천수")?.air, "steam")
   assert.equal(motifOf("로비랑 조식 뷔페도")?.icon, "meal")
   assert.equal(motifOf("특별한 하루"), undefined)
+  assert.deepEqual([readCaptionStyle({ fx: "one", fxKind: "iris" }).fxKind, readCaptionStyle({ fxKind: "pillar" }).fxKind], ["iris", undefined])
   assert.deepEqual([readCaptionStyle({ fx: "soft", fxTurn: 2 }).fx, readCaptionStyle({ fx: "x", fxTurn: -1 }).fxTurn], ["soft", undefined])
 })
 

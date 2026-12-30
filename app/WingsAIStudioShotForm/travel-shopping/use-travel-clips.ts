@@ -34,7 +34,8 @@ export type TravelClips = {
   /** 지금 영상으로 만드는 중인 사진 id */
   working: string[];
   error: string;
-  make: (photos: TravelPhoto[], redo?: boolean) => Promise<void>;
+  /** @param prepare 참고로만 쓸 사진을 먼저 새로 그림 (use-travel-redraw) */
+  make: (photos: TravelPhoto[], redo?: boolean, prepare?: (photos: TravelPhoto[]) => Promise<TravelPhoto[]>) => Promise<void>;
 };
 
 /** 사진 → AI 영상(유료). 단계를 옮겨도 계속되고 표시가 남게 페이지에서 한 번만 씀 */
@@ -54,9 +55,9 @@ export function useTravelClips(
     };
   }, [id]);
 
-  const make = async (photos: TravelPhoto[], redo = false) => {
+  const make: TravelClips["make"] = async (photos, redo = false, prepare) => {
     if (!project) return;
-    const list = photos.filter((p) => !working.includes(p.id) && (redo ? p.video : !p.video));
+    let list = photos.filter((p) => !working.includes(p.id) && (redo ? p.video : !p.video));
     if (!list.length) return;
     const way = clipWayOf(project);
     if (!shotformReplicateKey()) return setError(REPLICATE_KEY_MISSING);
@@ -72,15 +73,23 @@ export function useTravelClips(
       if (stored) await saveTravelProject(patchTravelPhoto(stored, photoId, patch));
     };
 
+    let waiting = "";
     try {
+      if (prepare) {
+        list = await prepare(list);
+        const left = ids.length - list.length;
+        if (left) waiting = `${left}장은 새로 그린 그림이 아직 없어서 영상으로 만들지 않았어요. 위의 「AI로 새로 그리기」에서 확인해 주세요.`;
+        setWorking((now) => now.filter((x) => !ids.includes(x) || list.some((p) => p.id === x)));
+        if (!list.length) return setError(waiting);
+      }
       const extraById = new Map<string, string>();
       // 번역하기 전 한국어 글에서 카메라 움직임을 읽음. 다시 만들 때 적은 메모가 먼저
       const shots = autoShots(
-        project.photos.map((p) => ({
+        project.photos.map((p) => list.find((x) => x.id === p.id) ?? p).map((p) => ({
           ...p,
           userPrompt: [redo ? p.review?.note : "", p.userPrompt].filter(Boolean).join(" "),
         })),
-        new Set(ids),
+        new Set(list.map((p) => p.id)),
       );
       // 사용자가 한국어로 쓴 프롬프트는 영상 AI용 영어로 바꿔 보냄
       let targets = await Promise.all(
@@ -110,7 +119,8 @@ export function useTravelClips(
         (photo) => redoQuality(way, photo),
         shots,
       );
-      if (failed.length) setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);
+      const problem = [failed.length ? `${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}` : "", waiting].filter(Boolean).join(" ");
+      if (problem) setError(problem);
     } catch (e) {
       setError(e instanceof Error ? e.message : "영상을 만들지 못했어요.");
     } finally {

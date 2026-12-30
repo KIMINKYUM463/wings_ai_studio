@@ -41,6 +41,7 @@ import { callGemini, openAiErrorText, type ChatMessage, type ChatPart } from "@/
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, type ClipShot } from "@/lib/travel-shorts/clip-shot"
+import { REDRAW_CHECK_PROMPT, REDRAW_NEW_THINGS_PROMPT } from "@/lib/travel-shorts/redraw"
 import { CLIP_CHECK_FRAMES, CLIP_CHECK_PROMPT, CLIP_NEW_THINGS_PROMPT, crossCheck, parseClipCheck, parseNewThings } from "@/lib/travel-shorts/clip-check"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
@@ -61,7 +62,8 @@ type MediaBody = {
 }
 
 type ClipPlanBody = { action: "clipshot" | "clipscene"; openaiApiKey?: string; geminiApiKey?: string; image?: string; role?: TravelPhotoRole; note?: string; fixedX?: number; shot?: ClipShot }
-type ClipCheckBody = { action: "clipcheck"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; frames?: string[] }
+/** redrawcheck: frames 에 새로 그린 그림 한 장 */
+type ClipCheckBody = { action: "clipcheck" | "redrawcheck"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; frames?: string[] }
 type WaterPointsBody = { action: "waterpoints"; openaiApiKey?: string; geminiApiKey?: string; photo?: string; note?: string }
 /** 번호 붙인 사진 모음 한 장 → 쓸 사진 번호(1부터) */
 type PickPhotosBody = { action: "pickphotos"; openaiApiKey?: string; geminiApiKey?: string; sheet?: string; n?: number }
@@ -622,7 +624,8 @@ async function clipPlan(body: ClipPlanBody, keys: AiKeys) {
 
 async function clipCheck(body: ClipCheckBody, keys: AiKeys) {
   const images = [body.photo, ...(body.frames ?? []).slice(0, CLIP_CHECK_FRAMES)].filter((u): u is string => Boolean(u))
-  if (images.length < 3) return NextResponse.json(parseClipCheck(null))
+  const drawn = body.action === "redrawcheck"
+  if (images.length < (drawn ? 2 : 3)) return NextResponse.json(parseClipCheck(null))
   // 프롬프트의 "Image 1" 과 같은 이름표
   const pictures = images.flatMap((url, i) => [{ type: "text", text: `Image ${i + 1}` } as ChatPart, { type: "image_url", image_url: { url, detail: "auto" } } as ChatPart])
   const ask = (text: string, pro: boolean) =>
@@ -631,7 +634,7 @@ async function clipCheck(body: ClipCheckBody, keys: AiKeys) {
       return null
     })
   // 서로 다른 모델이 따로 봄 (제미나이 상위 모델 + OpenAI. 키가 하나뿐이면 그 안에서)
-  const [strict, added] = await Promise.all([ask(CLIP_CHECK_PROMPT, true), ask(CLIP_NEW_THINGS_PROMPT, false)])
+  const [strict, added] = await Promise.all([ask(drawn ? REDRAW_CHECK_PROMPT : CLIP_CHECK_PROMPT, true), ask(drawn ? REDRAW_NEW_THINGS_PROMPT : CLIP_NEW_THINGS_PROMPT, false)])
   return NextResponse.json(crossCheck([parseClipCheck(strict), parseNewThings(added)]))
 }
 
@@ -729,7 +732,7 @@ export async function POST(request: NextRequest) {
     if (body.action === "coverideas") return await coverIdeas(body, apiKey)
     if (body.action === "shotmatch") return await shotMatch(body, apiKey)
     if (body.action === "clipshot" || body.action === "clipscene") return await clipPlan(body, apiKey)
-    if (body.action === "clipcheck") return await clipCheck(body, apiKey)
+    if (body.action === "clipcheck" || body.action === "redrawcheck") return await clipCheck(body, apiKey)
     if (body.action === "translate") {
       const text = str(body.text, 300)
       if (!text) return NextResponse.json({ text: "" })

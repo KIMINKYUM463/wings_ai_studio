@@ -1024,7 +1024,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     roundRect(ctx, 0, 0, photoW, photoH, (frame?.radius ?? 0) * u)
     ctx.clip()
   }
-  const kind = sceneSwitch(fxMode, i, input.style?.fxTurn)
+  const kind = sceneSwitch(fxMode, i, input.style?.fxTurn, input.style?.fxKind)
   if (i > 0 && (kind ? since < switchSec(fxMode, sceneSec) : look.transition !== "cut" && since < FADE_SEC)) {
     const prev = variant.scenes[i - 1]!
     const k = easeOut(since / FADE_SEC)

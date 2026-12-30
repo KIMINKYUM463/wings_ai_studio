@@ -47,8 +47,6 @@ export type ClipPlan = { shot: ClipShot; life: string; focus?: number; keep?: st
 /** 끝 장면까지 사진으로 묶음. 카메라가 움직이는데 안 묶으면 옆으로 돌아 없는 건물을 지어냄 (12-22 시험) */
 export const isAnchored = (shot: ClipShot) => shot !== "living" && shot !== "orbit"
 
-/** 새로 그린 그림에 쓸 촬영 후보 (앞이 먼저). 옆으로 훑기는 중간에 두 장면이 겹쳐 비쳐서 뺌 (12-22 시험) */
-const LIVELY = (role: TravelPhoto["role"]): ClipShot[] => (role === "hero" || role === "water" ? ["drone-rise", "push-in"] : ["push-in", "drone-rise"])
 type AutoShotPhoto = Pick<TravelPhoto, "id" | "role" | "userShot" | "userPrompt" | "clipShot" | "original" | "video">
 
 /** 비슷해 보이는 촬영끼리 묶음. 이어진 두 사진은 묶음이 달라야 다른 효과로 보임 */
@@ -69,9 +67,9 @@ const AUTO_SHOTS: Record<TravelPhoto["role"], ClipShot[]> = {
   water: ["living", "drone-rise", "slide-right", "tilt-down", "drone-forward"],
   hero: ["drone-rise", "drone-forward", "slide-left", "tilt-down"],
   around: ["living", "drone-forward", "slide-right", "drone-rise", "tilt-down"],
-  room: ["slide-left", "push-in", "pull-back", "slide-right"],
-  unique: ["pull-back", "slide-right", "push-in", "tilt-down"],
-  food: ["push-in", "slide-left", "pull-back"],
+  room: ["slide-left", "tilt-down", "pull-back", "slide-right", "push-in"],
+  unique: ["slide-right", "pull-back", "tilt-down"],
+  food: ["slide-left", "push-in", "slide-right", "tilt-down"],
 }
 
 /** 사용자가 글로 적은 카메라 움직임 (한국어). 없으면 undefined */
@@ -102,7 +100,8 @@ export function autoShots(photos: AutoShotPhoto[], making: Set<string>, random: 
     if (!making.has(p.id)) return
     let shot = fixed[i]
     if (!shot) {
-      const pool = p.original ? LIVELY(p.role) : (AUTO_SHOTS[p.role] ?? AUTO_SHOTS.room)
+      // 새로 그린 그림을 옆으로 훑으면 중간에 두 장면이 겹쳐 비침 (12-22 시험)
+      const pool = (AUTO_SHOTS[p.role] ?? AUTO_SHOTS.room).filter((s) => !p.original || SHOT_KIND[s] !== "side")
       const cost = (s: ClipShot) => {
         const k = SHOT_KIND[s]
         // 다시 만들 때는 방금 쓴 촬영도 피함
@@ -172,8 +171,8 @@ export function parseClipScene(raw: unknown): Pick<ClipPlan, "life" | "keep"> {
 
 export type Crop = { x: number; y: number; w: number; h: number }
 
-/** 다가가거나 물러날 때 가까운 쪽 크기. 더 좁히면 확대돼 흐려짐 */
-const CLOSE = 0.72
+/** 다가가거나 물러날 때 가까운 쪽 크기. 더 좁히면 크게 확대돼 보기 싫고 흐려짐 (12-30 사용자 검토) */
+const CLOSE = 0.8
 /** AI 에 보내는 첫 장면 높이 (720×1280) */
 export const CLIP_FRAME_H = 1280
 /** 자른 자리를 이보다 더 늘리지 않음 (작은 쿠팡 사진을 크게 늘리면 AI 영상까지 흐려진다) */
@@ -192,11 +191,9 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
   const cx = focusX * W
   // 작은 사진은 덜 좁혀서 MAX_ENLARGE 배 넘게 늘어나지 않게
   const least = Math.min(1, CLIP_FRAME_H / (MAX_ENLARGE * fullH))
-  // 단, 다가가는 움직임이 티가 나도록 0.79 보다 넓히지는 않음
-  const close = Math.min(0.79, Math.max(CLOSE, least))
   const wide = at(1, cx, H / 2)
   if (shot === "living" || shot === "orbit") return [wide, wide]
-  if (shot === "tilt-down") return [at(close, cx, 0), at(close, cx, H)]
+  if (shot === "tilt-down") return [at(CLOSE, cx, 0), at(CLOSE, cx, H)]
   if (shot === "slide-left" || shot === "slide-right") {
     // 세로 사진처럼 옆 여유가 없으면 조금 좁혀서라도 옆으로 움직임
     const scale = W - wide.w >= wide.w * 0.4 ? 1 : Math.min(0.9, Math.max(0.78, least))
@@ -206,8 +203,8 @@ export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [
     const pair: [Crop, Crop] = [{ ...one, x: left }, { ...one, x: left + travel }]
     return shot === "slide-right" ? pair : [pair[1], pair[0]]
   }
-  if (shot === "drone-rise") return [at(close, cx, H), wide]
+  if (shot === "drone-rise") return [at(CLOSE, cx, H), wide]
   // 드론은 멀리·위쪽을 향해 날아감. 다가가기와 끝 장면이 같으면 똑같은 확대로 보임
-  const near = at(close, cx, H * (shot === "drone-forward" ? 0.3 : 0.55))
+  const near = at(CLOSE, cx, H * (shot === "drone-forward" ? 0.3 : 0.55))
   return shot === "pull-back" ? [near, wide] : [wide, near]
 }

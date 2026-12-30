@@ -50,7 +50,8 @@ import {
   type TravelStepProps,
 } from "./travel-ui";
 import { TravelClipReview } from "./TravelClipReview";
-import { TravelRedrawPanel } from "./TravelRedrawPanel";
+import { mustRedraw, redrawQualityOf, redrawWon } from "@/lib/travel-shorts/redraw";
+import { TravelRedrawPanel, usePhotoSizes } from "./TravelRedrawPanel";
 import { type TravelClips } from "./use-travel-clips";
 import type { TravelRedraw } from "./use-travel-redraw";
 
@@ -254,17 +255,27 @@ export function TravelPhotosStep({
   const way = clipWayOf(project);
   const redoing = photos.filter((p) => isAiClip(p) && p.review?.redo);
   const [freeNote, setFreeNote] = useState("");
+  const sizes = usePhotoSizes(photos);
+  /** 효과를 넣거나 영상으로 만들기 전에 새로 그릴 사진 (그 값도 함께 결제됨) */
+  const isRaw = (p: TravelPhoto) => mustRedraw(p, ...(sizes.get(p.blob) ?? [9999, 9999]));
+  const drawFirst = (way === "free" ? picked : [...picked, ...redoing]).filter((p) => isRaw(p) && !p.heldRedraw && !redraw?.working.includes(p.id));
+  /** 무료 효과는 결제하지 않음: 새 그림이 준비된 사진에만 넣고, 나머지는 그리는 방법을 직접 고르게 함 */
+  const freeReady = picked.filter((p) => !isRaw(p));
+  const freeWait = picked.filter((p) => isRaw(p) && !redraw?.working.includes(p.id));
 
   const makePicked = () => {
-    setChosen([]);
     setFreeNote("");
-    if (way !== "free") return void clips.make(picked);
-    const ids = new Set(picked.map((p) => p.id));
-    const wanted = new Map(picked.map((p) => [p.id, p.userShot && FREE_MOTION[p.userShot]]));
+    if (way !== "free") {
+      setChosen([]);
+      return void clips.make(picked, false, redraw?.prepare);
+    }
+    const ids = new Set(freeReady.map((p) => p.id));
+    setChosen((now) => now.filter((id) => !ids.has(id)));
+    const wanted = new Map(freeReady.map((p) => [p.id, p.userShot && FREE_MOTION[p.userShot]]));
     update((p) => ({ ...p, variants: p.variants.map((v) => freeMotions(v, ids, wanted)) }));
     setFreeNote(
       project.variants.length
-        ? `${picked.length}장에 무료 효과를 넣었어요. 완성 단계에서 움직이는 모습을 볼 수 있어요.`
+        ? `${freeReady.length}장에 무료 효과를 넣었어요. 완성 단계에서 움직이는 모습을 볼 수 있어요.`
         : "대본을 만들면 사진마다 무료 효과가 자동으로 들어가요.",
     );
   };
@@ -411,10 +422,10 @@ export function TravelPhotosStep({
                   >
                     {photo.video ? <CardVideo file={photo.video} /> : <CroppedPhoto photo={photo} />}
                   </button>
-                {clips.working.includes(photo.id) ? (
+                {clips.working.includes(photo.id) || redraw?.working.includes(photo.id) ? (
                   <span role="status" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-2 bg-[#0e1016]/60 px-3 text-center text-[14px] font-bold text-white">
                     <Loader2 className="h-7 w-7 animate-spin motion-reduce:animate-none" aria-hidden />
-                    영상 만드는 중
+                    {redraw?.working.includes(photo.id) ? "AI로 새로 그리는 중" : "영상 만드는 중"}
                     <span className="text-[13px] font-normal">한 장씩 차례로 만들어요</span>
                   </span>
                 ) : null}
@@ -598,7 +609,10 @@ export function TravelPhotosStep({
       {photos.length && !scene && !project.lite && redraw ? (
         <TravelRedrawPanel
           photos={photos}
+          sizes={sizes}
           redraw={redraw}
+          quality={redrawQualityOf(project)}
+          onQuality={(redrawQuality) => update((p) => ({ ...p, redrawQuality }))}
           clipping={clips.working}
           onPatch={(id, patch) => update((p) => patchTravelPhoto(p, id, patch))}
         />
@@ -615,11 +629,13 @@ export function TravelPhotosStep({
                 위에서 「영상으로」를 체크하고 만드는 방식을 고르세요. 방식을 바꿔 가며 나눠 만들면 사진마다 다르게 쓸 수 있어요. AI 영상은 내 Replicate 계정에서 장마다 결제되고, 만드는 동안 다음 단계로 가도 돼요.
               </p>
             </div>
-            <Button type="button" disabled={!picked.length} onClick={makePicked} className={btnInk}>
+            <Button type="button" disabled={!(way === "free" ? freeReady : picked).length} onClick={makePicked} className={btnInk}>
               {making ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Video className="mr-2 h-4 w-4" />}
               {picked.length
                 ? way === "free"
-                  ? `고른 ${picked.length}장에 무료 효과 넣기`
+                  ? freeReady.length
+                    ? `고른 ${freeReady.length}장에 무료 효과 넣기`
+                    : "새 그림이 먼저 필요해요"
                   : `고른 ${picked.length}장 영상으로 만들기`
                 : making
                   ? `${making}장 만드는 중`
@@ -659,6 +675,32 @@ export function TravelPhotosStep({
             <p className="mt-2 text-[13px] text-[#5c6170]">
               영상 길이는 그 장면의 대본 길이에 맞춰 3초에서 10초 사이로 정해지고, 1초 단위로 결제돼요. 10초가 넘는 장면은 10초 뒤에 마지막 화면에서 멈춰요. 대본이 아직 없으면 5초로 만들어요. 금액은 환율에 따라 조금 달라질 수 있어요.
             </p>
+            {way === "free" && freeWait.length ? (
+              <div role="status" className="mt-3 rounded-xl border border-[#e3e6ec] bg-white p-3">
+                <p className="text-[14px] font-bold text-[#0e1016]">고른 사진 가운데 {freeWait.length}장은 새로 그린 뒤에 무료 효과를 넣을 수 있어요</p>
+                <p className="mt-0.5 text-[13px] leading-relaxed text-[#5c6170]">쿠팡 사진이거나 작은 사진이에요. 그리는 방법을 골라 주세요. 효과를 넣는 것은 0원이에요.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className={btnGhost}
+                    onClick={() => document.getElementById("ai-redraw")?.scrollIntoView({ block: "center", behavior: "smooth" })}
+                  >
+                    Flow에서 직접 그리기 (결제 없음)
+                  </Button>
+                  {drawFirst.length ? (
+                    <Button type="button" variant="outline" className={btnGhost} onClick={() => void redraw?.auto(drawFirst)}>
+                      {drawFirst.length}장 자동으로 그리기 (약 {redrawWon(drawFirst.length, redrawQualityOf(project))}원)
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+            {way !== "free" && drawFirst.length ? (
+              <p role="status" className="mt-2 text-[14px] font-bold text-[#0a5c64]">
+                고른 사진 가운데 {drawFirst.length}장은 쿠팡 사진이거나 작은 사진이라 AI로 새로 그려서 써요 (그림 약 {redrawWon(drawFirst.length, redrawQualityOf(project))}원 추가)
+              </p>
+            ) : null}
             {freeNote ? <p role="status" className="mt-2 text-[14px] font-bold text-[#0a7c86]">{freeNote}</p> : null}
           </fieldset>
           <label className="mt-4 flex cursor-pointer items-start gap-2.5 text-sm text-[#2a2e38]">
@@ -682,7 +724,7 @@ export function TravelPhotosStep({
             onOpen={setReviewing}
             onReview={(id, review) => update((p) => patchTravelPhoto(p, id, { review }))}
             onDrop={backToPhoto}
-            onRedo={() => void clips.make(redoing, true)}
+            onRedo={() => void clips.make(redoing, true, redraw?.prepare)}
             onUse={useHeld}
           />
           <ErrorNote message={clips.error} />
