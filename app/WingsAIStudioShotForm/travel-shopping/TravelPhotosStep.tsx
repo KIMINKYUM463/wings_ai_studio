@@ -19,7 +19,7 @@ import {
   hasTravelAiKey,
   pickTravelPhotos,
 } from "@/lib/travel-shorts/ai-client";
-import { alignScenesToPhotos, freeMotions, isAiClip, movePhotoTo, patchTravelPhoto, reorderScenePhotos } from "@/lib/travel-shorts/scene-edit";
+import { alignScenesToPhotos, freeMotions, isAiClip, movePhotoScene, movePhotoTo, patchTravelPhoto, sortPhotosByScenes } from "@/lib/travel-shorts/scene-edit";
 import { videoPosterBlob } from "@/lib/travel-shorts/render";
 import { CLIP_WAYS, clipWayOf, clipWon } from "@/lib/travel-shorts/clip-quality";
 import { SHOT_LABELS, type ClipShot } from "@/lib/travel-shorts/clip-shot";
@@ -51,7 +51,7 @@ import {
 } from "./travel-ui";
 import { TravelClipReview } from "./TravelClipReview";
 import { TravelRedrawPanel } from "./TravelRedrawPanel";
-import { clipSecondsById, type TravelClips } from "./use-travel-clips";
+import { clipSecondsById, redoQuality, type TravelClips } from "./use-travel-clips";
 import type { TravelRedraw } from "./use-travel-redraw";
 
 /** 프로젝트가 브라우저(IndexedDB)에 통째로 저장되므로 너무 큰 원본은 막음 */
@@ -176,7 +176,7 @@ export function TravelPhotosStep({
     update((p) => ({
       ...p,
       photos: next,
-      variants: p.variants.map((v) => reorderScenePhotos(v, photos, next)),
+      variants: p.variants.map((v) => movePhotoScene(v, next, photos[from]!.id, to > from)),
     }));
   };
 
@@ -212,12 +212,14 @@ export function TravelPhotosStep({
       await show(arrangeFinaleMs(kept.length));
       update((p) => {
         if (p.id !== project.id) return p;
+        const variants = p.variants.map((v) => alignScenesToPhotos(v, p.photos, kept));
         return {
           ...p,
-          photos: kept,
+          // 대본이 있으면 영상(문장) 순서대로 보여 줌
+          photos: sortPhotosByScenes(kept, (variants[p.selectedVariant] ?? variants[0])?.scenes ?? []),
           sparePhotos: all.filter((x) => !kept.some((k) => k.id === x.id)),
           arrangePending: false,
-          variants: p.variants.map((v) => alignScenesToPhotos(v, p.photos, kept)),
+          variants,
         };
       });
     } catch (e) {
@@ -252,6 +254,8 @@ export function TravelPhotosStep({
   const way = clipWayOf(project);
   const clipSecs = clipSecondsById(project);
   const pickedSec = picked.reduce((sum, p) => sum + clipSecs.get(p.id)!, 0);
+  const redoing = photos.filter((p) => isAiClip(p) && p.review?.redo);
+  const redoWon = redoing.reduce((sum, p) => sum + clipWon(redoQuality(way, p), clipSecs.get(p.id)!), 0);
   const [freeNote, setFreeNote] = useState("");
 
   const makePicked = () => {
@@ -279,7 +283,7 @@ export function TravelPhotosStep({
   return (
     <StepCard
       title={photos.length ? `영상에 쓸 사진 ${photos.length}장` : "사진 넣기"}
-      description="사진 한 장이 장면 하나가 돼요. 사진을 끌어서 순서를 바꿀 수 있어요."
+      description={`사진 한 장이 장면 하나가 돼요. 사진을 끌어서 순서를 바꿀 수 있어요.${project.variants.length ? " 대본 문장도 함께 옮겨져요." : ""}`}
       actions={
         <>
           <Button
@@ -666,11 +670,12 @@ export function TravelPhotosStep({
           <TravelClipReview
             photos={photos}
             busy={making > 0}
+            won={redoWon}
             open={reviewing}
             onOpen={setReviewing}
             onReview={(id, review) => update((p) => patchTravelPhoto(p, id, { review }))}
             onDrop={backToPhoto}
-            onRedo={() => void clips.make(photos.filter((p) => isAiClip(p) && p.review?.redo), true)}
+            onRedo={() => void clips.make(redoing, true)}
           />
           <ErrorNote message={clips.error} />
         </section>

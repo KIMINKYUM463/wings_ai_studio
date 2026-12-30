@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { alignScenesToPhotos, movePhotoTo, reorderScenePhotos } from "../../lib/travel-shorts/scene-edit.ts"
+import { alignScenesToPhotos, movePhotoScene, movePhotoTo } from "../../lib/travel-shorts/scene-edit.ts"
 import type { TravelScriptVariant } from "../../lib/travel-shorts/types.ts"
 
 const v: TravelScriptVariant = {
@@ -23,13 +23,41 @@ test("사진 단계: 뺀 사진은 빠지고, 새 사진만 맨 뒤에 (편집�
   assert.deepEqual(out.scenes.map((s) => s.photoId), ["c", "b", "new"])
 })
 
-test("사진 단계: 사진을 끌어 옮기면 그림만 밀리고 문장은 제자리", () => {
+const drag = (x: TravelScriptVariant, before: Array<{ id: string }>, from: number, to: number) =>
+  movePhotoScene(x, movePhotoTo(before, from, to), before[from]!.id, to > from)
+const order = (x: TravelScriptVariant) => x.scenes.map((s) => s.photoId).join("")
+
+test("사진 단계: 사진을 옮기면 문장·길이·효과음도 함께 감", () => {
   const before = ids("c", "a", "b")
-  const after = movePhotoTo(before, 2, 0)
-  assert.deepEqual(after.map((p) => p.id), ["b", "c", "a"])
-  const out = reorderScenePhotos(v, before, after)
-  assert.deepEqual(out.scenes.map((s) => [s.photoId, s.line]), [["b", "동남아 같은데"], ["c", "우리나라예요."], ["a", "꼭 가 보세요."]])
+  const out = drag(v, before, 0, 2)
+  assert.deepEqual(out.scenes.map((s) => [s.photoId, s.line, s.sfx, s.sec]), [
+    ["a", "우리나라예요.", undefined, 3],
+    ["b", "꼭 가 보세요.", undefined, undefined],
+    ["c", "동남아 같은데", "042", undefined],
+  ])
+  assert.equal(order(drag(v, before, 2, 0)), "bca")
   assert.equal(movePhotoTo(before, 0, 5), before)
+})
+
+test("사진 단계: 어디서 어디로 옮겨도 영상 순서가 사진 순서와 같고 문장이 안 바뀜", () => {
+  const five = { ...v, scenes: [..."abcde"].map((photoId, i) => ({ photoId, line: photoId, motion: (["push-in", "rise"] as const)[i % 2]! })) }
+  for (let from = 0; from < 5; from++)
+    for (let to = 0; to < 5; to++) {
+      if (from === to) continue
+      const out = drag(five, ids(..."abcde"), from, to)
+      assert.equal(order(out), movePhotoTo([..."abcde"], from, to).join(""))
+      out.scenes.forEach((s, i) => {
+        assert.equal(s.line, s.photoId)
+        assert.ok(i === 0 || s.motion !== out.scenes[i - 1]!.motion)
+      })
+    }
+})
+
+test("사진 단계: 장면에 없는 사진이 끼어 있거나, 다른 안의 장면 순서가 달라도 새 이웃 옆으로 감", () => {
+  const before = ids("c", "x", "a", "y", "b")
+  assert.equal(order(drag(v, before, 0, 3)), "acb")
+  assert.equal(order(drag(v, before, 1, 4)), "cab")
+  assert.equal(order(drag(v, ids("a", "b", "c"), 0, 1)), "cba")
 })
 
 test("새로 넣은 사진들의 카메라가 전부 확대로 이어지지 않음", () => {

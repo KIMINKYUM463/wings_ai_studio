@@ -199,7 +199,7 @@ export async function animateTravelPhotos(
   onDone: (photoId: string, video: Blob, why: string) => void,
   people: boolean,
   extraById: Map<string, string>,
-  quality: ClipQuality,
+  qualityOf: (photo: TravelPhoto) => ClipQuality,
   /** 사진마다 쓸 촬영 (autoShots) */
   shots: Map<string, ClipShot>
 ): Promise<{ done: number; failed: string[] }> {
@@ -209,7 +209,7 @@ export async function animateTravelPhotos(
   const worker = async () => {
     for (let photo = queue.shift(); photo; photo = queue.shift()) {
       try {
-        const clip = await animateTravelPhoto(photo, secById.get(photo.id) ?? CLIP_UNKNOWN_SEC, people, extraById.get(photo.id) ?? "", quality, shots.get(photo.id) ?? fallbackPlan(photo).shot)
+        const clip = await animateTravelPhoto(photo, secById.get(photo.id) ?? CLIP_UNKNOWN_SEC, people, extraById.get(photo.id) ?? "", qualityOf(photo), shots.get(photo.id) ?? fallbackPlan(photo).shot)
         onDone(photo.id, clip, await clipProblem(photo, clip))
         done += 1
       } catch (e) {

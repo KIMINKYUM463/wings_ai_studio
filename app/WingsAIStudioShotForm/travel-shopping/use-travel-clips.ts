@@ -4,12 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { translateReviewNote } from "@/lib/travel-shorts/ai-client";
 import { REPLICATE_KEY_MISSING, animateTravelPhotos, isSmallPhoto, shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import { estimateTravelTimeline } from "@/lib/travel-shorts/render";
-import { CLIP_UNKNOWN_SEC, clipSecondsFor, clipWayOf } from "@/lib/travel-shorts/clip-quality";
+import { CLIP_UNKNOWN_SEC, clipSecondsFor, clipWayOf, type ClipQuality, type ClipWay } from "@/lib/travel-shorts/clip-quality";
 import { autoShots } from "@/lib/travel-shorts/clip-shot";
 import { travelFixText } from "@/lib/travel-shorts/review-fixes";
 import { patchTravelPhoto } from "@/lib/travel-shorts/scene-edit";
 import { loadTravelProject, saveTravelProject } from "@/lib/travel-shorts/store";
 import { selectedTravelScript, travelScriptKey, type TravelPhoto, type TravelProject } from "@/lib/travel-shorts/types";
+
+/** 다시 만들 방식. 무료 효과를 고른 채면 그 영상을 처음 만든 방식으로 */
+export const redoQuality = (way: ClipWay, photo: TravelPhoto): ClipQuality => (way === "free" ? (photo.clipQuality ?? "save") : way);
 
 /** 사진마다 만들 영상 길이(초). 장면 길이만큼만, 여러 장면에 쓰면 긴 쪽 */
 export function clipSecondsById(project: TravelProject): Map<string, number> {
@@ -56,8 +59,6 @@ export function useTravelClips(
     const list = photos.filter((p) => !working.includes(p.id) && (redo ? p.video : !p.video));
     if (!list.length) return;
     const way = clipWayOf(project);
-    // 무료 효과를 고른 채 다시 만들면 처음 만든 방식으로
-    const quality = way === "free" ? (list[0]!.clipQuality ?? "save") : way;
     if (!shotformReplicateKey()) return setError(REPLICATE_KEY_MISSING);
     setError("");
     const ids = list.map((p) => p.id);
@@ -103,12 +104,12 @@ export function useTravelClips(
           setWorking((now) => now.filter((x) => x !== photoId));
           save(
             photoId,
-            { video, clipShot: shots.get(photoId), clipQuality: quality, clipVersion: redo ? (before.clipVersion ?? 1) + 1 : 1, review: undefined, clipNote: why || undefined },
+            { video, clipShot: shots.get(photoId), clipQuality: redoQuality(way, before), clipVersion: redo ? (before.clipVersion ?? 1) + 1 : 1, review: undefined, clipNote: why || undefined },
           ).catch(() => setError("만든 영상을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요."));
         },
         Boolean(project.animatePeople),
         extraById,
-        quality,
+        (photo) => redoQuality(way, photo),
         shots,
       );
       if (failed.length) setError(`${failed.length}장은 영상으로 만들지 못했어요: ${failed[0]}`);

@@ -62,10 +62,27 @@ export function movePhotoTo<T>(photos: T[], from: number, to: number): T[] {
   return out
 }
 
-/** 사진 순서가 바뀐 만큼 장면의 그림만 옮김 — 문장 순서는 그대로 */
-export function reorderScenePhotos(v: Variant, before: Array<{ id: string }>, after: Array<{ id: string }>): Variant {
-  const next = new Map(before.map((p, i) => [p.id, after[i]!.id]))
-  return { ...v, scenes: v.scenes.map((s) => ({ ...s, photoId: next.get(s.photoId) ?? s.photoId })) }
+/**
+ * 옮긴 사진의 장면을 문장·길이·효과음까지 통째로 새 이웃 옆으로 옮김.
+ * @param after 옮긴 뒤의 사진 순서. @param later 뒤쪽으로 옮겼는지
+ */
+export function movePhotoScene(v: Variant, after: Array<{ id: string }>, id: string, later: boolean): Variant {
+  const moved = v.scenes.filter((s) => s.photoId === id)
+  if (!moved.length) return v
+  const rest = v.scenes.filter((s) => s.photoId !== id)
+  const at = after.findIndex((p) => p.id === id)
+  const spots = (later ? after.slice(0, at).reverse() : after.slice(at + 1)).map((p) =>
+    later ? rest.map((s) => s.photoId).lastIndexOf(p.id) : rest.findIndex((s) => s.photoId === p.id)
+  )
+  const spot = spots.find((i) => i >= 0)
+  const scenes = [...rest]
+  scenes.splice(spot === undefined ? (later ? 0 : rest.length) : later ? spot + 1 : spot, 0, ...moved)
+  // 새로 이웃이 된 장면끼리 카메라 효과가 같으면 하나를 바꿈
+  const wasNext = new Set(v.scenes.slice(1).map((s, i) => `${v.scenes[i]!.photoId}>${s.photoId}`))
+  return scenes.slice(1).reduce((now: Variant, s, i) => {
+    const before = now.scenes[i]!
+    return before.motion === s.motion && !wasNext.has(`${before.photoId}>${s.photoId}`) ? freeMotions(now, new Set([s.photoId])) : now
+  }, { ...v, scenes })
 }
 
 /** 되돌리기 — 순서·길이·움직임만 예전으로, 그 사이 고친 자막은 지금 것을 지킴 */

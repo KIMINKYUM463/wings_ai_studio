@@ -13,6 +13,7 @@ import { GEMINI_VOICE_PREFIX } from "@/lib/shotform-tts-providers"
 import { dayToNight, endAtNight, localSeasonNote, seasonNote } from "@/lib/travel-shorts/caption-marks"
 import { dropSkipped, largePhotoUrl, mergePhotoNote, parsePhotoPicks, spreadIndexes } from "@/lib/travel-shorts/photo-pick"
 import { DEFAULT_TRAVEL_STYLE, TRAVEL_PICK_PHOTOS, TRAVEL_NO_VOICE, newTravelProject, pickSevenCuts } from "@/lib/travel-shorts/types"
+import { sortPhotosByScenes } from "@/lib/travel-shorts/scene-edit"
 import { readPhotoMap } from "@/lib/travel-shorts/depth-read"
 import { softenInside, type TravelWater } from "@/lib/travel-shorts/water"
 import type {
@@ -414,11 +415,9 @@ export async function generateTravelScripts(
       return badge ? { ...s, badge } : s
     }),
   })
-  return {
-    photos: project.photos,
-    variants: (bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v)))).map(withNotes),
-    publish: data.publish,
-  }
+  const done = (bgmOnly ? variants : await Promise.all(variants.map((v) => matchTravelShots(project.photos, v)))).map(withNotes)
+  // 문장에 맞춰 사진이 재배치되므로 사진 단계도 영상과 같은 순서로
+  return { photos: sortPhotosByScenes(project.photos, done[0]?.scenes ?? []), variants: done, publish: data.publish }
 }
 
 export const TRAVEL_AFFILIATE_DISCLOSURE =

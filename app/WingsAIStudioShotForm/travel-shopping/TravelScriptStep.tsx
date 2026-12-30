@@ -25,7 +25,7 @@ import { CtaPicker } from "./CtaPicker";
 import { ScriptStructurePicker } from "./ScriptStructurePicker";
 import { SCRIPT_REVEAL_MS, ScriptWriteScene } from "./ScriptWriteScene";
 import { LITE_FRAMES } from "@/lib/travel-shorts/lite";
-import { keepClips } from "@/lib/travel-shorts/scene-edit";
+import { keepClips, sortPhotosByScenes } from "@/lib/travel-shorts/scene-edit";
 import {
   BusyNote,
   ErrorNote,
@@ -258,7 +258,7 @@ export function TravelScriptStep({ project, update, onNext }: TravelStepProps) {
                 <button
                   key={i}
                   type="button"
-                  onClick={() => update((p) => ({ ...p, selectedVariant: i }))}
+                  onClick={() => update((p) => ({ ...p, selectedVariant: i, photos: sortPhotosByScenes(p.photos, p.variants[i]!.scenes) }))}
                   aria-pressed={i === project.selectedVariant}
                   className={`min-w-0 rounded-2xl border-2 px-4 py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#0a7c86]/25 motion-reduce:transition-none ${
                     i === project.selectedVariant
