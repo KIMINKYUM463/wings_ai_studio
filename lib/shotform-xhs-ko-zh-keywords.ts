@@ -1,3 +1,5 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
+
 /**
  * 抖音·小红书 검색 — 한국어 입력 → 간체 중국어 검색어
  */
@@ -77,7 +79,7 @@ export async function translateKoreanKeywordsToChineseSearch(args: {
   }
 
   if (toTranslate.length > 0) {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${args.apiKey}`,

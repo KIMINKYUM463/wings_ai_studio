@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextResponse, type NextRequest } from "next/server"
 import { fetchNaverShoppingRankSnapshot } from "@/lib/shotform-naver-datalab"
 import { fetchCoupangRankedProducts } from "@/lib/server/coupang-partners"
@@ -112,7 +113,7 @@ ${JSON.stringify(naverSignals)}
 쿠팡 신호:
 ${JSON.stringify(coupangSignals)}`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

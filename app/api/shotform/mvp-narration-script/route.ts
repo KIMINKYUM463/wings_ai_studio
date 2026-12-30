@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { type NextRequest, NextResponse } from "next/server"
 import type { AutoEditJobResult } from "@/lib/shotform-auto-edit-types"
 import { benchmarkScriptFewShotJson } from "@/lib/shotform-benchmark-script"
@@ -55,7 +56,7 @@ async function requestNarrationJson(args: {
   temperature: number
   maxTokens: number
 }): Promise<Record<string, unknown>> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${args.apiKey}`,

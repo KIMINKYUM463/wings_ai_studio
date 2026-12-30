@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import type { CoupangFactCheck, CoupangReviewInsights } from "@/lib/shotform-coupang-reviews"
 import { normalizeFactCheck } from "@/lib/shotform-fact-check"
 
@@ -44,7 +45,7 @@ export async function extractCoupangReviewInsights(
 
   const reviewBlock = usable.map((c, i) => `${i + 1}. ${c.slice(0, 280)}`).join("\n")
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${openaiApiKey}`,

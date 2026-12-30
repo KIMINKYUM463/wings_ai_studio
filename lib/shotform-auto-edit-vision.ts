@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import fs from "fs/promises"
 import type { VideoProductFit } from "@/lib/shotform-auto-edit-types"
 import {
@@ -57,7 +58,7 @@ export async function visionClassifyFrames(
     })
   )
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -172,7 +173,7 @@ export async function visionClassifyFramesBatch(
     .map((s) => `소스${s.srcIndex}: ${s.title || "(제목 없음)"} — 프레임 ${s.frames.length}장`)
     .join("\n")
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

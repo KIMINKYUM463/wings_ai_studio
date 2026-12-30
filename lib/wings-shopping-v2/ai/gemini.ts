@@ -4,7 +4,7 @@ import type { Analysis, Beat, Clip, Project, ReviewInfo, TravelInfo } from '../t
 import type { Playbook } from '../ssul/playbook';
 import fs from 'node:fs/promises';
 import {
-  AnalysisSchema, CHARS_PER_SEC, ClipDescSchema, ScriptSchema, TextBoxMapSchema, chunk, estimateSeconds, extractJson, isTooShort, sanitizeBeats,
+  AnalysisSchema, CHARS_PER_SEC, ClipDescSchema, ContentBoxSchema, ScriptSchema, TextBoxMapSchema, chunk, estimateSeconds, extractJson, isTooShort, sanitizeBeats,
 } from './schemas';
 import { ANALYZE_PROMPT, FARM_SCRIPT_RULES, itemPrompt, TEXT_BOX_PROMPT, describeClipsPrompt, scriptPrompt } from './prompts';
 import { dropAskBeats } from '../clip-text';
@@ -183,8 +183,7 @@ JSON만: { "box": [ymin, xmin, ymax, xmax] }  (0~1000 정수, 이미지 기준)
 export async function detectContentBox(frames: string[]): Promise<number[] | undefined> {
   const parts: unknown[] = [];
   for (const f of frames) parts.push({ inlineData: { mimeType: 'image/jpeg', data: (await fs.readFile(f)).toString('base64') } });
-  const { z } = await import('zod');
-  const r = await generateJson(z.object({ box: z.array(z.number()).length(4) }), CONTENT_BOX_PROMPT, undefined, parts, 0.1);
+  const r = await generateJson(ContentBoxSchema, CONTENT_BOX_PROMPT, undefined, parts, 0.1);
   return r.box;
 }
 

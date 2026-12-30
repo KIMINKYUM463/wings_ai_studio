@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 /**
  * 이미지 프롬프트 생성 함수
  * OpenAI API를 사용하여 대본 텍스트를 이미지 생성용 영어 프롬프트로 변환합니다.
@@ -62,7 +63,7 @@ ${historyStyle ? `역사 스타일: ${historyStyle}` : ""}
 
 위 텍스트의 핵심 내용을 시각적으로 표현할 수 있는 영어 프롬프트를 작성해주세요. 프롬프트만 작성하고 설명은 추가하지 마세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -128,7 +129,7 @@ export async function generateCustomPrompt(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,
@@ -421,7 +422,7 @@ export async function generateTopics(
     const categoryPrompt = categoryPrompts[category] || categoryPrompts.health
     const keywordsText = keywords ? `\n키워드: ${keywords}` : ""
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -490,7 +491,7 @@ export async function generateTrendingTopics(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -584,7 +585,7 @@ ${keywords ? `키워드: ${keywords}` : ""}
 
 위 주제로 ${duration}분 길이의 롱폼 비디오에 최적화된 대본 기획안을 생성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -655,7 +656,7 @@ ${scriptPlan}
 
 위 기획안을 바탕으로 대본 초안을 작성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -731,7 +732,7 @@ ${scriptDraft}
 
 위 초안을 바탕으로 최종 대본을 완성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -786,7 +787,7 @@ export async function improveScriptPlan(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -841,7 +842,7 @@ export async function analyzeScriptPlan(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -921,7 +922,7 @@ ${scriptPlan}
 
 위 기획안을 바탕으로 정확히 ${duration}분 분량(약 ${totalCharacters}자)의 완성도 높은 대본을 작성해주세요. 대본만 작성하고 다른 설명은 하지 마세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -977,7 +978,7 @@ export async function generateYouTubeTitles(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1044,7 +1045,7 @@ export async function generateThumbnailText(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1158,7 +1159,7 @@ export async function generateYouTubeDescription(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1254,7 +1255,7 @@ export async function summarizeScriptForShorts(
     const durationText = duration === 1 ? "1분" : duration === 2 ? "2분" : "3분"
     const targetWordCount = duration === 1 ? 150 : duration === 2 ? 300 : 450 // 분당 약 150단어 기준
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -1536,7 +1537,7 @@ ${scriptText}
 
 위 대본의 핵심 내용을 담은 15초 인트로 영상 프롬프트를 작성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

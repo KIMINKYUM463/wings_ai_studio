@@ -431,7 +431,11 @@ export async function composeTemplate(video: string, audio: string, assFile: str
 export async function renderTemplatePreview(t: Template, d: TemplateData, caption: string, frameImage: string, fontsDir: string, out: string, extraLines: string[] = [], outSize: { w: number; h: number } = { w: 540, h: 960 }, transparent = false): Promise<void> {
   const dir = path.dirname(out);
   await fs.mkdir(dir, { recursive: true });
-  const assFile = path.join(dir, `${path.basename(out, path.extname(out))}.ass`);
+  // 같은 미리보기를 동시에 두 번 요청해도 서로 파일을 지우거나 덜 만든 그림을 읽지 않게, 따로 만들고 다 되면 이름을 바꿈
+  const ext = path.extname(out);
+  const tmp = path.join(dir, `${path.basename(out, ext)}.${crypto.randomBytes(4).toString('hex')}`);
+  const assFile = `${tmp}.ass`;
+  const tmpOut = `${tmp}${ext}`;
   // 포스터 인트로 템플릿은 첫 화면(큰 제목)을 미리보기로 보여준다
   const base = buildTemplateAss(t, d, [{ text: caption, start: 0, end: 5 }], 5);
   await fs.writeFile(assFile, extraLines.length ? `${base.replace(/\n*$/, '\n')}${extraLines.join('\n')}\n` : base, 'utf8');
@@ -440,10 +444,12 @@ export async function renderTemplatePreview(t: Template, d: TemplateData, captio
   if (transparent) {
     // 영상 위에 겹치는 템플릿 요소만 투명 배경 PNG 로 (편집기 미리보기에서 영상 위에 올림)
     try {
-      await runFfmpeg(['-y', '-f', 'lavfi', '-i', `color=c=black@0.0:s=${OUT_W}x${OUT_H}:d=1,format=rgba`, '-vf', `${ws.filter}:alpha=1,scale=${outSize.w}:${outSize.h}`, '-frames:v', '1', path.resolve(out)], ws.cwd);
+      await runFfmpeg(['-y', '-f', 'lavfi', '-i', `color=c=black@0.0:s=${OUT_W}x${OUT_H}:d=1,format=rgba`, '-vf', `${ws.filter}:alpha=1,scale=${outSize.w}:${outSize.h}`, '-frames:v', '1', path.resolve(tmpOut)], ws.cwd);
+      await fs.rename(tmpOut, out);
     } finally {
       await ws.cleanup();
       await fs.rm(assFile, { force: true });
+      await fs.rm(tmpOut, { force: true });
     }
     return;
   }
@@ -453,10 +459,12 @@ export async function renderTemplatePreview(t: Template, d: TemplateData, captio
     `[bg][fg]overlay=${v.x}:${v.y},${ws.filter},scale=${outSize.w}:${outSize.h}[v]`,
   ].join(';');
   try {
-    await runFfmpeg(['-y', '-loop', '1', '-t', '1', '-i', path.resolve(frameImage), '-filter_complex', graph, '-map', '[v]', '-frames:v', '1', '-q:v', '3', path.resolve(out)], ws.cwd);
+    await runFfmpeg(['-y', '-loop', '1', '-t', '1', '-i', path.resolve(frameImage), '-filter_complex', graph, '-map', '[v]', '-frames:v', '1', '-q:v', '3', path.resolve(tmpOut)], ws.cwd);
+    await fs.rename(tmpOut, out);
   } finally {
     await ws.cleanup();
     await fs.rm(assFile, { force: true });
+    await fs.rm(tmpOut, { force: true });
   }
 }
 

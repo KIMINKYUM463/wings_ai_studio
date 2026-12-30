@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { guardStoryApiRequest } from "@/lib/story-shopping-security"
 import {
@@ -227,7 +228,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openAiKey}`,

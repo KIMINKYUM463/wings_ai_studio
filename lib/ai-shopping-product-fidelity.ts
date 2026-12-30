@@ -1,3 +1,5 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
+
 /**
  * AI 쇼핑숏폼이 실제 제품처럼 보이게 하기 위한 순수 규칙.
  * 생성 모델 호출은 하지 않고, 프롬프트와 판정 결과만 다룬다.
@@ -67,7 +69,7 @@ export async function compareProductIdentity(args: {
     return null
   }
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

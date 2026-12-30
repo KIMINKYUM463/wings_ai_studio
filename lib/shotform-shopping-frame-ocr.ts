@@ -1,3 +1,5 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
+
 /**
  * 쇼핑 숏폼 썸네일·키프레임 Vision OCR (product-search · MVP 키워드 추출 공용)
  */
@@ -29,7 +31,7 @@ export async function runShoppingFrameOcr(
     ...urls.map((u) => ({ type: "image_url" as const, image_url: { url: u } })),
   ]
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

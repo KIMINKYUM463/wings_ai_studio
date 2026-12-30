@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { guardStoryApiRequest } from "@/lib/story-shopping-security"
 
@@ -22,7 +23,7 @@ export async function POST(request: NextRequest) {
   if (!messages.length) {
     return NextResponse.json({ error: "messages가 필요합니다." }, { status: 400 })
   }
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

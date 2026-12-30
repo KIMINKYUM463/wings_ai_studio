@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { type NextRequest, NextResponse } from "next/server"
 
 /**
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
 
     const userPrompt = `다음 텍스트를 ${sourceLangName}에서 ${targetLangName}로 번역해주세요:\n\n${text}`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

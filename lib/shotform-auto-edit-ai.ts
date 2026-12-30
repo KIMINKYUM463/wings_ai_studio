@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import type {
   AutoEditTargetDuration,
   EditPlan,
@@ -28,7 +29,7 @@ const BENCHMARK_VISION_HINT_MAX = 8
 import type { VideoVisionScreenResult } from "@/lib/shotform-auto-edit-vision"
 
 async function openaiJson<T>(apiKey: string, system: string, user: string, maxTokens = 1200): Promise<T> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

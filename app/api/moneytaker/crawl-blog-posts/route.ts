@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 
 /**
@@ -89,7 +90,7 @@ ${posts.map((post: { title: string; description: string }, idx: number) => `${id
 
 키워드만 추출하여 한 줄에 하나씩 작성해주세요.`
 
-      const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const openaiResponse = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",

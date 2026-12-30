@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { type NextRequest, NextResponse } from "next/server"
 
 /**
@@ -127,7 +128,7 @@ export async function POST(request: NextRequest) {
 
 JSON 형식 외의 다른 설명이나 텍스트는 포함하지 마세요.`
 
-    const openaiResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+    const openaiResponse = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

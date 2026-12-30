@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 // 대본을 3개 장면으로 나누는 함수
 export async function splitScriptIntoScenes(script: string): Promise<string[]> {
   // 대본을 3개 섹션으로 나누기
@@ -500,7 +501,7 @@ export async function generateShoppingScript(productName: string, productDescrip
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -661,7 +662,7 @@ export async function generateThumbnailHookingText(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,

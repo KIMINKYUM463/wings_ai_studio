@@ -106,6 +106,12 @@ export function estimateSeconds(beats: { text: string }[]): number {
 /** 목표 길이의 80%에 못 미치면 너무 짧은 대본 */
 export const isTooShort = (beats: { text: string }[], targetSeconds: number) => estimateSeconds(beats) < targetSeconds * 0.8;
 
+/** 화면 영역 응답. { box: [...] } 대신 [{ box }] 나 [y, x, y, x] 만 주기도 함 */
+export const ContentBoxSchema = z.preprocess(
+  (v) => (Array.isArray(v) ? (typeof v[0] === 'number' ? { box: v } : v[0]) : v),
+  z.object({ box: z.array(z.number()).length(4) }),
+);
+
 /** 이미지별 글자 박스 응답: { 키: [[ymin,xmin,ymax,xmax], ...] } — 형식이 틀린 박스는 버린다 */
 export const TextBoxMapSchema = z.record(
   z.string(),

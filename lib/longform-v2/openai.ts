@@ -1,3 +1,5 @@
+import { fetchOpenAiChat } from "../openai-fetch.ts"
+
 /** OpenAI Chat Completions 헬퍼 (신규 롱폼) */
 
 export async function openaiChatJson<T extends Record<string, unknown>>(
@@ -7,7 +9,7 @@ export async function openaiChatJson<T extends Record<string, unknown>>(
   options?: { temperature?: number; model?: string }
 ): Promise<T> {
   const model = options?.model || "gpt-4o-mini"
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -38,7 +40,7 @@ export async function openaiChatText(
   options?: { temperature?: number; model?: string; maxTokens?: number }
 ): Promise<string> {
   const model = options?.model || "gpt-4o-mini"
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,

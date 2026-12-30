@@ -17,7 +17,7 @@ export const GEMINI_MODELS = {
 const THINKING_ROOM = 4096
 const MAX_OUTPUT = 65536
 /** 다른 모델이면 될 수 있는 오류: 모델 없음, 한도 초과, 구글 쪽 장애 */
-const TRY_NEXT = [404, 429, 500, 503]
+const TRY_NEXT = [404, 429, 500, 503, 504]
 
 type GeminiBody = { generationConfig?: Record<string, unknown>; [key: string]: unknown }
 
@@ -25,21 +25,23 @@ type GeminiBody = { generationConfig?: Record<string, unknown>; [key: string]: u
  * fetch 처럼 Response 를 돌려줌. 모두 실패하면 사용자가 풀 수 있는 이유(한도·장애)를 모델 없음보다 먼저 돌려줌
  * @param init.body generateContent 요청 JSON 글
  * @param opts.quick 생각을 거의 하지 않고 바로 답함
+ * @param opts.timeoutMs 모델 하나를 기다리는 시간. 넘으면 다음 모델로, 모두 넘으면 504 를 돌려줌
  */
 export async function fetchGemini(
   apiKey: string,
   init: { body: string; method?: string; headers?: Record<string, string>; signal?: AbortSignal },
-  opts: { tier?: keyof typeof GEMINI_MODELS; quick?: boolean } = {}
+  opts: { tier?: keyof typeof GEMINI_MODELS; quick?: boolean; timeoutMs?: number } = {}
 ): Promise<Response> {
   const body = JSON.parse(init.body) as GeminiBody
   const config = body.generationConfig ?? {}
   const limit = Number(config.maxOutputTokens)
   let failure: Response | undefined
   for (const model of GEMINI_MODELS[opts.tier ?? "flash"]) {
+    const limits = [init.signal, opts.timeoutMs ? AbortSignal.timeout(opts.timeoutMs) : undefined].filter((s) => s !== undefined)
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model.id}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
-      signal: init.signal,
+      signal: limits.length > 1 ? AbortSignal.any(limits) : limits[0],
       body: JSON.stringify({
         ...body,
         generationConfig: {
@@ -48,6 +50,9 @@ export async function fetchGemini(
           thinkingConfig: { thinkingLevel: opts.quick && model.minimal ? "MINIMAL" : "LOW" },
         },
       }),
+    }).catch((e: unknown) => {
+      if ((e as Error)?.name !== "TimeoutError" || init.signal?.aborted) throw e
+      return new Response(JSON.stringify({ error: { message: "timeout" } }), { status: 504 })
     })
     if (res.ok) return res
     console.warn(`[gemini] ${model.id} 실패 (${res.status})`)

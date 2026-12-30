@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { fetchNaverTrendingKeywordsForCategory } from "@/lib/shotform-naver-datalab"
 import type { ThumbnailHookingText } from "@/lib/shotform-mvp-thumbnail"
 import {
@@ -804,7 +805,7 @@ export async function generatePixabayKeywordSuggestions(
     throw new Error("키워드 추천을 위해 OpenAI API 키가 필요합니다.")
   }
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${openaiApiKey}`,
@@ -876,7 +877,7 @@ export async function ensureBilingualPrompt(
     throw new Error("한·영 프롬프트 변환을 위해 OpenAI API 키가 필요합니다.")
   }
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${openaiApiKey}`,
@@ -944,7 +945,7 @@ export async function translateFreeAssetSearchQuery(
     throw new Error("한국어 검색어 자동 번역을 위해 OpenAI API 키가 필요합니다.")
   }
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${openaiApiKey}`,
@@ -1006,7 +1007,7 @@ export async function generateCnVideoKeywordSuggestions(
   }
 
   const platformName = platform === "douyin" ? "도우인" : "샤오홍슈"
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${openaiApiKey}`,
@@ -1293,7 +1294,7 @@ async function generateProductActionPromptWithAI(
       "다른 배경과 구도로 제품을 사용하는 장면"
     ]
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2222,7 +2223,7 @@ export async function generateShoppingScript(
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2410,7 +2411,7 @@ export async function analyzeScriptParts(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2515,7 +2516,7 @@ export async function refineImagePromptWithCustomInput(
     console.log("[Shopping] 원본 프롬프트:", originalPrompt.substring(0, 100))
     console.log("[Shopping] 추가 프롬프트:", customPrompt)
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -2607,7 +2608,7 @@ export async function generateImagePromptsFromScript(
     visualFocus === "person" || visualFocus === "balanced"
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -2799,7 +2800,7 @@ async function analyzeProductAndGeneratePrompts(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -3059,7 +3060,7 @@ ${scriptSlice || "(없음)"}
 
 위 근거만으로 썸네일 문구·영상 제목 후보를 만드세요. 템플릿·스타일 톤을 문구 각도에 반영하세요.`
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -3349,7 +3350,6 @@ export async function generateVideoWithSora2(
 
 export type ShoppingVideoGenerationModel =
   | "seedance-1-pro-fast"
-  | "seedance-1.5-pro"
   | "p-video"
   | "p-video-2"
   | "p-video-draft"
@@ -3404,7 +3404,7 @@ async function generateVideoWithSeedanceRaw(
   }
 
   const requestedDuration = duration
-  const minimumDuration = model === "seedance-1.5-pro" ? 4 : 1
+  const minimumDuration = 1
   const pVideo = model === "p-video" || model === "p-video-2" || model === "p-video-draft"
   const maximumDuration = pVideo ? 10 : 12
   // 올림: 장면 음성보다 짧은 클립은 마지막 프레임에서 멈춰 보이므로 넉넉하게 요청
@@ -3417,11 +3417,9 @@ async function generateVideoWithSeedanceRaw(
 
   try {
     const replicateModel =
-      model === "seedance-1.5-pro"
-        ? "bytedance/seedance-1.5-pro"
-        : pVideo
-          ? model === "p-video-2" ? "prunaai/p-video-2" : "prunaai/p-video"
-          : "bytedance/seedance-1-pro-fast"
+      pVideo
+        ? model === "p-video-2" ? "prunaai/p-video-2" : "prunaai/p-video"
+        : "bytedance/seedance-1-pro-fast"
     console.log(`[Shopping] ${replicateModel} 모델로 영상 생성 시작:`, imageUrl)
     console.log(`[Shopping] 프롬프트:`, prompt)
     console.log(`[Shopping] duration:`, duration, "초")
@@ -3464,12 +3462,6 @@ async function generateVideoWithSeedanceRaw(
             // 움직임 규칙을 따로 준 화면(여행 사진)은 카메라가 움직여야 함. 제품 영상은 고정
             camera_fixed: motionContract === undefined,
           }
-    if (model === "seedance-1.5-pro") {
-      // 판매용 기본값은 720p. 480p는 화면에서 AI 영상처럼 드러나 미리보기 용도로만 둔다.
-      modelInput.generate_audio = false
-      modelInput.resolution = "720p"
-      modelInput.fps = 24
-    }
     
     // duration 파라미터 추가 (모델이 지원하는 경우)
     // CRITICAL: duration은 반드시 TTS/3으로 계산된 값이어야 함
@@ -3659,7 +3651,7 @@ export async function generateYouTubeMetadata(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,

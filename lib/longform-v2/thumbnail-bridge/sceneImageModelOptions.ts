@@ -5,7 +5,6 @@ export const SCENE_IMAGE_MODEL_OPTIONS = [
   { id: "nano2", label: "나노바나나 2", desc: "Gemini 나노바나나 2 (기본 권장)" },
   { id: "black-forest-labs/flux-pro", label: "FLUX Pro", desc: "Replicate · 고품질" },
   { id: "black-forest-labs/flux-schnell", label: "FLUX Schnell", desc: "Replicate · 빠른 생성" },
-  { id: "google/imagen-4-fast", label: "Imagen 4 Fast", desc: "Replicate" },
   { id: "prunaai/hidream-l1-fast", label: "HiDream L1 Fast", desc: "Replicate" },
   { id: "minimax/image-01", label: "MiniMax Image-01", desc: "Replicate · 16:9" },
 ] as const

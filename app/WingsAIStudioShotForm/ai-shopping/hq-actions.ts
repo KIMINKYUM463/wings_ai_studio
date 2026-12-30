@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { spawnSync } from "child_process"
 import { randomUUID } from "crypto"
 import fs from "fs"
@@ -93,7 +94,7 @@ async function analyzeHqProductImage(params: {
   }
 
   const nameHint = (params.productName || "").trim()
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${params.openaiApiKey}`,
@@ -238,7 +239,7 @@ export async function generateHqShoppingScript(params: {
   }
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${openaiApiKey}`,

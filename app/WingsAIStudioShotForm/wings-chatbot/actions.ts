@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 interface Message {
   role: "user" | "assistant"
   content: string
@@ -36,7 +37,7 @@ export async function sendChatMessage(userMessage: string, previousMessages: Mes
 항상 사용자의 질문에 정확하고 도움이 되는 답변을 제공하세요.`
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

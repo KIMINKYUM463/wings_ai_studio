@@ -10,6 +10,7 @@ import {
   putAllSceneMedia,
 } from "@/lib/longform-v2/project-media-idb"
 import { defaultVoiceIdForEngine } from "@/lib/longform-v2/voice-personas"
+import { liveImageModel } from "@/lib/replicate-image"
 
 export type StepId = "script" | "voice-image" | "youtube-meta" | "overview"
 export type ScriptSubStep = "input" | "plan" | "script"
@@ -224,6 +225,7 @@ function normalizeLoadedProject(p: LongformV2Project): LongformV2Project {
     else if (p.imageModel === "flux-schnell") p.imageModel = "black-forest-labs/flux-schnell"
     else if (p.imageModel === "sdxl") p.imageModel = "prunaai/z-image-turbo"
   }
+  p.imageModel = liveImageModel(p.imageModel)
   if (!p.productionTab) p.productionTab = "style"
   if (!p.styleHint) p.styleHint = DEFAULT_STYLE
   if (p.imageStyleId === "cinematic-realism") {

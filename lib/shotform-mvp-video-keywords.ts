@@ -3,6 +3,7 @@
  * (대본/자막 + 영상 프레임 Vision OCR 정밀 분석)
  */
 
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import { runShoppingFrameOcr } from "@/lib/shotform-shopping-frame-ocr"
 import { fetchAndCropStoryboardCell, parseStoryboardCellApiPath } from "@/lib/youtube-storyboard-crop"
 import { fetchYoutubeStoryboardCellCandidates } from "@/lib/youtube-storyboard-keyframes"
@@ -311,7 +312,7 @@ ${(videoOcrNotes || "(없음)").slice(0, 2800)}`,
     })),
   ]
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${args.apiKey}`,

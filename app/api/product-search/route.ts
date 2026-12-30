@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { createHash } from "node:crypto"
 import { type NextRequest, NextResponse } from "next/server"
 
@@ -408,7 +409,7 @@ async function runLlmSimilarityScoresForChunk(
     )
     .join("\n\n")
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -648,7 +649,7 @@ xiaohongshu·douyin는 문자열 배열이 기본. 필요 시 { "query": "中文
     ],
   }
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
@@ -825,7 +826,7 @@ async function selectProductKeyframesWithVision(
   ]
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -903,7 +904,7 @@ JSON만: {"keep":[1,3]} — keep은 남길 번호(1~${pool.length}), 최대 ${ma
   ]
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${apiKey}`,

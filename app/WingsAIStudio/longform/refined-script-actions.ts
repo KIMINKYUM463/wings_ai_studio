@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { fetchGemini } from "@/lib/gemini-fetch"
 
 /**
@@ -6283,9 +6284,7 @@ ${trimmedSceneText}`
         if (useOpenAI) {
           // OpenAI API 사용
           console.log(`[장면 분해] 씬 ${sceneNumber} OpenAI GPT-4o-mini API 호출 시작`)
-          response = await fetch(
-            "https://api.openai.com/v1/chat/completions",
-            {
+          response = await fetchOpenAiChat({
               method: "POST",
               headers: {
                 "Content-Type": "application/json",

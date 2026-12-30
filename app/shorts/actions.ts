@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 export async function generateShortsTopics(category: "wisdom" | "health" | "self_improvement" | "society" | "history" | "space" | "fortune", apiKey?: string) {
   const GPT_API_KEY = apiKey || process.env.GPT_API_KEY || process.env.OPENAI_API_KEY || process.env.CHATGPT_API_KEY
 
@@ -18,7 +19,7 @@ export async function generateShortsTopics(category: "wisdom" | "health" | "self
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -159,7 +160,7 @@ export async function generateShortsScriptPlan(topic: string) {
 
     const userPrompt = `주제: ${topic}\n\n위 주제로 쇼츠에 최적화된 대본 기획안을 생성해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -265,7 +266,7 @@ export async function generateShortsScript(topic: string, duration: 1 | 2 | 3 = 
 섹션 헤더나 제목 없이 순수한 대본 내용만 작성해주세요.
 반드시 마지막에 "구독과 좋아요 부탁드립니다"를 포함해주세요.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -325,7 +326,7 @@ export async function improveShortsScript(currentScript: string, improvementRequ
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,
@@ -477,7 +478,7 @@ ${script.substring(0, 1500)}...
 주제 "${topic}"의 핵심 키워드를 line2에 반드시 포함시켜야 합니다.
 line1은 꾸며주는 말(후킹 문구)만, line2는 핵심 내용(주제 키워드 + 실제 내용)으로 작성해야 합니다.`
 
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         Authorization: `Bearer ${GPT_API_KEY}`,

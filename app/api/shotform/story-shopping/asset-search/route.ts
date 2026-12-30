@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextRequest, NextResponse } from "next/server"
 import { lookup } from "node:dns/promises"
 import { isIP } from "node:net"
@@ -541,9 +542,7 @@ export async function POST(request: NextRequest) {
           plans: diversifiedFallback,
         })
       }
-      const response = await fetch(
-        "https://api.openai.com/v1/chat/completions",
-        {
+      const response = await fetchOpenAiChat({
           method: "POST",
           headers: {
             Authorization: `Bearer ${openaiApiKey}`,
@@ -781,9 +780,7 @@ JSON만 출력: {"selectedId":"후보 ID 또는 null","confidence":0,"reason":"�
           })
         }
       }
-      const response = await fetch(
-        "https://api.openai.com/v1/chat/completions",
-        {
+      const response = await fetchOpenAiChat({
           method: "POST",
           headers: {
             Authorization: `Bearer ${openaiApiKey}`,
@@ -900,7 +897,7 @@ JSON만 출력: {"selectedId":"후보 ID 또는 null","confidence":0,"reason":"�
         })
       }
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${openaiApiKey}`,

@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { NextResponse, type NextRequest } from "next/server"
 import { normalizeToneProfile } from "@/lib/mvp-tone-profile"
 
@@ -35,7 +36,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const res = await fetchOpenAiChat({
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
       body: JSON.stringify({

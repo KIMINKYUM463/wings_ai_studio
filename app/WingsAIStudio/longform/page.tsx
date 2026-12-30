@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import type React from "react"
 
 import { useState, useEffect, useRef } from "react"
@@ -245,6 +246,7 @@ import { getApiKey } from "@/lib/api-keys"
 import { generateShortsHookingTitle } from "../shorts/actions"
 import { getProjects, createProject, updateProject, deleteProject, getProject, type LongformProject, type ProjectData } from "./project-actions"
 import { Trash2, Folder, FolderPlus, Save, GripVertical } from "lucide-react"
+import { liveImageModel } from "@/lib/replicate-image"
 import { SHORTS_TITLE_HEIGHT, SHORTS_TITLE_TOP_MARGIN } from "@/lib/shorts-title-layout"
 
 // <-- FFmpeg imports 제거 -->
@@ -640,7 +642,7 @@ export default function LongformContentPage() {
   // 실사화 인물 타입 선택 (한국인/외국인/없음)
   const [realisticCharacterType, setRealisticCharacterType] = useState<"korean" | "foreign" | "none" | null>(null)
   // 이미지 생성 모델 선택 (모든 스타일 공통)
-  const [imageModel, setImageModel] = useState<"prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "google/imagen-4-fast">("black-forest-labs/flux-schnell")
+  const [imageModel, setImageModel] = useState<"prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "prunaai/z-image-turbo">("black-forest-labs/flux-schnell")
   const [selectedVoiceId, setSelectedVoiceId] = useState<string>(DEFAULT_VOICE_ID) // 기본: TTSMaker 여성1
   const [customElevenLabsVoices, setCustomElevenLabsVoices] = useState<Array<{ id: string; name: string }>>([]) // 사용자 추가 일레븐랩스 목소리
   const [customElevenLabsVoiceId, setCustomElevenLabsVoiceId] = useState<string>("") // 사용자가 입력한 ElevenLabs 음성 ID
@@ -974,7 +976,7 @@ ${commentReplyScript}
 
 ${userComment}`
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1101,7 +1103,7 @@ ${userComment}`
         return
       }
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1151,7 +1153,7 @@ ${userComment}`
     // 먼저 대본을 10~12초 TTS에 맞게 핵심만 추출 (후킹용)
     let hookingScript = ""
     try {
-      const summaryResponse = await fetch("https://api.openai.com/v1/chat/completions", {
+      const summaryResponse = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1306,7 +1308,7 @@ ABSOLUTELY NO TEXT, NO SUBTITLES, NO WORDS, NO LETTERS, NO TYPOGRAPHY, NO WRITIN
 
     // OpenAI API 호출하여 소라AI용 최적화된 프롬프트 생성
     try {
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -1600,7 +1602,7 @@ No logos, no watermarks`
         if (state.scriptDraft) setScriptDraft(state.scriptDraft)
         // 이미지 모델 설정 복원
         if (state.imageStyle) setImageStyle(state.imageStyle)
-        if (state.imageModel) setImageModel(state.imageModel)
+        if (state.imageModel) setImageModel(liveImageModel(state.imageModel))
         // completedSteps 복원
         if (state.completedSteps) setCompletedSteps(state.completedSteps)
       } catch (error) {
@@ -2741,7 +2743,8 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
             let imageUrl: string | null = null
             let attempt = 1
             
-            while (!imageUrl) {
+            // 키·잔액 문제처럼 계속 실패하는 경우 끝없이 되풀이하지 않게 5번까지만
+            while (!imageUrl && attempt <= 5) {
               try {
                 imageUrl = await generateImageWithReplicate(
                   image.prompt,
@@ -2821,6 +2824,8 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                 }
                 isFirstImage = false
               }
+            } else {
+              failCount++
             }
           } catch (error) {
             console.error(`[자동화] 이미지 생성 실패 (씬 ${scene.sceneNumber}, 장면 ${image.imageNumber}):`, error)
@@ -5747,7 +5752,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
 
 썸네일 문구 5개만 출력해줘. 각 문구는 줄바꿈으로 구분하고, 설명 없이 문구만 출력해줘.`
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           Authorization: `Bearer ${openaiApiKey}`,
@@ -6084,7 +6089,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
 
 위 주제를 기반으로 쇼츠 제목 3개를 생성해주세요.`
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -6167,7 +6172,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
 
 위 정보를 기반으로 쇼츠 설명글을 작성해주세요.`
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -6250,7 +6255,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
 
 위 정보를 기반으로 쇼츠 태그를 생성해주세요.`
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -7641,7 +7646,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
     setIsGenerating(true)
     try {
       console.log("[v0] 대본 개선 시작")
-      const improvedScript = await improveScriptPlan(scriptPlan, improvementRequest)
+      const improvedScript = await improveScriptPlan(scriptPlan, improvementRequest, getApiKey())
       setScriptPlan(improvedScript)
       setImprovementRequest("")
       console.log("[v0] 대본 개선 완료")
@@ -13139,23 +13144,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
             throw new Error(`Cloud Storage 직접 업로드 실패 (${uploadResponse.status}): ${errorText.substring(0, 200)}`)
           }
           
-          // 4. 파일을 공개로 설정 (별도 API 호출)
-          // 공개 URL 사용을 위해 파일을 공개로 설정
-          try {
-            await fetch(`/api/upload-to-gcs/make-public`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                fileName: publicUrl.split("/").pop() || "",
-              }),
-            })
-          } catch (makePublicError) {
-            console.warn("[v0] 파일 공개 설정 실패 (무시하고 계속 진행):", makePublicError)
-            // 공개 설정 실패해도 계속 진행 (signed URL로 접근 가능)
-          }
-          
+          // 저장소 전체가 공개라 올린 주소를 바로 쓸 수 있음
           audioGcsUrl = publicUrl
           console.log("[v0] Cloud Storage 직접 업로드 완료:", audioGcsUrl)
           
@@ -18404,7 +18393,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                             </Label>
                             <Select
                               value={imageModel}
-                              onValueChange={(value: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "google/imagen-4-fast") => setImageModel(value)}
+                              onValueChange={(value: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "prunaai/z-image-turbo") => setImageModel(value)}
                             >
                               <SelectTrigger>
                                 <SelectValue />
@@ -18412,7 +18401,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                               <SelectContent>
                                 <SelectItem value="black-forest-labs/flux-schnell">Flux Schnell</SelectItem>
                                 <SelectItem value="prunaai/hidream-l1-fast">HiDream L1 Fast</SelectItem>
-                                <SelectItem value="google/imagen-4-fast">Imagen 4 Fast</SelectItem>
+                                <SelectItem value="prunaai/z-image-turbo">Z-Image Turbo</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
@@ -20852,14 +20841,14 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                       <div className="mt-4 pt-4 border-t border-gray-200">
                         <div>
                           <p className="text-sm font-medium text-gray-700 mb-2">AI 모델 선택</p>
-                        <Select value={imageModel} onValueChange={(value: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "google/imagen-4-fast") => setImageModel(value)}>
+                        <Select value={imageModel} onValueChange={(value: "prunaai/hidream-l1-fast" | "black-forest-labs/flux-schnell" | "prunaai/z-image-turbo") => setImageModel(value)}>
                             <SelectTrigger className="w-full">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="black-forest-labs/flux-schnell">black-forest-labs/flux-schnell</SelectItem>
                               <SelectItem value="prunaai/hidream-l1-fast">prunaai/hidream-l1-fast</SelectItem>
-                            <SelectItem value="google/imagen-4-fast">google/imagen-4-fast</SelectItem>
+                            <SelectItem value="prunaai/z-image-turbo">prunaai/z-image-turbo</SelectItem>
                             </SelectContent>
                           </Select>
                           {imageModel === "black-forest-labs/flux-schnell" && (
@@ -20867,7 +20856,7 @@ ${apiKeys.youtubeDataApiKey || "(미입력)"}
                               Negative prompt는 자동으로 프롬프트에 결합됩니다. (16:9 비율 고정)
                             </p>
                           )}
-                        {imageModel === "google/imagen-4-fast" && (
+                        {imageModel === "prunaai/z-image-turbo" && (
                           <p className="text-xs text-gray-500 mt-1">
                             실사화 스타일에 최적화된 모델입니다. (16:9 비율 고정)
                             </p>

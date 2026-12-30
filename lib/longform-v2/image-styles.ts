@@ -264,7 +264,6 @@ export const IMAGE_MODEL_GROUPS: {
         desc: "Replicate · 빠른 생성",
         badge: "FLUX",
       },
-      { id: "google/imagen-4-fast", label: "Imagen 4 Fast", desc: "Replicate" },
       { id: "prunaai/hidream-l1-fast", label: "HiDream L1 Fast", desc: "Replicate" },
       {
         id: "minimax/image-01",

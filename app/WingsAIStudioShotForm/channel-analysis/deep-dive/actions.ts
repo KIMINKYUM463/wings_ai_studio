@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 /**
  * 영상 제목과 설명에서 AI를 활용하여 핵심 키워드 하나만 추출
  */
@@ -15,7 +16,7 @@ export async function extractKeywordFromVideo(
   }
 
   try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    const response = await fetchOpenAiChat({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

@@ -1,5 +1,6 @@
 "use server"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import type {
   StoryBeat,
   StorySafetyCheck,
@@ -36,7 +37,7 @@ export async function generateStoryShoppingBlueprint(
     throw new Error("시청자의 문제와 이야기 소재를 입력해주세요.")
   }
 
-  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+  const response = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${key}`,

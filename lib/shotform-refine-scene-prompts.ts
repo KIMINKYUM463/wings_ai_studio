@@ -1,3 +1,4 @@
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import type { GeneratedShoppingScene } from "@/lib/shotform-generate-shopping-script"
 import {
   normalizeVisualFocus,
@@ -83,7 +84,7 @@ ${sceneBlock}`,
     })
   }
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${opts.openaiApiKey}`,

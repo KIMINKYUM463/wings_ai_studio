@@ -1,5 +1,6 @@
 "use client"
 
+import { fetchOpenAiChat } from "@/lib/openai-fetch"
 import { useState, useRef, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -1300,7 +1301,7 @@ export default function ShoppingPage() {
         return
       }
 
-      const response = await fetch("https://api.openai.com/v1/chat/completions", {
+      const response = await fetchOpenAiChat({
         method: "POST",
         headers: {
           "Content-Type": "application/json",

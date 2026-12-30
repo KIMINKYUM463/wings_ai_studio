@@ -6,6 +6,7 @@
  * - YouTube Data API 있으면 YouTube만 보조 (무료 쿼터)
  */
 
+import { fetchOpenAiChat } from "./openai-fetch.ts"
 import {
   fetchCoupangProductMeta,
   fetchImageAsVisionDataUrl,
@@ -350,7 +351,7 @@ export async function runLiteProductAnalysis(args: {
 }): Promise<LiteAnalysis> {
   const { url, platform, title, author, description, ocrNotes, transcript, apiKey } = args
 
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  const res = await fetchOpenAiChat({
     method: "POST",
     headers: {
       Authorization: `Bearer ${apiKey}`,
