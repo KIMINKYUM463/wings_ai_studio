@@ -99,7 +99,9 @@ export type TravelPhoto = {
   review?: { redo?: boolean; fixes?: string[]; note?: string }
   /** AI 영상을 몇 번째로 만들었는지 (다시 만들면 2, 3…) */
   clipVersion?: number
-  /** AI 영상에서 직접 확인해 볼 곳. 영상은 그대로 씀 */
+  /** 원본과 다른 곳이 보여 숏폼에 넣지 않은 AI 영상. 사용자가 보고 쓸 수 있음 */
+  heldVideo?: Blob
+  /** 검수에서 걸린 이유 */
   clipNote?: string
   /** 새로 그리는 중인 Replicate 주문 번호. 창을 닫았다 열어도 돈 낸 그림을 이어서 받음 */
   redrawId?: string
@@ -410,7 +412,7 @@ export type TravelStyle = {
   template?: string
   /** 템플릿 화면 틀 (frames.ts). 있으면 band 보다 먼저 */
   frame?: TravelFrameId
-  /** 자동 화면 효과. 없으면 "lively" */
+  /** 자동 화면 효과. 없으면 DEFAULT_TRAVEL_FX */
   fx?: TravelFxMode
   /** 전환 조합 번호 */
   fxTurn?: number

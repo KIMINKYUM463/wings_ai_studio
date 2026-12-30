@@ -25,35 +25,13 @@ import {
   type TravelStyle,
 } from "@/lib/travel-shorts/types"
 import { getTravelLang } from "@/lib/travel-shorts/langs"
-import { drawAir, drawMotif, drawSceneSwitch, motifOf, sceneSwitch, switchSec, type TravelFxMode } from "@/lib/travel-shorts/fx"
+import { DEFAULT_TRAVEL_FX, drawAir, drawMotif, drawSceneSwitch, motifOf, sceneSwitch, switchSec, type TravelFxMode } from "@/lib/travel-shorts/fx"
 import { keywordSpan } from "@/lib/travel-shorts/caption-marks"
 import { travelSfxPlan, type SfxCue } from "@/lib/travel-shorts/sfx-plan"
 
 export const TRAVEL_CANVAS_W = 1080
 export const TRAVEL_CANVAS_H = 1920
 
-/** 화면을 채우려면 2배 넘게 늘려야 하는 작은 사진 (쿠팡 841×395 같은 사진) */
-export function isSmallPhoto(w: number, h: number): boolean {
-  return w > 0 && h > 0 && Math.max(TRAVEL_CANVAS_W / w, TRAVEL_CANVAS_H / h) > 2
-}
-
-/** 작은 사진을 9:16 으로 미리 짜 맞춘 그림들. 깊이 카메라는 원본 비율 기준이라 이 그림에는 쓰지 않음 */
-export const smallPhotoPosters = new WeakSet<object>()
-
-type PosterCtx = Pick<CanvasRenderingContext2D, "drawImage" | "fillRect"> & { filter: string; fillStyle: unknown; imageSmoothingQuality: ImageSmoothingQuality }
-
-/** 작은 사진 → 9:16: 흐린 배경 위에 사진 전체를 가운데 선명하게 (늘림 최대 1.6배). 크게 늘려 흐려지는 것을 막음 */
-export function drawSmallPhotoPoster(ctx: PosterCtx, img: CanvasImageSource, iw: number, ih: number, W = TRAVEL_CANVAS_W, H = TRAVEL_CANVAS_H) {
-  ctx.fillStyle = "#111"
-  ctx.fillRect(0, 0, W, H)
-  ctx.imageSmoothingQuality = "high"
-  const cover = Math.max(W / iw, H / ih) * 1.08
-  ctx.filter = "blur(36px) brightness(0.72)"
-  ctx.drawImage(img, (W - iw * cover) / 2, (H - ih * cover) / 2, iw * cover, ih * cover)
-  ctx.filter = "none"
-  const fit = Math.min(W / iw, H / ih, 1.6)
-  ctx.drawImage(img, (W - iw * fit) / 2, (H - ih * fit) / 2, iw * fit, ih * fit)
-}
 /** 사진을 눈에 담을 시간 — 짧은 문장이어도 장면을 이만큼은 보여줌 */
 export const TRAVEL_MIN_SCENE_SEC = 2.3
 const FADE_SEC = 0.35
@@ -301,22 +279,10 @@ export async function loadPhotoBitmap(blob: Blob): Promise<ImageBitmap> {
   return cropped
 }
 
-/** @param lite 라이트판은 예전처럼 작은 사진도 화면을 꽉 채움 */
-export async function loadTravelImages(photos: TravelPhoto[], lite = false): Promise<Map<string, ImageBitmap>> {
-  const load = async (p: TravelPhoto) => (lite ? loadPhotoBitmap(p.blob) : posterIfSmall(await loadPhotoBitmap(p.blob)))
-  const entries = await Promise.all(photos.map(async (p) => [p.id, await load(p)] as const))
+/** 작은 사진도 화면을 꽉 채움 (흐린 배경 위에 작게 놓지 않음). 선명하게 하려면 사진 단계의 '고화질 다시 그리기' */
+export async function loadTravelImages(photos: TravelPhoto[]): Promise<Map<string, ImageBitmap>> {
+  const entries = await Promise.all(photos.map(async (p) => [p.id, await loadPhotoBitmap(p.blob)] as const))
   return new Map(entries)
-}
-
-/** 작은 사진은 화면에 맞게 미리 짜 맞춤 (그대로 화면을 채우면 몇 배로 늘어나 흐려짐) */
-async function posterIfSmall(bmp: ImageBitmap): Promise<ImageBitmap> {
-  if (!isSmallPhoto(bmp.width, bmp.height)) return bmp
-  const canvas = Object.assign(document.createElement("canvas"), { width: TRAVEL_CANVAS_W, height: TRAVEL_CANVAS_H })
-  drawSmallPhotoPoster(canvas.getContext("2d")!, bmp, bmp.width, bmp.height)
-  bmp.close()
-  const poster = await createImageBitmap(canvas)
-  smallPhotoPosters.add(poster)
-  return poster
 }
 
 export async function loadTravelVideos(photos: TravelPhoto[]): Promise<Map<string, HTMLVideoElement>> {
@@ -522,7 +488,7 @@ function drawPhoto(
     return
   }
   const m = cinemaY === undefined ? motionTransform(motion, p) : cinemaTransform(motion, p, ...focusOnScreen(iw, ih, W, H, focusX, cinemaY))
-  if (depth && !smallPhotoPosters.has(img)) {
+  if (depth) {
     const fit = Math.max(W / iw, H / ih)
     const w = W / (iw * fit)
     const h = H / (ih * fit)
@@ -1015,7 +981,7 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   syncSceneVideos(input, scene.photoId, since, live)
   const fx = (id: string) => input.focusX?.get(id) ?? 0.5
   const look = lookOf(input.style)
-  const fxMode = input.style?.fx ?? "lively"
+  const fxMode = input.style?.fx ?? DEFAULT_TRAVEL_FX
   const fy = (id: string) => (fxMode === "cinema" ? (input.focusY?.get(id) ?? 0.5) : undefined)
   const band = input.style?.band
   const frame: TravelFrame | undefined = input.style?.frame && TRAVEL_FRAMES[input.style.frame]
@@ -1063,10 +1029,9 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
     const prevSec = timeline.scenes[i - 1]![1] - timeline.scenes[i - 1]![0]
     const prevSrc = sceneSource(input, prev.photoId, prevSec)
     const drawPrev = (alpha = 1) => drawPhoto(ctx, prevSrc, prev.motion, 1, alpha, cam(prev.photoId, prevSrc), fx(prev.photoId), depthOf(prev.photoId, prevSrc), photoH, photoW, fy(prev.photoId))
-    const prevAt = prevSrc && focusOnScreen(...sourceSize(prevSrc), photoW, photoH, fx(prev.photoId), fy(prev.photoId) ?? 0.5)
     ctx.save()
     if (kind) {
-      drawSceneSwitch(ctx, kind, since / switchSec(fxMode, sceneSec), photoW, photoH, look.accent, drawPrev, cur, prevAt && [prevAt[0] * photoW, prevAt[1] * photoH])
+      drawSceneSwitch(ctx, kind, since / switchSec(fxMode, sceneSec), photoW, photoH, look.accent, drawPrev, cur)
     } else if (look.transition === "slide") {
       ctx.translate(-k * photoW, 0)
       drawPrev()
@@ -1095,7 +1060,8 @@ export function drawTravelFrame(ctx: CanvasRenderingContext2D, input: TravelFram
   } else {
     cur()
   }
-  const air = fxMode === "off" ? undefined : motifOf(scene.line)?.air
+  // 김·물방울·별빛은 사진에 없는 것이라 직접 '신나게'를 골랐을 때만
+  const air = fxMode === "lively" ? motifOf(scene.line)?.air : undefined
   if (air) drawAir(ctx, air, t, since, photoW, photoH, fxMode)
   ctx.restore()
 

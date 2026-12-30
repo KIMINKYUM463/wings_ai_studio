@@ -49,10 +49,7 @@ export const isAnchored = (shot: ClipShot) => shot !== "living" && shot !== "orb
 
 /** 새로 그린 그림에 쓸 촬영 후보 (앞이 먼저). 옆으로 훑기는 중간에 두 장면이 겹쳐 비쳐서 뺌 (12-22 시험) */
 const LIVELY = (role: TravelPhoto["role"]): ClipShot[] => (role === "hero" || role === "water" ? ["drone-rise", "push-in"] : ["push-in", "drone-rise"])
-type AutoShotPhoto = Pick<TravelPhoto, "id" | "role" | "userShot" | "userPrompt" | "clipShot" | "original" | "video"> & {
-  /** 세로로 자르면 흐려지는 작은 사진 */
-  small?: boolean
-}
+type AutoShotPhoto = Pick<TravelPhoto, "id" | "role" | "userShot" | "userPrompt" | "clipShot" | "original" | "video">
 
 /** 비슷해 보이는 촬영끼리 묶음. 이어진 두 사진은 묶음이 달라야 다른 효과로 보임 */
 const SHOT_KIND: Record<ClipShot, "still" | "in" | "out" | "side" | "tilt" | "turn"> = {
@@ -76,8 +73,6 @@ const AUTO_SHOTS: Record<TravelPhoto["role"], ClipShot[]> = {
   unique: ["pull-back", "slide-right", "push-in", "tilt-down"],
   food: ["push-in", "slide-left", "pull-back"],
 }
-/** 작은 사진은 흐린 배경 위에 통째로 놓으므로 옆·아래로 훑으면 배경만 보임 */
-const SMALL_SHOTS: ClipShot[] = ["push-in", "pull-back", "living"]
 
 /** 사용자가 글로 적은 카메라 움직임 (한국어). 없으면 undefined */
 export function shotFromText(text = ""): ClipShot | undefined {
@@ -107,7 +102,7 @@ export function autoShots(photos: AutoShotPhoto[], making: Set<string>, random: 
     if (!making.has(p.id)) return
     let shot = fixed[i]
     if (!shot) {
-      const pool = p.original ? LIVELY(p.role) : p.small ? SMALL_SHOTS : (AUTO_SHOTS[p.role] ?? AUTO_SHOTS.room)
+      const pool = p.original ? LIVELY(p.role) : (AUTO_SHOTS[p.role] ?? AUTO_SHOTS.room)
       const cost = (s: ClipShot) => {
         const k = SHOT_KIND[s]
         // 다시 만들 때는 방금 쓴 촬영도 피함
@@ -146,16 +141,16 @@ Output JSON only: {"seen":"...","focus":0.5,"shot":"living"}`
 
 /** 2) 실제로 보낼 첫 장면만 보고: 그 안에서 벌어질 일과 변하면 안 되는 것 */
 export const CLIP_SCENE_PROMPT = (note: string, shot: ClipShot) => `This is the exact first frame of a 5 second hotel video (${note || "a hotel"}). Camera: ${shot}. Look at this frame very carefully. Only what you can see inside it exists.
-"life": what happens here, as two or three short English sentences (30 to 55 words). Pick the one strongest thing that really happens at this kind of place, say where it is in the frame, make it big and obvious and say how it moves from beginning to end. Then add one or two smaller things.
+"life": what happens here, as two or three short English sentences (30 to 55 words). Pick the one strongest thing that really happens at this kind of place, say where it is in the frame, make it clearly visible and say how it moves from beginning to end. Then add one or two smaller things.
 - hot spring or bath: thick white steam keeps billowing up from the hot water and rolls across the surface, hot water wells up and churns, ripples spread and reflections break apart
 - jacuzzi: jets blast, white foam boils up, water splashes and spills over the edge
 - pool or sea: waves roll and slap the edge, sunlight flashes on the water
-- garden, trees, outdoor view: a strong breeze blows through, branches and grass bend and spring back in waves, canopies and flags billow and flap, clouds race, cloud shadows slide over the ground
+- garden, trees, outdoor view: a strong breeze blows through, branches and grass bend and spring back in waves, clouds race, cloud shadows slide over the ground
 - fire pit, grill, oven: flames leap and lick, sparks rise, smoke curls up
 - food: steam curls up, sauce bubbles, meat sizzles
-- room: curtains billow in the wind from the window, sunlight and leaf shadows sweep over the bed
-- bar or night terrace: string lights sway in the wind, candle flames flicker, curtains and plants move
-Only use things whose source is visible in this frame (steam needs hot water or hot food, flames need a fire place, wind needs plants, fabric or hanging lights). If something is not in this frame, do not mention it at all. Lamps fixed to a wall or ceiling, frames, bottles and furniture never move. Never add people, animals, rain, snow or new objects. Use strong, concrete verbs, never gentle, soft, subtle, slight, faint or delicate.
+- room: sunlight and leaf shadows sweep over the bed
+- bar or night terrace: string lights twinkle, candle flames flicker, plants sway
+Only use things whose source is visible in this frame (steam needs hot water or hot food, flames need a fire place, wind needs plants). If something is not in this frame, do not mention it at all. Cloth of any kind (canopies, parasols, awnings, curtains, flags), lamps, frames, bottles and furniture never move; do not write about them in "life", because the video model makes them grow and cover the view. Never let anything enter the frame or pass in front of the camera. Never add people, animals, rain, snow or new objects. Use strong, concrete verbs, never gentle, soft, subtle, slight, faint or delicate.
 "keep": one English sentence (max 40 words) describing the solid things in this frame that must stay exactly as they are: the shape, colour and windows of each building, signs, pillars, furniture and where they stand.
 Output JSON only: {"life":"...","keep":"..."}`
 
@@ -183,11 +178,6 @@ const CLOSE = 0.72
 export const CLIP_FRAME_H = 1280
 /** 자른 자리를 이보다 더 늘리지 않음 (작은 쿠팡 사진을 크게 늘리면 AI 영상까지 흐려진다) */
 const MAX_ENLARGE = 1.8
-
-/** 9:16 로 자르면 2배 넘게 늘려야 하는 작은 사진: 자르지 않고 사진 전체를 가운데 선명하게 둔다 */
-export function isSmallForClip(W: number, H: number): boolean {
-  return Math.min(H, W / (9 / 16)) * 2 < CLIP_FRAME_H
-}
 
 /** 촬영의 [첫 장면, 끝 장면]. 둘 다 원본 안의 9:16 */
 export function shotCrops(shot: ClipShot, W: number, H: number, focusX = 0.5): [Crop, Crop] {

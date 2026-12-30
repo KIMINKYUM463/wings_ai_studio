@@ -45,7 +45,7 @@ export function clipPrompt(photo: Pick<TravelPhoto, "note" | "role" | "motionPro
       : [
           mine ? `${mine}.` : plan.life ? `${plan.life.replace(/\.$/, "")}.` : own && !CAMERA_WORDS.test(own) ? `${own}.` : "",
           mine || plan.life ? "" : `${LIFE[detectPromptType(photo.note ?? "", photo.role)]}.`,
-          "This movement is the subject of the video: large, continuous and impossible to miss from the first second to the last, with real physics at real-life speed.",
+          "This movement is the subject of the video: continuous and easy to see from the first second to the last, with real physics at real-life speed, and it stays where it is in the first frame.",
           CLIP_SHOTS[plan.shot],
         ]),
     !calm && isAnchored(plan.shot) ? "The camera keeps moving at a constant speed from the given first frame to the given last frame in one take." : "",
@@ -55,7 +55,7 @@ export function clipPrompt(photo: Pick<TravelPhoto, "note" | "role" | "motionPro
         ? `The people stay almost still, only breathing naturally; faces, hands, bodies and clothes stay exactly as in the photo. ${SAME_PEOPLE}`
         : "No people appear.",
     plan.keep ? `Exactly as in the first frame, unchanged to the end: ${plan.keep.replace(/\.$/, "")}.` : "",
-    "Every building, wall, window, piece of furniture and object keeps its exact shape, number and place. Solid things never morph or melt, and no new objects appear. One continuous shot of the same place, no cuts, no text.",
+    "Every building, wall, window, piece of furniture and object keeps its exact shape, number and place. Solid things never morph or melt. Canopies, parasols, awnings, curtains and flags keep their exact size and place and never spread. No new objects appear and nothing enters the frame or passes in front of the camera. One continuous shot of the same place, no cuts, no text.",
     fix.trim(),
   ]
     .filter(Boolean)

@@ -5,7 +5,7 @@ import { loadPhotoBitmap, photoToSmallDataUrl } from "@/lib/travel-shorts/render
 import type { TravelPhoto } from "@/lib/travel-shorts/types"
 import { clipPrompt } from "@/lib/travel-shorts/clip-prompt"
 import { CLIP_MODELS, CLIP_UNKNOWN_SEC, type ClipQuality } from "@/lib/travel-shorts/clip-quality"
-import { fallbackPlan, isAnchored, isSmallForClip, shotCrops, type ClipPlan, type ClipShot, type Crop } from "@/lib/travel-shorts/clip-shot"
+import { fallbackPlan, isAnchored, shotCrops, type ClipPlan, type ClipShot, type Crop } from "@/lib/travel-shorts/clip-shot"
 import { askClipCheck, askClipScene, askClipShot } from "@/lib/travel-shorts/ai-client"
 import { CLIP_CHECK_FRAMES, CLIP_UNCHECKED, hasSuddenChange } from "@/lib/travel-shorts/clip-check"
 
@@ -43,14 +43,6 @@ export function shotformReplicateKey(): string {
   return (localStorage.getItem("shotform_replicate_api_key") || "").trim()
 }
 
-/** 세로로 자르면 흐려지는 작은 사진인지 */
-export async function isSmallPhoto(photo: TravelPhoto): Promise<boolean> {
-  const bmp = await loadPhotoBitmap(photo.blob)
-  const small = isSmallForClip(bmp.width, bmp.height)
-  bmp.close()
-  return small
-}
-
 /** 원본에서 자른 자리를 세로 그림으로 (720p, hd 면 1080p) */
 function cropToDataUrl(bmp: ImageBitmap | HTMLCanvasElement, c: Crop, hd: boolean): string {
   const [width, height] = hd ? [1080, 1920] : [720, 1280]
@@ -61,33 +53,9 @@ function cropToDataUrl(bmp: ImageBitmap | HTMLCanvasElement, c: Crop, hd: boolea
   return canvas.toDataURL("image/jpeg", 0.88)
 }
 
-/** 작은 사진: 흐린 배경 위에 사진 전체를 가운데 선명하게 (늘림은 최대 1.25배) */
-function fitToCanvas(bmp: ImageBitmap): HTMLCanvasElement {
-  const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 })
-  const ctx = canvas.getContext("2d")!
-  ctx.imageSmoothingQuality = "high"
-  const cover = Math.max(720 / bmp.width, 1280 / bmp.height)
-  ctx.filter = "blur(28px) brightness(0.8)"
-  ctx.drawImage(bmp, (720 - bmp.width * cover) / 2, (1280 - bmp.height * cover) / 2, bmp.width * cover, bmp.height * cover)
-  ctx.filter = "none"
-  const fit = Math.min(720 / bmp.width, 1280 / bmp.height, 1.25)
-  const w = bmp.width * fit
-  const h = bmp.height * fit
-  ctx.drawImage(bmp, (720 - w) / 2, (1280 - h) / 2, w, h)
-  return canvas
-}
-
 /** 촬영의 [첫 장면, 끝 장면] */
 export async function shotFrames(photo: TravelPhoto, plan: ClipPlan, hd = false): Promise<[string, string]> {
   const bmp = await loadPhotoBitmap(photo.blob)
-  // 사용자가 카메라 움직임을 직접 골랐으면 그 촬영대로 자름
-  const moves = photo.userShot && photo.userShot !== "living"
-  if (!moves && isSmallForClip(bmp.width, bmp.height)) {
-    const whole = fitToCanvas(bmp)
-    bmp.close()
-    const [from, to] = shotCrops(plan.shot, whole.width, whole.height)
-    return [cropToDataUrl(whole, from, false), cropToDataUrl(whole, to, false)]
-  }
   const [from, to] = shotCrops(plan.shot, bmp.width, bmp.height, (photo.focusByUser ? undefined : plan.focus) ?? photo.focusX ?? 0.5)
   const frames: [string, string] = [cropToDataUrl(bmp, from, hd), cropToDataUrl(bmp, to, hd)]
   bmp.close()
@@ -133,7 +101,7 @@ export async function animateTravelPhoto(photo: TravelPhoto, sec: number, people
   }
 }
 
-/** 어색하면 이유, 괜찮으면 빈 문자열. 영상은 그대로 쓰고 이유만 사진 칸에 알려 줌 */
+/** 원본과 다르거나 어색하면 이유, 괜찮으면 빈 문자열. 이유가 있으면 숏폼에 넣지 않고 따로 둠 */
 export async function clipProblem(photo: TravelPhoto, clip: Blob): Promise<string> {
   const url = URL.createObjectURL(clip)
   const video = document.createElement("video")
@@ -156,7 +124,11 @@ export async function clipProblem(photo: TravelPhoto, clip: Blob): Promise<strin
     const frames: string[] = []
     const diffs: number[] = []
     let last: Uint8ClampedArray | null = null
-    // 촘촘히 보며 갑자기 바뀌는 곳을 찾고, 그중 몇 장을 AI 에게 보냄
+    let start: Uint8ClampedArray | null = null
+    let most = -1
+    let pickedFrame = ""
+    const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.reduce((sum, v, k) => sum + Math.abs(v - b[k]!), 0) / (36 * 64 * 3)
+    // 촘촘히 보며 갑자기 바뀌는 곳을 찾고, 석 장마다 첫 장면과 가장 다른 한 장을 AI 에게 보냄 (잠깐 스치는 것도 놓치지 않게)
     const steps = CLIP_CHECK_FRAMES * 3
     for (let i = 0; i < steps; i++) {
       const seeked = when("seeked")
@@ -164,19 +136,23 @@ export async function clipProblem(photo: TravelPhoto, clip: Blob): Promise<strin
       await seeked
       tiny.drawImage(video, 0, 0, 36, 64)
       const now = tiny.getImageData(0, 0, 36, 64).data
-      if (last) {
-        const before = last
-        diffs.push(now.reduce((sum, v, k) => sum + Math.abs(v - before[k]!), 0) / (36 * 64 * 3))
-      }
+      if (last) diffs.push(apart(now, last))
       last = now
-      if (i % 3 === 2 || i === 0) {
+      start ??= now
+      const far = apart(now, start)
+      if (far > most) {
+        most = far
         big.getContext("2d")!.drawImage(video, 0, 0, 360, 640)
-        frames.push(big.toDataURL("image/jpeg", 0.8))
+        pickedFrame = big.toDataURL("image/jpeg", 0.8)
+      }
+      if (i % 3 === 2) {
+        frames.push(pickedFrame)
+        most = -1
       }
     }
     if (hasSuddenChange(diffs)) return "중간에 장면이 갑자기 바뀌어요."
     const original = await photoToSmallDataUrl(photo.blob, 1024, 0.8)
-    const { ok, why } = await askClipCheck(original, frames.slice(-CLIP_CHECK_FRAMES))
+    const { ok, why } = await askClipCheck(original, frames)
     return ok ? "" : why
   } catch {
     return CLIP_UNCHECKED
@@ -195,7 +171,7 @@ export async function animateTravelPhotos(
   photos: TravelPhoto[],
   /** 사진마다 만들 영상 길이 (clipSecondsById) */
   secById: Map<string, number>,
-  /** why = 직접 확인해 볼 곳 (없으면 빈 문자열) */
+  /** why = 검수에서 걸린 이유 (없으면 빈 문자열) */
   onDone: (photoId: string, video: Blob, why: string) => void,
   people: boolean,
   extraById: Map<string, string>,

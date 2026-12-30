@@ -71,11 +71,20 @@ test("shots the user can pick (orbit, tilt down) stay inside the photo", () => {
   assert.ok(bottom.y > top.y)
 })
 
-test("small Coupang photos are sent whole instead of a stretched strip", async () => {
-  const { isSmallForClip } = await import("../../lib/travel-shorts/clip-shot.ts")
-  assert.equal(isSmallForClip(841, 395), true)
-  assert.equal(isSmallForClip(1000, 1000), false)
-  assert.equal(isSmallForClip(1724, 1149), false)
+test("a clip is used only when both inspectors agree that nothing was added", async () => {
+  const { crossCheck, parseNewThings } = await import("../../lib/travel-shorts/clip-check.ts")
+  const good = parseClipCheck({ ok: true, why: "" })
+  assert.deepEqual(crossCheck([good, parseNewThings({ added: [] })]), { ok: true, why: "" })
+  assert.deepEqual(crossCheck([good, parseNewThings({ added: [{ frame: 4, what: "orange cloth", ko: "주황색 천" }] })]), { ok: false, why: "원본에 없는 것: 주황색 천" })
+  assert.equal(crossCheck([parseClipCheck({ ok: false, why: "건물이 휘어요" }), parseNewThings({ added: [] })]).ok, false)
+  // 한쪽이 답을 못 하면 통과시키지 않고, 찾아낸 이유가 있으면 그것을 먼저 보여 줌
+  assert.deepEqual(crossCheck([good, parseNewThings(null)]), { ok: false, why: CLIP_UNCHECKED })
+  assert.equal(crossCheck([parseClipCheck(null), parseNewThings({ added: [{ ko: "사람" }] })]).why, "원본에 없는 것: 사람")
+  assert.equal(crossCheck([]).ok, false)
+})
+
+test("the clip prompt never asks cloth to move", () => {
+  assert.match(clipPrompt({ note: "야경", role: "hero" }), /Canopies, parasols, awnings, curtains and flags keep their exact size/)
 })
 
 test("clips next to each other never get the same kind of camera move, whatever the dice say", async () => {
@@ -87,7 +96,7 @@ test("clips next to each other never get the same kind of camera move, whatever 
     ["water", "around", "around", "hero", "unique", "food", "food"],
   ] as const
   for (const roles of sets)
-    for (const extra of [{}, { small: true }, { original: { blob: new Blob() } }])
+    for (const extra of [{}, { original: { blob: new Blob() } }])
       for (let seed = 1; seed <= 200; seed++) {
         let n = seed
         const random = () => (n = (n * 16807) % 2147483647) / 2147483647

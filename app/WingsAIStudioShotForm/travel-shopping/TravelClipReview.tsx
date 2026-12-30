@@ -41,6 +41,7 @@ export function TravelClipReview({
   onReview,
   onDrop,
   onRedo,
+  onUse,
 }: {
   /** 장면에 쓰인 사진 (순서대로) */
   photos: TravelPhoto[];
@@ -51,8 +52,10 @@ export function TravelClipReview({
   /** 클립 빼고 사진으로 */
   onDrop: (photoId: string) => void;
   onRedo: () => void;
+  /** 빼 둔 영상을 그래도 쓰기 */
+  onUse: (photoId: string) => void;
 }) {
-  const clips = photos.filter(isAiClip);
+  const clips = photos.filter((p) => isAiClip(p) || p.heldVideo);
   const redoCount = clips.filter((p) => p.review?.redo).length;
   if (!clips.length) return null;
 
@@ -70,7 +73,7 @@ export function TravelClipReview({
         <>
           <p className="mt-2 text-[13px] text-[#5c6170]">
             어색한 영상은 「다시 만들기」를 눌러 고르고, 고칠 점을 적은 뒤 맨 아래 버튼을 누르세요. 「빼기」는 그 장면을
-            사진(카메라 움직임)으로 바꿔요.
+            사진(카메라 움직임)으로 바꿔요. 원본과 다른 곳이 보이는 영상은 자동으로 빼 두고, 그 장면은 사진으로 나와요.
           </p>
           <ul className="mt-3 space-y-3">
             {clips.map((p, i) => {
@@ -78,7 +81,7 @@ export function TravelClipReview({
               const set = (patch: Partial<Review>) => onReview(p.id, { ...r, ...patch });
               return (
                 <li key={p.id} id={`clip-${p.id}`} className="flex gap-3 rounded-xl border border-[#eef0f4] p-3">
-                  <ClipThumb video={p.video!} />
+                  <ClipThumb video={(p.video ?? p.heldVideo)!} />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-[#0e1016]">
                       장면 {photos.indexOf(p) + 1}
@@ -89,6 +92,19 @@ export function TravelClipReview({
                         </span>
                       ) : null}
                     </p>
+                    {p.heldVideo ? (
+                      <div className="mt-2">
+                        <p className="text-[13px] text-[#6b4700]">영상에 넣지 않았어요. {p.clipNote}</p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button type="button" className={chipClass(false)} onClick={() => onUse(p.id)}>
+                            그래도 쓰기
+                          </button>
+                          <button type="button" className={chipClass(false)} onClick={() => onDrop(p.id)}>
+                            지우기
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
                     <div className="mt-2 flex flex-wrap gap-2">
                       <button type="button" className={chipClass(!r.redo)} onClick={() => set({ redo: false })}>
                         좋음
@@ -100,6 +116,7 @@ export function TravelClipReview({
                         빼기
                       </button>
                     </div>
+                    )}
                     {r.redo ? (
                       <div className="mt-3">
                         <div className="flex flex-wrap gap-1.5" role="group" aria-label={`장면 ${i + 1} 고칠 점`}>

@@ -2,7 +2,7 @@
 
 import { Loader2, Play, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { TRAVEL_FX_MODES } from "@/lib/travel-shorts/fx";
+import { DEFAULT_TRAVEL_FX, TRAVEL_FX_MODES } from "@/lib/travel-shorts/fx";
 import type { TravelStyle } from "@/lib/travel-shorts/types";
 import { StepCard, btnGhost, btnInk } from "./travel-ui";
 
@@ -22,9 +22,9 @@ export function TravelFxPanel({
   /** 첫 전환 조금 앞부터 재생 */
   onPlay: () => void;
 }) {
-  const now = style.fx ?? "lively";
+  const now = style.fx ?? DEFAULT_TRAVEL_FX;
   return (
-    <StepCard title="화면 효과" description="대본을 보고 장면마다 알아서 넣어요. 온천이면 김, 수영장이면 물방울, 불멍이면 불티가 움직여요.">
+    <StepCard title="화면 효과" description="장면이 넘어가는 모습을 골라요. 김·물방울·아이콘처럼 사진에 없는 그림은 「신나게」에서만 나와요.">
       <div className="grid gap-2.5 sm:grid-cols-2" role="group" aria-label="화면 효과">
         {TRAVEL_FX_MODES.map((m) => (
           <button
@@ -64,7 +64,7 @@ export function TravelFxPanel({
           <Play className="mr-2 h-4 w-4" />
           효과 보기
         </Button>
-        {now !== "off" ? (
+        {now === "lively" || now === "soft" ? (
           <Button type="button" variant="outline" className={btnGhost} disabled={disabled} onClick={() => onChange({ fxTurn: ((style.fxTurn ?? 0) + 1) % 8 })}>
             <RefreshCw className="mr-2 h-4 w-4" />
             다른 조합

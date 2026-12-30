@@ -41,7 +41,7 @@ import { callGemini, openAiErrorText, type ChatMessage, type ChatPart } from "@/
 import { COVER_IDEAS_SYSTEM, parseCoverIdeas } from "@/lib/travel-shorts/cover-ideas"
 import { SHOT_LINE_RULES, SHOT_MATCH_PROMPT, parseLineFixes, parseShotPicks, shotMatchInputs } from "@/lib/travel-shorts/may/shot-match"
 import { CLIP_SCENE_PROMPT, CLIP_SHOT_PROMPT, parseClipScene, parseClipShot, type ClipShot } from "@/lib/travel-shorts/clip-shot"
-import { CLIP_CHECK_FRAMES, CLIP_CHECK_PROMPT, parseClipCheck } from "@/lib/travel-shorts/clip-check"
+import { CLIP_CHECK_FRAMES, CLIP_CHECK_PROMPT, CLIP_NEW_THINGS_PROMPT, crossCheck, parseClipCheck, parseNewThings } from "@/lib/travel-shorts/clip-check"
 import { detectTravelPlatform, fetchGenericTravelProduct } from "@/lib/travel-shorts/generic-travel"
 
 const ROLE_IDS = TRAVEL_PHOTO_ROLES.map((r) => r.id)
@@ -623,13 +623,16 @@ async function clipPlan(body: ClipPlanBody, keys: AiKeys) {
 async function clipCheck(body: ClipCheckBody, keys: AiKeys) {
   const images = [body.photo, ...(body.frames ?? []).slice(0, CLIP_CHECK_FRAMES)].filter((u): u is string => Boolean(u))
   if (images.length < 3) return NextResponse.json(parseClipCheck(null))
-  const raw = await callAi(
-    keys,
-    [{ role: "user", content: [{ type: "text", text: CLIP_CHECK_PROMPT }, ...visionParts(images.map((dataUrl) => ({ dataUrl })))] }],
-    2000,
-    { pro: true }
-  )
-  return NextResponse.json(parseClipCheck(raw))
+  // 프롬프트의 "Image 1" 과 같은 이름표
+  const pictures = images.flatMap((url, i) => [{ type: "text", text: `Image ${i + 1}` } as ChatPart, { type: "image_url", image_url: { url, detail: "auto" } } as ChatPart])
+  const ask = (text: string, pro: boolean) =>
+    callAi(keys, [{ role: "user", content: [{ type: "text", text }, ...pictures] }], 2000, { pro }).catch((e) => {
+      console.warn("[travel-shorts] 영상 검사 실패:", e instanceof Error ? e.message : e)
+      return null
+    })
+  // 서로 다른 모델이 따로 봄 (제미나이 상위 모델 + OpenAI. 키가 하나뿐이면 그 안에서)
+  const [strict, added] = await Promise.all([ask(CLIP_CHECK_PROMPT, true), ask(CLIP_NEW_THINGS_PROMPT, false)])
+  return NextResponse.json(crossCheck([parseClipCheck(strict), parseNewThings(added)]))
 }
 
 /** 사진 속 물 위의 점들 [가로, 세로] 0~1. 물의 테두리는 브라우저가 이 점에서 시작해 땀 (flash 는 구석의 작은 욕조를 짚어 pro 를 씀) */

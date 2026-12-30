@@ -84,7 +84,7 @@ export function useTravelRedraw(
   const store = async (projectId: string, photoId: string, file: File) => {
     if (file.type.startsWith("video/")) {
       if (file.size > MAX_VIDEO_BYTES) throw new Error("영상은 60MB 이하로 올려 주세요.");
-      return save(projectId, photoId, (p) => ({ ...p, video: file, clipVersion: 1, review: undefined, clipNote: undefined }));
+      return save(projectId, photoId, (p) => ({ ...p, video: file, heldVideo: undefined, clipVersion: 1, review: undefined, clipNote: undefined }));
     }
     if (!isPhotoFile(file)) throw new Error("그림이나 영상 파일을 골라 주세요.");
     await assertPhotoOpens(file);

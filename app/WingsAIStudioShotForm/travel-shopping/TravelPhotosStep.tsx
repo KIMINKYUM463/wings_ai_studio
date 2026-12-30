@@ -270,12 +270,17 @@ export function TravelPhotosStep({
   };
   const backToPhoto = (id: string) => {
     if (window.confirm("이 AI 영상을 지우고 사진으로 되돌릴까요? 다시 쓰려면 새로 만들어야 해요."))
-      update((p) => patchTravelPhoto(p, id, { video: undefined, clipVersion: undefined, review: undefined, clipNote: undefined }));
+      update((p) => patchTravelPhoto(p, id, { video: undefined, heldVideo: undefined, clipVersion: undefined, review: undefined, clipNote: undefined }));
   };
+  const useHeld = (id: string) =>
+    update((p) => patchTravelPhoto(p, id, { video: p.photos.find((x) => x.id === id)?.heldVideo, heldVideo: undefined, clipNote: undefined }));
   const askRedo = (photo: TravelPhoto) => {
     update((p) => patchTravelPhoto(p, photo.id, { review: { ...photo.review, redo: true } }));
+    showReview(photo.id);
+  };
+  const showReview = (id: string) => {
     setReviewing(true);
-    window.setTimeout(() => document.getElementById(`clip-${photo.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
+    window.setTimeout(() => document.getElementById(`clip-${id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 50);
   };
 
   return (
@@ -461,7 +466,7 @@ export function TravelPhotosStep({
                 </div>
                 {photo.clipNote ? (
                   <span className="pointer-events-none absolute inset-x-2 bottom-2 rounded-lg bg-[#fff3d6] px-2 py-1.5 text-[13px] leading-snug text-[#6b4700]">
-                    <b className="block">한번 확인해 보세요</b>
+                    <b className="block">{photo.heldVideo ? "AI 영상을 뺐어요" : "한번 확인해 보세요"}</b>
                     {photo.clipNote}
                   </span>
                 ) : photo.note ? (
@@ -471,6 +476,11 @@ export function TravelPhotosStep({
                 ) : null}
               </div>
               <div className="flex divide-x divide-[#e3e6ec]">
+                {photo.heldVideo && !project.lite ? (
+                  <button type="button" className={cardBtn} aria-label={`${index + 1}번 빼 둔 영상 보기`} onClick={() => showReview(photo.id)}>
+                    뺀 영상 보기
+                  </button>
+                ) : null}
                 {project.lite ? null : !photo.video ? (
                   <label
                     className={`flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 text-[14px] font-bold has-[:disabled]:cursor-default has-[:disabled]:opacity-50 has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-inset has-[:focus-visible]:ring-[#0a7c86]/40 ${
@@ -673,6 +683,7 @@ export function TravelPhotosStep({
             onReview={(id, review) => update((p) => patchTravelPhoto(p, id, { review }))}
             onDrop={backToPhoto}
             onRedo={() => void clips.make(redoing, true)}
+            onUse={useHeld}
           />
           <ErrorNote message={clips.error} />
         </section>

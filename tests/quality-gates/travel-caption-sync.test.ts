@@ -32,6 +32,8 @@ test("무음을 자른 만큼 자막 시각도 당겨짐", () => {
 test("화면 효과: 이웃한 전환은 서로 다르고, 말에 맞는 그림이 나옴", () => {
   for (const turn of [0, 1, 5]) for (let i = 2; i < 12; i += 1) assert.notEqual(sceneSwitch("lively", i, turn), sceneSwitch("lively", i - 1, turn))
   assert.equal(sceneSwitch("off", 3), null)
+  // 고급스럽게는 어지럽지 않게 겹치기만
+  for (let i = 1; i < 9; i += 1) assert.equal(sceneSwitch("cinema", i, i), "fade")
   assert.equal(motifOf("겨울에도 따뜻한 온천수")?.air, "steam")
   assert.equal(motifOf("로비랑 조식 뷔페도")?.icon, "meal")
   assert.equal(motifOf("특별한 하루"), undefined)

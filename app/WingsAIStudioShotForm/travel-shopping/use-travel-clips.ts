@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { translateReviewNote } from "@/lib/travel-shorts/ai-client";
-import { REPLICATE_KEY_MISSING, animateTravelPhotos, isSmallPhoto, shotformReplicateKey } from "@/lib/travel-shorts/animate";
+import { REPLICATE_KEY_MISSING, animateTravelPhotos, shotformReplicateKey } from "@/lib/travel-shorts/animate";
 import { estimateTravelTimeline } from "@/lib/travel-shorts/render";
 import { CLIP_UNKNOWN_SEC, clipSecondsFor, clipWayOf, type ClipQuality, type ClipWay } from "@/lib/travel-shorts/clip-quality";
 import { autoShots } from "@/lib/travel-shorts/clip-shot";
@@ -76,13 +76,10 @@ export function useTravelClips(
       const extraById = new Map<string, string>();
       // 번역하기 전 한국어 글에서 카메라 움직임을 읽음. 다시 만들 때 적은 메모가 먼저
       const shots = autoShots(
-        await Promise.all(
-          project.photos.map(async (p) => ({
-            ...p,
-            userPrompt: [redo ? p.review?.note : "", p.userPrompt].filter(Boolean).join(" "),
-            small: ids.includes(p.id) && (await isSmallPhoto(p).catch(() => false)),
-          })),
-        ),
+        project.photos.map((p) => ({
+          ...p,
+          userPrompt: [redo ? p.review?.note : "", p.userPrompt].filter(Boolean).join(" "),
+        })),
         new Set(ids),
       );
       // 사용자가 한국어로 쓴 프롬프트는 영상 AI용 영어로 바꿔 보냄
@@ -102,9 +99,10 @@ export function useTravelClips(
         (photoId, video, why) => {
           const before = list.find((p) => p.id === photoId)!;
           setWorking((now) => now.filter((x) => x !== photoId));
+          // 원본과 다른 곳이 보이면 숏폼에 넣지 않고 따로 둠 (장면은 사진으로 나옴)
           save(
             photoId,
-            { video, clipShot: shots.get(photoId), clipQuality: redoQuality(way, before), clipVersion: redo ? (before.clipVersion ?? 1) + 1 : 1, review: undefined, clipNote: why || undefined },
+            { ...(why ? { video: undefined, heldVideo: video } : { video, heldVideo: undefined }), clipShot: shots.get(photoId), clipQuality: redoQuality(way, before), clipVersion: redo ? (before.clipVersion ?? 1) + 1 : 1, review: undefined, clipNote: why || undefined },
           ).catch(() => setError("만든 영상을 저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요."));
         },
         Boolean(project.animatePeople),

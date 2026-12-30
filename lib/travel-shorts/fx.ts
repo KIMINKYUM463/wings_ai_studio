@@ -3,10 +3,13 @@
 export type TravelFxMode = "lively" | "cinema" | "soft" | "off"
 export const TRAVEL_FX_MODES: Array<{ id: TravelFxMode; label: string; description: string }> = [
   { id: "lively", label: "신나게", description: "장면마다 다른 전환, 말에 맞춰 튀어나오는 아이콘, 김과 별빛 같은 움직임" },
-  { id: "cinema", label: "고급스럽게", description: "영상처럼 깊게 다가가는 카메라, 일렁이는 물결, 사진 속으로 들어가면 다음 장면이 나오는 전환" },
-  { id: "soft", label: "잔잔하게", description: "부드러운 전환과 은은한 움직임만" },
+  { id: "cinema", label: "고급스럽게", description: "영상처럼 깊게 다가가는 카메라, 일렁이는 물결, 부드럽게 겹치며 넘어가는 전환" },
+  { id: "soft", label: "잔잔하게", description: "부드러운 전환만" },
   { id: "off", label: "없음", description: "고른 템플릿의 기본 전환만" },
 ]
+
+/** 고르지 않은 프로젝트는 차분하게 */
+export const DEFAULT_TRAVEL_FX: TravelFxMode = "soft"
 
 type Ctx = CanvasRenderingContext2D
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -22,10 +25,10 @@ const rand = (n: number) => {
 
 const SWITCHES = {
   lively: ["whip", "zoom", "push", "iris", "flash", "strips", "whipBack", "bar"],
-  cinema: ["dive", "glide", "dive", "dive", "rise"],
+  cinema: ["fade"],
   soft: ["fade", "drift", "fade", "reveal"],
 } as const
-export type SceneSwitch = (typeof SWITCHES)[keyof typeof SWITCHES][number]
+type SceneSwitch = (typeof SWITCHES)[keyof typeof SWITCHES][number]
 
 /** i번째 장면으로 넘어갈 때의 전환. turn 을 바꾸면 다른 조합 */
 export function sceneSwitch(mode: TravelFxMode, i: number, turn = 0): SceneSwitch | null {
@@ -46,9 +49,7 @@ export function drawSceneSwitch(
   H: number,
   accent: string,
   prev: (alpha: number) => void,
-  cur: (alpha: number) => void,
-  /** 앞 사진에서 빨려 들어갈 자리 (사진 자리 안 픽셀) */
-  into: [number, number] = [W / 2, H / 2]
+  cur: (alpha: number) => void
 ) {
   const at = (x: number, y: number, draw: () => void) => {
     ctx.save()
@@ -56,11 +57,11 @@ export function drawSceneSwitch(
     draw()
     ctx.restore()
   }
-  const zoomed = (s: number, draw: () => void, [x, y] = [W / 2, H / 2]) => {
+  const zoomed = (s: number, draw: () => void) => {
     ctx.save()
-    ctx.translate(x, y)
+    ctx.translate(W / 2, H / 2)
     ctx.scale(s, s)
-    ctx.translate(-x, -y)
+    ctx.translate(-W / 2, -H / 2)
     draw()
     ctx.restore()
   }
@@ -86,29 +87,6 @@ export function drawSceneSwitch(
     if (k < 0.45) zoomed(1 + 1.1 * (k / 0.45) ** 2, () => prev(1))
     else zoomed(1 + 0.35 * (1 - easeOut((k - 0.45) / 0.55)), () => cur(1))
     white(0.5 * (1 - Math.abs(k - 0.45) / 0.3))
-  } else if (kind === "dive") {
-    // 앞 사진이 점점 빠르게 다가오다가 가장 빠를 때 다음 사진으로 바뀜
-    const near = 1 + 1.9 * clamp(k / 0.75) ** 2.6
-    zoomed(near, () => prev(1), into)
-    for (const n of [1, 2]) zoomed(near * (1 + 0.05 * n * (near - 1)), () => prev(0.3), into)
-    const show = clamp((k - 0.3) / 0.35)
-    if (show > 0) zoomed(1 + 0.1 * (1 - easeOut((k - 0.3) / 0.7)), () => cur(show * show * (3 - 2 * show)))
-  } else if (kind === "glide" || kind === "rise") {
-    // 앞 사진은 천천히, 다음 사진은 빠르게 덮어 와서 깊이가 느껴짐
-    const e = easeInOut(k)
-    const [dx, dy] = kind === "glide" ? [W, 0] : [0, H]
-    at(-dx * 0.3 * e, -dy * 0.3 * e, () => prev(1))
-    ctx.save()
-    ctx.globalAlpha = 0.35 * e
-    ctx.fillStyle = "#000000"
-    ctx.fillRect(0, 0, W, H)
-    ctx.restore()
-    at(dx * (1 - e), dy * (1 - e), () => {
-      ctx.beginPath()
-      ctx.rect(0, 0, W, H)
-      ctx.clip()
-      cur(1)
-    })
   } else if (kind === "push") {
     const y = -easeInOut(k) * H
     at(0, y, () => prev(1))
